@@ -1,0 +1,100 @@
+import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { UserResponseDto } from '../user/dto/user-response.dto';
+import { AuthService } from './auth.service';
+import { CurrentUser } from './decorators/current-user.decorator';
+import { Public } from './decorators/public.decorator';
+import { ForgotPasswordResponseDto, LoginResponseDto } from './dto/auth-response.dto';
+import { CreatePasswordDto } from './dto/create-password.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { LoginDto } from './dto/login.dto';
+import type { JwtPayload } from './types/jwt-payload';
+
+@ApiTags('Autenticação')
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly authService: AuthService) {}
+
+  @Public()
+  @Post('login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Login',
+    description: 'Autentica com e-mail e senha e retorna o token de acesso (JWT).',
+  })
+  @ApiOkResponse({ type: LoginResponseDto })
+  @ApiUnauthorizedResponse({ description: 'E-mail ou senha inválidos' })
+  @ApiForbiddenResponse({ description: 'Usuário inativo' })
+  login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
+    return this.authService.login(dto);
+  }
+
+  @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Usuário logado',
+    description: 'Retorna os dados do usuário dono do token.',
+  })
+  @ApiOkResponse({ type: UserResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Token ausente, inválido ou expirado' })
+  me(@CurrentUser() user: JwtPayload): Promise<UserResponseDto> {
+    return this.authService.me(user.sub);
+  }
+
+  @Public()
+  @Post('first-access')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Primeiro acesso',
+    description: 'Define a senha usando o token de primeiro acesso.',
+  })
+  @ApiNoContentResponse({ description: 'Senha definida' })
+  @ApiBadRequestResponse({ description: 'Token inválido ou expirado' })
+  firstAccess(@Body() dto: CreatePasswordDto): Promise<void> {
+    return this.authService.setPassword(dto, 'FIRST_ACCESS');
+  }
+
+  @Public()
+  @Post('forgot-password')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Recuperar senha',
+    description: 'Envia o token de recuperação para o e-mail, se ele estiver cadastrado.',
+  })
+  @ApiOkResponse({ type: ForgotPasswordResponseDto })
+  forgotPassword(@Body() dto: ForgotPasswordDto): Promise<ForgotPasswordResponseDto> {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @Public()
+  @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Redefinir senha',
+    description: 'Define uma nova senha usando o token de recuperação.',
+  })
+  @ApiNoContentResponse({ description: 'Senha redefinida' })
+  @ApiBadRequestResponse({ description: 'Token inválido ou expirado' })
+  resetPassword(@Body() dto: CreatePasswordDto): Promise<void> {
+    return this.authService.setPassword(dto, 'PASSWORD_RESET');
+  }
+}

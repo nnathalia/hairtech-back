@@ -1,9 +1,30 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AccessTokenModule } from './access-token/access-token.module';
+import { AuthModule } from './auth/auth.module';
+import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
+import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './db/database.module';
 import { HealthModule } from './health/health.module';
+import { UserModule } from './user/user.module';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule, HealthModule],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    // Default limit for every route: 100 requests per minute per IP
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    DatabaseModule,
+    HealthModule,
+    AccessTokenModule,
+    UserModule,
+    AuthModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Keeps query values (hashes, e-mails) out of the logs
+    { provide: APP_FILTER, useClass: SafeExceptionFilter },
+  ],
 })
 export class AppModule {}

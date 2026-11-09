@@ -1,0 +1,32 @@
+const NODE_ENVS = ['development', 'test', 'production'] as const;
+
+/** Validates the environment on startup so the app never boots with a missing or weak config. */
+export function validateEnv(env: Record<string, unknown>): Record<string, unknown> {
+  const errors: string[] = [];
+
+  const nodeEnv = env.NODE_ENV ?? 'production';
+  if (!NODE_ENVS.includes(nodeEnv as (typeof NODE_ENVS)[number])) {
+    errors.push(`NODE_ENV deve ser um destes: ${NODE_ENVS.join(', ')}`);
+  }
+
+  if (!env.DATABASE_URL) {
+    errors.push('DATABASE_URL é obrigatório');
+  }
+
+  const jwtSecret = env.JWT_SECRET;
+  if (typeof jwtSecret !== 'string' || jwtSecret.length < 32) {
+    errors.push('JWT_SECRET é obrigatório e deve ter pelo menos 32 caracteres');
+  }
+
+  const expiresIn = Number(env.JWT_EXPIRES_IN ?? 86400);
+  if (!Number.isInteger(expiresIn) || expiresIn <= 0) {
+    errors.push('JWT_EXPIRES_IN deve ser um número inteiro de segundos');
+  }
+
+  if (errors.length) {
+    throw new Error(`Configuração inválida no .env:\n- ${errors.join('\n- ')}`);
+  }
+
+  // Missing NODE_ENV is treated as production: the safest default
+  return { ...env, NODE_ENV: nodeEnv, JWT_EXPIRES_IN: expiresIn };
+}
