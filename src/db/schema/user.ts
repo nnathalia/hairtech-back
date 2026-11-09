@@ -1,0 +1,22 @@
+import { boolean, pgEnum, pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+
+export const userRoleEnum = pgEnum('user_role', ['ADMIN', 'RECEPTIONIST', 'PROFESSIONAL']);
+
+/**
+ * Tables that reference users with history (appointments, services, payments...) must NOT use
+ * onDelete: 'cascade': keep the default (no action) or 'restrict', so deleting a user
+ * with history is blocked (UserService.remove answers 409). Use 'cascade' only for data
+ * that belongs to the user and has no value without them, like access_tokens.
+ */
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 120 }).notNull(),
+  email: varchar('email', { length: 160 }).notNull().unique(),
+  passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  role: userRoleEnum('role').notNull(),
+  active: boolean('active').notNull().default(true),
+});
+
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
+export type UserRole = (typeof userRoleEnum.enumValues)[number];
