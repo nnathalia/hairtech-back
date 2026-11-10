@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="180 75 440 410" width="440" height="410" role="img" aria-label="HairTech Studio 1.0">
+  <title>HairTech Studio 1.0</title>
+  <g fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round">
+    <circle cx="350" cy="128" r="21"/>
+    <circle cx="350" cy="222" r="21"/>
+    <line x1="365" y1="207" x2="462" y2="112"/>
+    <line x1="365" y1="143" x2="398" y2="173"/>
+    <line x1="424" y1="197" x2="462" y2="236"/>
+  </g>
+  <text x="400" y="398" text-anchor="middle" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="96" font-weight="700" letter-spacing="-1" fill="#FFFFFF">HairTech</text>
+  <text x="400" y="463" text-anchor="middle" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="24" font-weight="600" letter-spacing="6" fill="#A9C4B8">STUDIO 1.0</text>
+</svg>
