@@ -69,6 +69,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 ## Pré-requisitos
 
 - [Node.js](https://nodejs.org) 22.12 ou superior (ou 20.19+). Os pacotes do NestJS 12 são ESM e exigem essas versões.
+- Para rodar os testes (Jest), Node.js 24.9 ou superior. Só a partir dessa versão o Jest carrega os pacotes ESM do NestJS 12. O CI usa o Node 24.
 - npm (vem com o Node.js)
 - [Docker](https://www.docker.com) com Docker Compose, para subir o PostgreSQL
 - Git
