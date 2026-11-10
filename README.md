@@ -190,7 +190,7 @@ docker compose down      # para o banco (os dados ficam no volume pgdata)
 - O banco escuta só em `127.0.0.1:5432`, então não fica acessível pela rede.
 - O container recebe apenas `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB`, lidos do `.env`.
 
-<!-- TODO: completar — não há Dockerfile da API. Adicionar instruções quando a API for containerizada. -->
+> 🚧 **Em desenvolvimento:** a API ainda não tem imagem Docker própria. Ela será criada junto com o deploy em produção.
 
 ## Autenticação
 
@@ -257,7 +257,10 @@ Os tokens são de uso único, e pedir um novo token invalida os anteriores do me
 
 O administrador também pode definir uma nova senha para o usuário em `PATCH /users/:id`.
 
-<!-- TODO: completar — o envio dos tokens por e-mail ainda não foi implementado. Em desenvolvimento, a API devolve o token na resposta (campos firstAccessToken e token). -->
+> 🚧 **Em desenvolvimento:** o envio dos tokens por e-mail ainda não foi implementado.
+>
+> - Com `NODE_ENV=development`, a API devolve o token na própria resposta: no campo `firstAccessToken` de `POST /users` e no campo `token` de `POST /auth/forgot-password`. O front-end pode usar esses campos para testar o fluxo.
+> - Em produção esses campos não existem. Até o envio por e-mail ficar pronto, o usuário não recebe o token, e o primeiro acesso e a recuperação de senha não funcionam fora do ambiente de desenvolvimento.
 
 ### Regras de senha
 
@@ -273,7 +276,7 @@ Exemplos válidos: `Cabelo@2026`, `Ação#2026`, `Minha Senha 1!`.
 
 URL base local: `http://localhost:3000`
 
-<!-- TODO: completar — URL base de produção -->
+> 🚧 **Em desenvolvimento:** a API ainda não está publicada, então não há URL de produção. Use o endereço local acima.
 
 Os exemplos usam sempre os mesmos dados: a administradora `admin@exemplo.com` e a recepcionista **Ana Souza** (`ana.souza@exemplo.com`, id `7c9e6679-7425-40de-944b-e07fc1f90ae7`).
 
@@ -1251,5 +1254,3 @@ hairtech-back/
 Projeto desenvolvido como Trabalho de Conclusão de Curso (TCC). Não recebe contribuições externas.
 
 Projeto privado (`UNLICENSED`). Todos os direitos reservados.
-
-<!-- TODO: completar — nome, e-mail ou canal de contato do responsável pelo projeto -->
