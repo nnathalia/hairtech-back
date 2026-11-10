@@ -9,6 +9,8 @@
     "build": "nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
+    "ci": "node scripts/ci/run.mjs plan && node scripts/ci/run.mjs docs && node scripts/ci/run.mjs format && node scripts/ci/run.mjs lint && npm run build && node scripts/ci/run.mjs unit",
     "start": "nest start --env-file .env",
     "start:dev": "nest start --watch --env-file .env",
     "start:debug": "nest start --debug --watch --env-file .env",

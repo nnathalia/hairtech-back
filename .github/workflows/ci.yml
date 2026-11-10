@@ -1,0 +1,116 @@
+# CI dos pull requests para a main. O merge só é liberado se o job "ci" passar.
+# Para economizar minutos, é um job só e cada passo roda apenas sobre o que o PR mudou
+# (regras em scripts/ci/changes.mjs). A label "full-ci" força todas as verificações.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+# Um push novo no PR cancela a execução anterior
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: ci
+    # PR em rascunho não gasta minutos; roda quando for marcado como pronto para revisão
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CI_BASE: ${{ github.event.pull_request.base.sha }}
+      CI_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+      # Valores só para o CI: os e2e usam banco simulado e o Postgres é descartável
+      NODE_ENV: test
+      DATABASE_URL: postgresql://hairtech:hairtech@localhost:5432/hairtech_ci
+      JWT_SECRET: segredo-usado-apenas-nos-testes-automatizados-do-ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # Node 24: o Jest só carrega os pacotes ESM do NestJS 12 (require(esm)) a partir do 24.9
+      - name: Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Detectar mudanças
+        id: plan
+        run: node scripts/ci/run.mjs plan
+
+      - name: Docs
+        run: node scripts/ci/run.mjs docs
+
+      - name: Instalar dependências
+        if: steps.plan.outputs.code == 'true' || steps.plan.outputs.db == 'true'
+        run: npm ci
+
+      - name: Formatação
+        if: steps.plan.outputs.code == 'true'
+        run: node scripts/ci/run.mjs format
+
+      - name: Lint
+        if: steps.plan.outputs.code == 'true'
+        run: node scripts/ci/run.mjs lint
+
+      - name: Build
+        if: steps.plan.outputs.code == 'true'
+        run: npm run build
+
+      - name: Testes unitários
+        if: steps.plan.outputs.code == 'true'
+        run: node scripts/ci/run.mjs unit
+
+      - name: Testes e2e
+        if: steps.plan.outputs.e2e == 'true'
+        run: npm run test:e2e
+
+      # Banco: só quando o PR mexe no schema, nas migrações, no seed ou no drizzle.config
+      - name: Subir PostgreSQL 16
+        if: steps.plan.outputs.db == 'true'
+        run: |
+          docker run -d --name postgres \
+            -e POSTGRES_USER=hairtech -e POSTGRES_PASSWORD=hairtech -e POSTGRES_DB=hairtech_ci \
+            -p 5432:5432 postgres:16
+          # Conexão por TCP: durante a inicialização o Postgres só aceita socket local
+          for _ in $(seq 1 30); do
+            docker exec postgres pg_isready -h 127.0.0.1 -U hairtech -d hairtech_ci && exit 0
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
+
+      - name: Migrações em banco vazio
+        if: steps.plan.outputs.db == 'true'
+        run: npm run db:migrate
+
+      - name: Consistência das migrações
+        if: steps.plan.outputs.db == 'true'
+        run: npx drizzle-kit check
+
+      - name: Schema sem migração pendente
+        if: steps.plan.outputs.db == 'true'
+        timeout-minutes: 2
+        run: |
+          npx drizzle-kit generate
+          if [ -n "$(git status --porcelain -- drizzle/)" ]; then
+            echo "::error::O schema mudou sem migração. Rode 'npm run db:generate' e faça commit da pasta drizzle/."
+            git status --short -- drizzle/
+            exit 1
+          fi
+
+      - name: Seed
+        if: steps.plan.outputs.db == 'true'
+        env:
+          ADMIN_EMAIL: ci@exemplo.com
+          ADMIN_PASSWORD: Cabelo@2026
+        run: npm run db:seed

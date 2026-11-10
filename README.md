@@ -7,8 +7,8 @@
 
 <h1 align="center">HairTech API</h1>
 
-<!-- TODO: completar com o badge de build quando houver CI (ex.: GitHub Actions) -->
 <p align="center">
+  <a href="https://github.com/nnathalia/hairtech-back/actions/workflows/ci.yml"><img src="https://github.com/nnathalia/hairtech-back/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/vers%C3%A3o-0.0.1-1F3D34" alt="Versão 0.0.1">
   <img src="https://img.shields.io/badge/licen%C3%A7a-UNLICENSED-lightgrey" alt="Licença UNLICENSED">
   <img src="https://img.shields.io/badge/node-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js 22.12 ou superior">
@@ -46,6 +46,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - [Padrão de erros](#padrão-de-erros)
 - [Paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting)
 - [Testes](#testes)
+- [Integração contínua](#integração-contínua)
 - [Estrutura de pastas](#estrutura-de-pastas)
 - [Licença e contato](#licença-e-contato)
 
@@ -63,10 +64,12 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | Documentação     | `@nestjs/swagger` + Scalar                            |
 | Testes           | Jest e Supertest                                      |
 | Qualidade        | oxlint e Prettier                                     |
+| CI               | GitHub Actions                                        |
 
 ## Pré-requisitos
 
 - [Node.js](https://nodejs.org) 22.12 ou superior (ou 20.19+). Os pacotes do NestJS 12 são ESM e exigem essas versões.
+- Para rodar os testes (Jest), Node.js 24.9 ou superior. Só a partir dessa versão o Jest carrega os pacotes ESM do NestJS 12. O CI usa o Node 24.
 - npm (vem com o Node.js)
 - [Docker](https://www.docker.com) com Docker Compose, para subir o PostgreSQL
 - Git
@@ -120,21 +123,23 @@ A API sobe em `http://localhost:3000`, e a documentação interativa fica em `ht
 
 ### Scripts disponíveis
 
-| Script                | O que faz                                 |
-| --------------------- | ----------------------------------------- |
-| `npm run start:dev`   | Inicia a API com recarga automática       |
-| `npm run start:debug` | Inicia com recarga automática e debugger  |
-| `npm run build`       | Compila para a pasta `dist/`              |
-| `npm run start:prod`  | Executa a versão compilada (`dist/main`)  |
-| `npm run db:generate` | Gera uma migration a partir do schema     |
-| `npm run db:migrate`  | Aplica as migrations pendentes            |
-| `npm run db:seed`     | Cria o administrador inicial              |
-| `npm run db:studio`   | Abre o Drizzle Studio para ver o banco    |
-| `npm test`            | Roda os testes unitários                  |
-| `npm run test:e2e`    | Roda os testes end-to-end                 |
-| `npm run test:cov`    | Roda os testes com relatório de cobertura |
-| `npm run lint`        | Verifica o código com o oxlint            |
-| `npm run format`      | Formata o código com o Prettier           |
+| Script                 | O que faz                                 |
+| ---------------------- | ----------------------------------------- |
+| `npm run start:dev`    | Inicia a API com recarga automática       |
+| `npm run start:debug`  | Inicia com recarga automática e debugger  |
+| `npm run build`        | Compila para a pasta `dist/`              |
+| `npm run start:prod`   | Executa a versão compilada (`dist/main`)  |
+| `npm run db:generate`  | Gera uma migration a partir do schema     |
+| `npm run db:migrate`   | Aplica as migrations pendentes            |
+| `npm run db:seed`      | Cria o administrador inicial              |
+| `npm run db:studio`    | Abre o Drizzle Studio para ver o banco    |
+| `npm test`             | Roda os testes unitários                  |
+| `npm run test:e2e`     | Roda os testes end-to-end                 |
+| `npm run test:cov`     | Roda os testes com relatório de cobertura |
+| `npm run lint`         | Verifica o código com o oxlint            |
+| `npm run format`       | Formata o código com o Prettier           |
+| `npm run format:check` | Confere a formatação sem alterar arquivos |
+| `npm run ci`           | Roda localmente as verificações do CI     |
 
 ## Configuração
 
@@ -1147,14 +1152,59 @@ Para conferir a qualidade do código, rode também:
 
 ```bash
 npm run lint
-npx prettier --check "src/**/*.ts" "test/**/*.ts"
+npm run format:check
 npm run build
 ```
+
+## Integração contínua
+
+Todo pull request para a `main` passa pelo workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (GitHub Actions). O merge só é liberado quando o check `ci` passa.
+
+Para economizar minutos do GitHub Actions, o CI é um job só e cada verificação roda **apenas sobre o que o PR mudou** (regras em [`scripts/ci/changes.mjs`](scripts/ci/changes.mjs)):
+
+| Verificação                                                             | Quando roda                                                                                                                    |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Docs                                                                    | Sempre. Leva segundos.                                                                                                         |
+| Formatação (Prettier) e lint (oxlint)                                   | Só nos arquivos `.ts` alterados em `src/` e `test/`                                                                            |
+| Build                                                                   | Sempre que o PR mexe em `src/` ou `test/`. Compila o projeto inteiro, o que pega quebras de tipo em outros módulos             |
+| Testes unitários de um módulo (`src/<módulo>/`)                         | Só os testes do módulo alterado ou criado. Os testes dos outros módulos não rodam                                              |
+| Testes unitários de código compartilhado                                | Mudança em `src/common`, `src/db`, `src/config`, `app.module.ts` ou `main.ts`: só os testes que importam os arquivos alterados |
+| Testes e2e                                                              | Sempre que o PR mexe em `src/` ou `test/`. Sobem o `AppModule` inteiro e garantem que a API inicia, em poucos segundos         |
+| Banco: migrações do zero, `drizzle-kit check`, migração pendente e seed | Só quando o PR mexe em `src/db/schema/`, `drizzle/`, `drizzle.config.ts` ou `src/db/seed.ts`. Usa um PostgreSQL 16 descartável |
+
+Mudanças em `package.json`, `package-lock.json`, `jest.config.ts`, `tsconfig*.json`, `nest-cli.json`, `.oxlintrc.json` ou `.prettierrc` rodam **todas** as verificações. Um PR que mexe só em documentação não instala dependências nem roda testes.
+
+**Regras que fazem o CI falhar**
+
+- **Módulo novo sem testes:** uma pasta nova em `src/` precisa ter pelo menos um arquivo `.spec.ts`.
+- **API ou configuração sem README:** se o PR mexe em controllers, DTOs, módulos ou no `.env.example` e não atualiza o `README.md`, o CI falha.
+- **Variável sem documentação:** toda variável do `.env.example` precisa aparecer na seção [Configuração](#configuração).
+- **Schema sem migração:** se o schema mudou e a pasta `drizzle/` não tem a migração correspondente, rode `npm run db:generate` e faça commit dos arquivos gerados.
+- Marcadores `<!-- TODO: completar -->` no README geram só um aviso.
+
+**Labels do PR**
+
+| Label       | Efeito                                                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `full-ci`   | Roda todas as verificações, inclusive todos os testes e o banco. Use em mudanças grandes, ou quando um service usado por outros módulos mudar. |
+| `skip-docs` | Libera a regra do README em PRs que não mudam a API (por exemplo, refatorações)                                                                |
+
+**Outros comportamentos**
+
+- PRs em rascunho não rodam o CI. Ele começa quando o PR é marcado como pronto para revisão.
+- Um push novo no PR cancela a execução anterior.
+- O job tem limite de 10 minutos.
+- O resumo de cada execução mostra o que foi verificado.
+
+**Rodando localmente**
+
+`npm run ci` faz as mesmas verificações, exceto e2e e banco, comparando com a `origin/main` e incluindo arquivos ainda não commitados. Para ver só o plano, rode `node scripts/ci/run.mjs plan`.
 
 ## Estrutura de pastas
 
 ```text
 hairtech-back/
+├── .github/workflows/ci.yml     # CI dos pull requests (GitHub Actions)
 ├── docs/assets/                 # Logos (SVG) usados no README e na documentação
 ├── drizzle/                     # Migrations geradas pelo drizzle-kit
 ├── src/
@@ -1180,6 +1230,7 @@ hairtech-back/
 │   ├── user/                    # Gestão de usuários
 │   ├── app.module.ts
 │   └── main.ts                  # Bootstrap: pipes, helmet, CORS e documentação
+├── scripts/ci/                  # Detecção do que o PR mudou e passos do CI
 ├── test/                        # Testes e2e
 ├── docker-compose.yml           # PostgreSQL
 ├── drizzle.config.ts
