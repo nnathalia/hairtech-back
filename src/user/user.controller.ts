@@ -14,7 +14,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
-import type { JwtPayload } from '../auth/types/jwt-payload';
+import type { SessionUser } from '../auth/types/jwt-payload';
 import { UuidParam } from '../common/decorators/uuid-param.decorator';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -67,7 +67,7 @@ export class UserController {
   update(
     @UuidParam() id: string,
     @Body() dto: UpdateUserDto,
-    @CurrentUser() user: JwtPayload,
+    @CurrentUser() user: SessionUser,
   ): Promise<UserResponseDto> {
     return this.userService.update(id, dto, user.sub);
   }
@@ -86,7 +86,7 @@ export class UserController {
   @ApiBadRequestResponse({ description: 'ID inválido ou tentativa de excluir a própria conta' })
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
   @ApiConflictResponse({ description: 'Usuário possui histórico ou agendamentos' })
-  remove(@UuidParam() id: string, @CurrentUser() user: JwtPayload): Promise<void> {
+  remove(@UuidParam() id: string, @CurrentUser() user: SessionUser): Promise<void> {
     return this.userService.remove(id, user.sub);
   }
 }

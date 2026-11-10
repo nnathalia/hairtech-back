@@ -13,6 +13,7 @@ const FIELD_LABELS: Record<string, string> = {
   birthDate: 'Data de nascimento',
   notes: 'Observações',
   search: 'Busca',
+  rememberMe: 'Manter conectado',
 };
 
 /** Rejects emojis in any field of the body, query string or route params, at any depth. */

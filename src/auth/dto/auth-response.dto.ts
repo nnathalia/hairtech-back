@@ -5,6 +5,12 @@ export class LoginResponseDto {
   @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
   accessToken: string;
 
+  @ApiProperty({
+    example: 86400,
+    description: 'Validade do token em segundos (24 horas, ou 30 dias com "manter conectado")',
+  })
+  expiresIn: number;
+
   @ApiProperty({ type: UserResponseDto })
   user: UserResponseDto;
 }

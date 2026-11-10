@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/c
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { compare, hash, hashSync } from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
 import type { TokenType } from '../db/schema';
 import { toUserResponse, UserResponseDto } from '../user/dto/user-response.dto';
@@ -10,7 +11,8 @@ import { ForgotPasswordResponseDto, LoginResponseDto } from './dto/auth-response
 import { CreatePasswordDto } from './dto/create-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { BCRYPT_ROUNDS } from './password/password-policy';
-import type { JwtPayload } from './types/jwt-payload';
+import { TokenRevocationService } from './token-revocation.service';
+import type { JwtPayload, SessionUser } from './types/jwt-payload';
 
 @Injectable()
 export class AuthService {
@@ -22,7 +24,13 @@ export class AuthService {
     private readonly accessTokenService: AccessTokenService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly tokenRevocation: TokenRevocationService,
   ) {}
+
+  /** Ends only the session of this token (this device); other devices stay signed in. */
+  async logout(user: SessionUser): Promise<void> {
+    await this.tokenRevocation.revoke(user.jti, user.sub, new Date(user.exp * 1000));
+  }
 
   async login(dto: LoginDto): Promise<LoginResponseDto> {
     const user = await this.userService.findByEmail(dto.email);
@@ -42,9 +50,18 @@ export class AuthService {
       role: user.role,
       sessionVersion: user.sessionVersion,
     };
-    const accessToken = await this.jwtService.signAsync(payload);
+    // "Manter conectado" issues a longer-lived token. It's still ended at once by logout,
+    // a password change or deactivation, since the JWT guard checks those on every request.
+    const expiresIn = this.config.getOrThrow<number>(
+      dto.rememberMe ? 'JWT_REMEMBER_EXPIRES_IN' : 'JWT_EXPIRES_IN',
+    );
+    // A unique id per token (per device), so logout can end just this session
+    const accessToken = await this.jwtService.signAsync(payload, {
+      jwtid: randomUUID(),
+      expiresIn,
+    });
 
-    return { accessToken, user: toUserResponse(user) };
+    return { accessToken, expiresIn, user: toUserResponse(user) };
   }
 
   async me(userId: string): Promise<UserResponseDto> {

@@ -3,7 +3,10 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { UserService } from '../../user/user.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import type { AuthenticatedRequest, JwtPayload } from '../types/jwt-payload';
+import { TokenRevocationService } from '../token-revocation.service';
+import type { AuthenticatedRequest, SessionUser } from '../types/jwt-payload';
+
+const SESSION_ENDED = 'Sessão encerrada. Faça login novamente';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -11,6 +14,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly jwtService: JwtService,
     private readonly userService: UserService,
+    private readonly tokenRevocation: TokenRevocationService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -26,21 +30,28 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token ausente');
     }
 
-    let payload: JwtPayload;
+    let payload: SessionUser;
     try {
-      payload = await this.jwtService.verifyAsync<JwtPayload>(token);
+      payload = await this.jwtService.verifyAsync<SessionUser>(token);
     } catch {
       throw new UnauthorizedException('Token inválido ou expirado');
     }
+    // Tokens issued before logout existed have no id, so they couldn't be logged out
+    if (!payload.jti) {
+      throw new UnauthorizedException(SESSION_ENDED);
+    }
 
-    // Re-check the database so deactivated users and role changes take effect immediately
-    const user = await this.userService.findById(payload.sub);
+    // Re-check the database so deactivated users, role changes and logouts take effect at once
+    const [user, revoked] = await Promise.all([
+      this.userService.findById(payload.sub),
+      this.tokenRevocation.isRevoked(payload.jti),
+    ]);
     if (!user || !user.active) {
       throw new UnauthorizedException('Usuário não encontrado ou inativo');
     }
-    // Password changed (or user deactivated) after this token was issued: sign in again
-    if (payload.sessionVersion !== user.sessionVersion) {
-      throw new UnauthorizedException('Sessão encerrada. Faça login novamente');
+    // Logged out on this device, or password changed / user deactivated after the token was issued
+    if (revoked || payload.sessionVersion !== user.sessionVersion) {
+      throw new UnauthorizedException(SESSION_ENDED);
     }
 
     request.user = {
@@ -48,6 +59,8 @@ export class JwtAuthGuard implements CanActivate {
       email: user.email,
       role: user.role,
       sessionVersion: user.sessionVersion,
+      jti: payload.jti,
+      exp: payload.exp,
     };
     return true;
   }

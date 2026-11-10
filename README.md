@@ -22,7 +22,8 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Login com JWT e controle de acesso por perfil (`ADMIN`, `RECEPTIONIST`, `PROFESSIONAL`)
 - Primeiro acesso e recuperação de senha com token de uso único
 - Cadastro, listagem, edição (nome, e-mail, senha e status) e exclusão de usuários
-- Encerramento das sessões abertas quando a senha muda ou o usuário é inativado
+- Opção "manter conectado" no login (token de 30 dias em vez de 24 horas)
+- Logout por dispositivo e encerramento de todas as sessões quando a senha muda ou o usuário é inativado
 - Cadastro de clientes com busca por nome ou telefone e paginação
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
@@ -137,23 +138,24 @@ A API sobe em `http://localhost:3000`, e a documentação interativa fica em `ht
 
 A API valida o `.env` ao iniciar e não sobe se alguma variável obrigatória estiver ausente ou inválida.
 
-| Variável             | Descrição                                                                                       | Obrigatória                  | Exemplo                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------ |
-| `NODE_ENV`           | Ambiente: `development`, `test` ou `production`. Se ausente, vale `production`.                 | Não                          | `development`                                          |
-| `PORT`               | Porta HTTP da API                                                                               | Não (padrão `3000`)          | `3000`                                                 |
-| `DATABASE_URL`       | URL de conexão com o PostgreSQL                                                                 | Sim                          | `postgresql://hairtech:senha@localhost:5432/meu_banco` |
-| `POSTGRES_USER`      | Usuário do PostgreSQL criado pelo Docker Compose                                                | Sim, para o Docker           | `hairtech`                                             |
-| `POSTGRES_PASSWORD`  | Senha desse usuário                                                                             | Sim, para o Docker           | `senha`                                                |
-| `POSTGRES_DB`        | Nome do banco criado pelo Docker Compose                                                        | Sim, para o Docker           | `meu_banco`                                            |
-| `JWT_SECRET`         | Segredo de assinatura dos tokens. Mínimo de 32 caracteres.                                      | Sim                          | `9f2c...` (96 caracteres hexadecimais)                 |
-| `JWT_EXPIRES_IN`     | Validade do token de login, em segundos                                                         | Não (padrão `86400`)         | `86400`                                                |
-| `CORS_ORIGIN`        | Origens liberadas no CORS, separadas por vírgula. Vazio desliga o CORS.                         | Não                          | `http://localhost:5173`                                |
-| `TRUST_PROXY`        | Quantos proxies (Nginx, load balancer) ficam na frente da API. Vazio se não houver.             | Não                          | `1`                                                    |
-| `ADMIN_NAME`         | Nome do administrador criado pelo seed                                                          | Não (padrão `Administrador`) | `Ana Souza`                                            |
-| `ADMIN_EMAIL`        | E-mail do administrador criado pelo seed                                                        | Sim, para o seed             | `admin@exemplo.com`                                    |
-| `ADMIN_PASSWORD`     | Senha do administrador criado pelo seed. Precisa seguir as [regras de senha](#regras-de-senha). | Sim, para o seed             | `Cabelo@2026`                                          |
-| `OBSERVE_APP_KEY`    | Chave do NestJS Observe                                                                         | Não                          | <!-- TODO: completar -->                               |
-| `OBSERVE_APP_SECRET` | Segredo do NestJS Observe                                                                       | Não                          | <!-- TODO: completar -->                               |
+| Variável                  | Descrição                                                                                       | Obrigatória                     | Exemplo                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
+| `NODE_ENV`                | Ambiente: `development`, `test` ou `production`. Se ausente, vale `production`.                 | Não                             | `development`                                          |
+| `PORT`                    | Porta HTTP da API                                                                               | Não (padrão `3000`)             | `3000`                                                 |
+| `DATABASE_URL`            | URL de conexão com o PostgreSQL                                                                 | Sim                             | `postgresql://hairtech:senha@localhost:5432/meu_banco` |
+| `POSTGRES_USER`           | Usuário do PostgreSQL criado pelo Docker Compose                                                | Sim, para o Docker              | `hairtech`                                             |
+| `POSTGRES_PASSWORD`       | Senha desse usuário                                                                             | Sim, para o Docker              | `senha`                                                |
+| `POSTGRES_DB`             | Nome do banco criado pelo Docker Compose                                                        | Sim, para o Docker              | `meu_banco`                                            |
+| `JWT_SECRET`              | Segredo de assinatura dos tokens. Mínimo de 32 caracteres.                                      | Sim                             | `9f2c...` (96 caracteres hexadecimais)                 |
+| `JWT_EXPIRES_IN`          | Validade do token de login, em segundos                                                         | Não (padrão `86400`)            | `86400`                                                |
+| `JWT_REMEMBER_EXPIRES_IN` | Validade do token com "manter conectado", em segundos. Não pode ser menor que `JWT_EXPIRES_IN`. | Não (padrão `2592000`, 30 dias) | `2592000`                                              |
+| `CORS_ORIGIN`             | Origens liberadas no CORS, separadas por vírgula. Vazio desliga o CORS.                         | Não                             | `http://localhost:5173`                                |
+| `TRUST_PROXY`             | Quantos proxies (Nginx, load balancer) ficam na frente da API. Vazio se não houver.             | Não                             | `1`                                                    |
+| `ADMIN_NAME`              | Nome do administrador criado pelo seed                                                          | Não (padrão `Administrador`)    | `Ana Souza`                                            |
+| `ADMIN_EMAIL`             | E-mail do administrador criado pelo seed                                                        | Sim, para o seed                | `admin@exemplo.com`                                    |
+| `ADMIN_PASSWORD`          | Senha do administrador criado pelo seed. Precisa seguir as [regras de senha](#regras-de-senha). | Sim, para o seed                | `Cabelo@2026`                                          |
+| `OBSERVE_APP_KEY`         | Chave do NestJS Observe                                                                         | Não                             | <!-- TODO: completar -->                               |
+| `OBSERVE_APP_SECRET`      | Segredo do NestJS Observe                                                                       | Não                             | <!-- TODO: completar -->                               |
 
 > As variáveis `ADMIN_*` só são usadas pelo `npm run db:seed`. Depois de criar o administrador, guarde a senha num gerenciador de senhas e apague `ADMIN_PASSWORD` do `.env`.
 
@@ -187,19 +189,26 @@ curl http://localhost:3000/auth/me \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-- O token vale por `JWT_EXPIRES_IN` segundos (padrão: 24 horas).
+- O token vale por `JWT_EXPIRES_IN` segundos (padrão: 24 horas). Com **"manter conectado"** (`"rememberMe": true` no login), vale por `JWT_REMEMBER_EXPIRES_IN` (padrão: 30 dias). A resposta do login informa a validade em `expiresIn`.
+- Mesmo com "manter conectado", o token deixa de valer na hora no logout, na troca de senha ou na inativação do usuário (veja [Sessões](#sessões)).
 - A cada requisição, a API confere no banco se o usuário segue ativo e qual é o perfil atual. Um usuário inativado perde o acesso na hora, mesmo com o token ainda válido.
 - Rotas sem token, ou com token inválido ou expirado, respondem `401`.
 - Rotas que exigem outro perfil respondem `403`.
 
 ### Sessões
 
-Quando a senha de um usuário muda, ou quando ele é inativado, **todas as sessões abertas dele são encerradas**: os tokens emitidos antes deixam de valer, em qualquer dispositivo. Isso acontece quando:
+Cada login gera um token próprio, então o mesmo usuário pode estar logado em vários dispositivos ao mesmo tempo (cada um é uma sessão). Uma sessão termina quando:
 
-- o administrador troca a senha ou inativa o usuário (`PATCH /users/:id`);
-- o usuário define a senha no primeiro acesso ou a redefine (`POST /auth/first-access` e `POST /auth/reset-password`).
+| Situação                                                                                                            | Sessões encerradas             |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| O usuário faz [logout](#post-authlogout) (`POST /auth/logout`)                                                      | Só a do dispositivo que saiu   |
+| O administrador troca a senha ou inativa o usuário (`PATCH /users/:id`)                                             | Todas, em qualquer dispositivo |
+| O usuário define a senha no primeiro acesso ou a redefine (`POST /auth/first-access` e `POST /auth/reset-password`) | Todas, em qualquer dispositivo |
+| O token expira (24 horas, ou 30 dias com "manter conectado")                                                        | Só a daquele token             |
 
 Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrada. Faça login novamente"`. O front-end deve tratar essa resposta levando o usuário de volta à tela de login. Reativar um usuário não traz de volta as sessões antigas.
+
+> Tokens emitidos antes da versão com logout não têm o identificador de sessão e também recebem esse `401`. Basta fazer login de novo.
 
 ### Perfis e permissões
 
@@ -211,6 +220,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `POST /auth/forgot-password`                         |    ✓    |                         |                          |                |
 | `POST /auth/reset-password`                          |    ✓    |                         |                          |                |
 | `GET /auth/me`                                       |         |            ✓            |                          |                |
+| `POST /auth/logout`                                  |         |            ✓            |                          |                |
 | `GET /customers` e `GET /customers/:id`              |         |            ✓            |                          |                |
 | `POST /customers`, `PATCH` e `DELETE /customers/:id` |         |                         |            ✓             |                |
 | `/users` (todas)                                     |         |                         |                          |       ✓        |
@@ -296,15 +306,16 @@ Autentica com e-mail e senha e retorna o token de acesso. Rota pública.
 
 **Body:**
 
-| Campo      | Tipo   | Obrigatório | Descrição         |
-| ---------- | ------ | ----------- | ----------------- |
-| `email`    | string | Sim         | E-mail do usuário |
-| `password` | string | Sim         | Senha             |
+| Campo        | Tipo    | Obrigatório | Descrição                                                                                |
+| ------------ | ------- | ----------- | ---------------------------------------------------------------------------------------- |
+| `email`      | string  | Sim         | E-mail do usuário                                                                        |
+| `password`   | string  | Sim         | Senha                                                                                    |
+| `rememberMe` | boolean | Não         | "Manter conectado". `true` gera um token de 30 dias em vez de 24 horas. Padrão: `false`. |
 
 ```bash
 curl -X POST http://localhost:3000/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "admin@exemplo.com", "password": "Cabelo@2026"}'
+  -d '{"email": "admin@exemplo.com", "password": "Cabelo@2026", "rememberMe": true}'
 ```
 
 **Resposta `200 OK`:**
@@ -312,6 +323,7 @@ curl -X POST http://localhost:3000/auth/login \
 ```json
 {
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "expiresIn": 2592000,
   "user": {
     "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
     "name": "Administrador",
@@ -322,14 +334,20 @@ curl -X POST http://localhost:3000/auth/login \
 }
 ```
 
+| Campo       | Descrição                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| `expiresIn` | Validade do token em segundos: `86400` (24 horas) ou `2592000` (30 dias) com `rememberMe` |
+
+> Com "manter conectado", o front-end deve guardar o token de forma persistente (ex.: `localStorage`), para continuar logado depois de fechar o navegador. Sem ele, pode guardar só durante a sessão do navegador (ex.: `sessionStorage`).
+
 **Erros:**
 
-| Status | Quando                                                     |
-| ------ | ---------------------------------------------------------- |
-| `400`  | E-mail ou senha em formato inválido                        |
-| `401`  | E-mail ou senha incorretos (`"E-mail ou senha inválidos"`) |
-| `403`  | Usuário inativo                                            |
-| `429`  | Mais de 5 tentativas por minuto                            |
+| Status | Quando                                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------------------------- |
+| `400`  | E-mail ou senha em formato inválido, ou `rememberMe` que não seja booleano (`"Manter conectado inválido"`) |
+| `401`  | E-mail ou senha incorretos (`"E-mail ou senha inválidos"`)                                                 |
+| `403`  | Usuário inativo                                                                                            |
+| `429`  | Mais de 5 tentativas por minuto                                                                            |
 
 ---
 
@@ -361,6 +379,27 @@ curl http://localhost:3000/auth/me \
 | Status | Quando                                                                    |
 | ------ | ------------------------------------------------------------------------- |
 | `401`  | Token ausente, inválido ou expirado, sessão encerrada, ou usuário inativo |
+
+---
+
+#### `POST /auth/logout`
+
+Encerra a sessão **deste dispositivo**: o token enviado deixa de valer na hora, mesmo antes de expirar. As sessões abertas em outros dispositivos continuam. Exige autenticação.
+
+**Parâmetros:** nenhum. A sessão encerrada é a do token enviado no cabeçalho `Authorization`.
+
+```bash
+curl -X POST http://localhost:3000/auth/logout \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo. Depois disso, o front-end deve descartar o token guardado.
+
+**Erros:**
+
+| Status | Quando                                                                                                      |
+| ------ | ----------------------------------------------------------------------------------------------------------- |
+| `401`  | Token ausente, inválido ou expirado, ou sessão já encerrada (inclusive um segundo logout com o mesmo token) |
 
 ---
 
@@ -907,7 +946,7 @@ npm run test:e2e      # testes end-to-end
 npm run test:cov      # testes unitários com cobertura
 ```
 
-- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (sessões encerradas e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação).
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) e a validação das variáveis de ambiente.
 - Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
 - Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
 
@@ -940,7 +979,7 @@ hairtech-back/
 │   │   └── validators/          # Nome, e-mail, telefone, data de nascimento, bytes e emojis
 │   ├── config/                  # Validação das variáveis de ambiente
 │   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
-│   │   └── schema/              # Tabelas users, access_tokens e customers
+│   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens e customers
 │   ├── customer/                # Cadastro de clientes
 │   ├── health/                  # Endpoint de saúde
 │   ├── user/                    # Gestão de usuários

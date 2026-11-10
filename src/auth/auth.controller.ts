@@ -19,7 +19,7 @@ import { ForgotPasswordResponseDto, LoginResponseDto } from './dto/auth-response
 import { CreatePasswordDto } from './dto/create-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
-import type { JwtPayload } from './types/jwt-payload';
+import type { SessionUser } from './types/jwt-payload';
 
 @ApiTags('Autenticação')
 @Controller('auth')
@@ -50,8 +50,23 @@ export class AuthController {
   })
   @ApiOkResponse({ type: UserResponseDto })
   @ApiUnauthorizedResponse({ description: 'Token ausente, inválido ou expirado' })
-  me(@CurrentUser() user: JwtPayload): Promise<UserResponseDto> {
+  me(@CurrentUser() user: SessionUser): Promise<UserResponseDto> {
     return this.authService.me(user.sub);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Logout',
+    description:
+      'Encerra a sessão deste dispositivo: o token enviado deixa de valer. ' +
+      'As sessões abertas em outros dispositivos continuam.',
+  })
+  @ApiNoContentResponse({ description: 'Sessão encerrada' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente, inválido, expirado ou já encerrado' })
+  logout(@CurrentUser() user: SessionUser): Promise<void> {
+    return this.authService.logout(user);
   }
 
   @Public()
