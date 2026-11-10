@@ -8,9 +8,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AppModule } from './app.module';
 import { NoEmojiPipe } from './common/pipes/no-emoji.pipe';
+import { ObserveInstrument } from './config/observe';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // ObserveInstrument traces controllers, guards and providers for NestJS Observe
+  const app = await NestFactory.create(AppModule, { instrument: ObserveInstrument });
 
   // NoEmojiPipe runs first: no field in any request may contain emojis
   app.useGlobalPipes(new NoEmojiPipe(), new ValidationPipe({ whitelist: true, transform: true }));

@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessTokenModule } from './access-token/access-token.module';
 import { AuthModule } from './auth/auth.module';
 import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
 import { validateEnv } from './config/env.validation';
+import { ObserveModule, observeOptions } from './config/observe';
 import { CategoryModule } from './category/category.module';
 import { CustomerModule } from './customer/customer.module';
 import { DatabaseModule } from './db/database.module';
@@ -14,6 +15,8 @@ import { UserModule } from './user/user.module';
 
 @Module({
   imports: [
+    // Observe first: global modules shut down in reverse order, so it still sends what the others report
+    ObserveModule.forRootAsync({ inject: [ConfigService], useFactory: observeOptions }),
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     // Default limit for every route: 100 requests per minute per IP
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
