@@ -1,16 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Param,
-  ParseUUIDPipe,
-  Patch,
-  Post,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Patch, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -27,17 +15,11 @@ import {
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtPayload } from '../auth/types/jwt-payload';
+import { UuidParam } from '../common/decorators/uuid-param.decorator';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserResponseDto, UserResponseDto } from './dto/user-response.dto';
 import { UserService } from './user.service';
-
-/** Route param ":id" that must be a UUID */
-const UserId = () =>
-  Param(
-    'id',
-    new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('ID inválido') }),
-  );
 
 @ApiTags('Usuários')
 @ApiBearerAuth()
@@ -83,7 +65,7 @@ export class UserController {
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
   @ApiConflictResponse({ description: 'E-mail já cadastrado' })
   update(
-    @UserId() id: string,
+    @UuidParam() id: string,
     @Body() dto: UpdateUserDto,
     @CurrentUser() user: JwtPayload,
   ): Promise<UserResponseDto> {
@@ -104,7 +86,7 @@ export class UserController {
   @ApiBadRequestResponse({ description: 'ID inválido ou tentativa de excluir a própria conta' })
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
   @ApiConflictResponse({ description: 'Usuário possui histórico ou agendamentos' })
-  remove(@UserId() id: string, @CurrentUser() user: JwtPayload): Promise<void> {
+  remove(@UuidParam() id: string, @CurrentUser() user: JwtPayload): Promise<void> {
     return this.userService.remove(id, user.sub);
   }
 }
