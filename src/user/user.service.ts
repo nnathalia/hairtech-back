@@ -7,17 +7,22 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { hash } from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { randomBytes } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
 import { BCRYPT_ROUNDS } from '../auth/password/password-policy';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
-import { isForeignKeyViolation } from '../db/pg-errors';
+import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
 import { users } from '../db/schema';
 import type { User } from '../db/schema';
 import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserResponseDto, toUserResponse, UserResponseDto } from './dto/user-response.dto';
+
+/** Bumps users.session_version, which invalidates every login token issued before. */
+const NEXT_SESSION_VERSION = sql`${users.sessionVersion} + 1`;
 
 @Injectable()
 export class UserService {
@@ -73,20 +78,62 @@ export class UserService {
     return response;
   }
 
+  /** Sets a new password and signs the user out everywhere (older login tokens stop working). */
   async updatePassword(id: string, passwordHash: string): Promise<void> {
-    await this.db.update(users).set({ passwordHash }).where(eq(users.id, id));
+    await this.db
+      .update(users)
+      .set({ passwordHash, sessionVersion: NEXT_SESSION_VERSION })
+      .where(eq(users.id, id));
   }
 
-  /** Blocks sign-in right away (the JWT guard checks "active") and revokes pending tokens. */
-  async deactivate(id: string, currentUserId: string): Promise<UserResponseDto> {
-    this.assertNotSelf(id, currentUserId, 'Você não pode inativar a sua própria conta');
-    const user = await this.setActive(id, false);
-    await this.accessTokenService.revokeAll(id);
-    return user;
-  }
+  /**
+   * Edits name, e-mail, password and/or status (active). Changing the password or deactivating
+   * revokes the user's pending first-access and password-reset tokens. Deactivating blocks
+   * sign-in right away, since the JWT guard checks "active" on every request.
+   */
+  async update(id: string, dto: UpdateUserDto, currentUserId: string): Promise<UserResponseDto> {
+    const { name, email, password, active } = dto;
+    if ([name, email, password, active].every((value) => value === undefined)) {
+      throw new BadRequestException('Informe ao menos um campo para atualizar');
+    }
+    if (active === false) {
+      this.assertNotSelf(id, currentUserId, 'Você não pode inativar a sua própria conta');
+    }
 
-  async activate(id: string): Promise<UserResponseDto> {
-    return this.setActive(id, true);
+    const user = await this.findById(id);
+    if (!user) {
+      throw new NotFoundException('Usuário não encontrado');
+    }
+    if (email !== undefined && email !== user.email && (await this.findByEmail(email))) {
+      throw new ConflictException('E-mail já cadastrado');
+    }
+
+    const changes: PgUpdateSetSource<typeof users> = {};
+    if (name !== undefined) changes.name = name;
+    if (email !== undefined) changes.email = email;
+    if (active !== undefined) changes.active = active;
+    if (password !== undefined) changes.passwordHash = await hash(password, BCRYPT_ROUNDS);
+    // New password or deactivation: older login tokens stop working (also after reactivating)
+    if (password !== undefined || active === false) changes.sessionVersion = NEXT_SESSION_VERSION;
+
+    let updated: User | undefined;
+    try {
+      [updated] = await this.db.update(users).set(changes).where(eq(users.id, id)).returning();
+    } catch (error) {
+      // Another request took the e-mail between the check above and this update
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('E-mail já cadastrado');
+      }
+      throw error;
+    }
+    if (!updated) {
+      throw new NotFoundException('Usuário não encontrado');
+    }
+
+    if (password !== undefined || active === false) {
+      await this.accessTokenService.revokeAll(id);
+    }
+    return toUserResponse(updated);
   }
 
   /**
@@ -115,18 +162,6 @@ export class UserService {
     if (!deleted) {
       throw new NotFoundException('Usuário não encontrado');
     }
-  }
-
-  private async setActive(id: string, active: boolean): Promise<UserResponseDto> {
-    const [updated] = await this.db
-      .update(users)
-      .set({ active })
-      .where(eq(users.id, id))
-      .returning();
-    if (!updated) {
-      throw new NotFoundException('Usuário não encontrado');
-    }
-    return toUserResponse(updated);
   }
 
   // An admin acting on their own account could lock everyone out. Since only active admins
