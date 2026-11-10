@@ -110,9 +110,11 @@ function docs() {
   }
 
   // Ignores the marker when it is quoted in backticks (the README explains this rule)
-  const todos = readme.match(/(?<!`)<!-- TODO: completar/g)?.length ?? 0;
+  const todos = readme.match(/(?<!`)<!-- PENDENTE/g)?.length ?? 0;
   if (todos)
-    warning(`O README.md tem ${todos} marcador(es) "<!-- TODO: completar -->" pendente(s).`);
+    warning(
+      `O README.md tem ${todos} marcador(es) "<!-- PENDENTE -->" de documentação a completar.`,
+    );
 
   if (failed) process.exit(1);
   console.log('Docs ok.');

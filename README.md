@@ -65,6 +65,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | Testes           | Jest e Supertest                                      |
 | Qualidade        | oxlint e Prettier                                     |
 | CI               | GitHub Actions                                        |
+| Monitoramento    | NestJS Observe (`@nestjs/observe`)                    |
 
 ## Pré-requisitos
 
@@ -161,12 +162,20 @@ A API valida o `.env` ao iniciar e não sobe se alguma variável obrigatória es
 | `ADMIN_NAME`              | Nome do administrador criado pelo seed                                                          | Não (padrão `Administrador`)    | `Ana Souza`                                            |
 | `ADMIN_EMAIL`             | E-mail do administrador criado pelo seed                                                        | Sim, para o seed                | `admin@exemplo.com`                                    |
 | `ADMIN_PASSWORD`          | Senha do administrador criado pelo seed. Precisa seguir as [regras de senha](#regras-de-senha). | Sim, para o seed                | `Cabelo@2026`                                          |
-| `OBSERVE_APP_KEY`         | Chave do NestJS Observe                                                                         | Não                             | <!-- TODO: completar -->                               |
-| `OBSERVE_APP_SECRET`      | Segredo do NestJS Observe                                                                       | Não                             | <!-- TODO: completar -->                               |
+| `OBSERVE_APP_KEY`         | Chave do NestJS Observe (veja [Monitoramento](#monitoramento-nestjs-observe))                   | Não                             | Gerada por `npx @nestjs/observe link`                  |
+| `OBSERVE_APP_SECRET`      | Segredo do NestJS Observe. Nunca faça commit nem compartilhe.                                   | Não                             | Gerado por `npx @nestjs/observe link`                  |
 
 > As variáveis `ADMIN_*` só são usadas pelo `npm run db:seed`. Depois de criar o administrador, guarde a senha num gerenciador de senhas e apague `ADMIN_PASSWORD` do `.env`.
 
-<!-- TODO: completar — as variáveis OBSERVE_* existem no .env.example, mas o ObserveModule ainda não está registrado no AppModule. -->
+### Monitoramento (NestJS Observe)
+
+A API envia traces, erros, consultas ao banco e métricas de execução para o [NestJS Observe](https://observe.nestjs.com). A configuração fica em `src/config/observe.ts`.
+
+- Para ativar, rode `npx @nestjs/observe link` na pasta do projeto. O comando abre a aprovação no navegador e grava `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` no `.env`.
+- Sem as chaves, a API funciona normalmente e não envia nada; só registra um aviso no log ao iniciar.
+- Com `NODE_ENV=test` (testes automatizados e CI), o monitoramento fica desligado.
+- Os dados aparecem no painel em `https://observe.nestjs.com/dashboard`, com o serviço `hairtech-api`.
+- Os valores das consultas SQL são removidos antes do envio, e o corpo das requisições não é enviado.
 
 ## Execução com Docker
 
@@ -181,7 +190,7 @@ docker compose down      # para o banco (os dados ficam no volume pgdata)
 - O banco escuta só em `127.0.0.1:5432`, então não fica acessível pela rede.
 - O container recebe apenas `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB`, lidos do `.env`.
 
-<!-- TODO: completar — não há Dockerfile da API. Adicionar instruções quando a API for containerizada. -->
+> 🚧 **Em desenvolvimento:** a API ainda não tem imagem Docker própria. Ela será criada junto com o deploy em produção.
 
 ## Autenticação
 
@@ -248,7 +257,10 @@ Os tokens são de uso único, e pedir um novo token invalida os anteriores do me
 
 O administrador também pode definir uma nova senha para o usuário em `PATCH /users/:id`.
 
-<!-- TODO: completar — o envio dos tokens por e-mail ainda não foi implementado. Em desenvolvimento, a API devolve o token na resposta (campos firstAccessToken e token). -->
+> 🚧 **Em desenvolvimento:** o envio dos tokens por e-mail ainda não foi implementado.
+>
+> - Com `NODE_ENV=development`, a API devolve o token na própria resposta: no campo `firstAccessToken` de `POST /users` e no campo `token` de `POST /auth/forgot-password`. O front-end pode usar esses campos para testar o fluxo.
+> - Em produção esses campos não existem. Até o envio por e-mail ficar pronto, o usuário não recebe o token, e o primeiro acesso e a recuperação de senha não funcionam fora do ambiente de desenvolvimento.
 
 ### Regras de senha
 
@@ -264,7 +276,7 @@ Exemplos válidos: `Cabelo@2026`, `Ação#2026`, `Minha Senha 1!`.
 
 URL base local: `http://localhost:3000`
 
-<!-- TODO: completar — URL base de produção -->
+> 🚧 **Em desenvolvimento:** a API ainda não está publicada, então não há URL de produção. Use o endereço local acima.
 
 Os exemplos usam sempre os mesmos dados: a administradora `admin@exemplo.com` e a recepcionista **Ana Souza** (`ana.souza@exemplo.com`, id `7c9e6679-7425-40de-944b-e07fc1f90ae7`).
 
@@ -1144,7 +1156,7 @@ npm run test:e2e      # testes end-to-end
 npm run test:cov      # testes unitários com cobertura
 ```
 
-- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente e a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada).
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente, a configuração do monitoramento (chaves lidas do ambiente e desligado nos testes) e a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada).
 - Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
 - Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
 
@@ -1180,7 +1192,7 @@ Mudanças em `package.json`, `package-lock.json`, `jest.config.ts`, `tsconfig*.j
 - **API ou configuração sem README:** se o PR mexe em controllers, DTOs, módulos ou no `.env.example` e não atualiza o `README.md`, o CI falha.
 - **Variável sem documentação:** toda variável do `.env.example` precisa aparecer na seção [Configuração](#configuração).
 - **Schema sem migração:** se o schema mudou e a pasta `drizzle/` não tem a migração correspondente, rode `npm run db:generate` e faça commit dos arquivos gerados.
-- Marcadores `<!-- TODO: completar -->` no README geram só um aviso.
+- Marcadores `<!-- PENDENTE -->` no README geram só um aviso.
 
 **Labels do PR**
 
@@ -1221,7 +1233,7 @@ hairtech-back/
 │   │   ├── filters/             # Filtro que remove dados sensíveis dos logs de erro
 │   │   ├── pipes/               # Bloqueio de emojis em todos os campos
 │   │   └── validators/          # Nomes, e-mail, telefone, data de nascimento, bytes e emojis
-│   ├── config/                  # Validação das variáveis de ambiente
+│   ├── config/                  # Validação das variáveis de ambiente e configuração do NestJS Observe
 │   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
 │   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens, customers e categories
 │   ├── category/                # Categorias de serviços
@@ -1242,5 +1254,3 @@ hairtech-back/
 Projeto desenvolvido como Trabalho de Conclusão de Curso (TCC). Não recebe contribuições externas.
 
 Projeto privado (`UNLICENSED`). Todos os direitos reservados.
-
-<!-- TODO: completar — nome, e-mail ou canal de contato do responsável pelo projeto -->
