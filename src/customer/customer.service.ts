@@ -5,12 +5,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { asc, eq, like, or, sql } from 'drizzle-orm';
+import { asc, eq, like, or } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import { paginationMeta } from '../common/dto/pagination.dto';
+import { emptyToNull } from '../common/transforms';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
 import { customers } from '../db/schema';
+import { containsIgnoringAccents } from '../db/sql-helpers';
 import type { Customer } from '../db/schema';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import {
@@ -22,12 +25,6 @@ import { ListCustomersQueryDto } from './dto/list-customers-query.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 
 const PHONE_IN_USE = 'Telefone já cadastrado para outro cliente';
-
-/** Escapes LIKE wildcards so a search for "50%" looks for the text "50%". */
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
-
-/** Empty notes are stored as null. */
-const emptyToNull = (value: string | null | undefined) => (value === '' ? null : value);
 
 @Injectable()
 export class CustomerService {
@@ -69,7 +66,7 @@ export class CustomerService {
 
     return {
       data: rows.map(toCustomerResponse),
-      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      meta: paginationMeta(page, limit, total),
     };
   }
 
@@ -151,7 +148,7 @@ export class CustomerService {
     if (!search) return undefined;
     const digits = search.replace(/\D/g, '');
     return or(
-      sql`unaccent(${customers.name}) ilike unaccent(${`%${escapeLike(search)}%`})`,
+      containsIgnoringAccents(customers.name, search),
       digits ? like(customers.phone, `%${digits}%`) : undefined,
     );
   }

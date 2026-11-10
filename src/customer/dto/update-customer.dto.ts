@@ -7,9 +7,10 @@ import {
   NAME_MAX_LENGTH,
   NAME_MIN_LENGTH,
 } from '../../common/validators/is-person-name.decorator';
+import { trimString } from '../../common/transforms';
 import { IsPhoneBR } from '../../common/validators/is-phone-br.decorator';
 import { NAME_DESCRIPTION } from '../../user/dto/create-user.dto';
-import { NOTES_MAX_LENGTH, PHONE_DESCRIPTION, trimString } from './create-customer.dto';
+import { NOTES_MAX_LENGTH, PHONE_DESCRIPTION } from './create-customer.dto';
 
 /**
  * Every field is optional, but at least one must be sent (checked in CustomerService.update).

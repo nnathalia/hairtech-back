@@ -7,6 +7,7 @@ import {
   NAME_MAX_LENGTH,
   NAME_MIN_LENGTH,
 } from '../../common/validators/is-person-name.decorator';
+import { trimString } from '../../common/transforms';
 import { IsPhoneBR } from '../../common/validators/is-phone-br.decorator';
 import { NAME_DESCRIPTION } from '../../user/dto/create-user.dto';
 
@@ -15,9 +16,6 @@ export const NOTES_MAX_LENGTH = 1000;
 export const PHONE_DESCRIPTION =
   'Telefone com DDD. Aceita formatos como "(11) 98765-4321" ou "+55 11 98765-4321" e é ' +
   'gravado só com os dígitos ("11987654321"). Não pode estar em uso por outro cliente.';
-
-export const trimString = ({ value }: { value: unknown }): unknown =>
-  typeof value === 'string' ? value.trim() : value;
 
 export class CreateCustomerDto {
   @ApiProperty({
