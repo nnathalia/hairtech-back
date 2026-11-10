@@ -65,6 +65,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | Testes           | Jest e Supertest                                      |
 | Qualidade        | oxlint e Prettier                                     |
 | CI               | GitHub Actions                                        |
+| Monitoramento    | NestJS Observe (`@nestjs/observe`)                    |
 
 ## Pré-requisitos
 
@@ -161,12 +162,20 @@ A API valida o `.env` ao iniciar e não sobe se alguma variável obrigatória es
 | `ADMIN_NAME`              | Nome do administrador criado pelo seed                                                          | Não (padrão `Administrador`)    | `Ana Souza`                                            |
 | `ADMIN_EMAIL`             | E-mail do administrador criado pelo seed                                                        | Sim, para o seed                | `admin@exemplo.com`                                    |
 | `ADMIN_PASSWORD`          | Senha do administrador criado pelo seed. Precisa seguir as [regras de senha](#regras-de-senha). | Sim, para o seed                | `Cabelo@2026`                                          |
-| `OBSERVE_APP_KEY`         | Chave do NestJS Observe                                                                         | Não                             | <!-- TODO: completar -->                               |
-| `OBSERVE_APP_SECRET`      | Segredo do NestJS Observe                                                                       | Não                             | <!-- TODO: completar -->                               |
+| `OBSERVE_APP_KEY`         | Chave do NestJS Observe (veja [Monitoramento](#monitoramento-nestjs-observe))                   | Não                             | Gerada por `npx @nestjs/observe link`                  |
+| `OBSERVE_APP_SECRET`      | Segredo do NestJS Observe. Nunca faça commit nem compartilhe.                                   | Não                             | Gerado por `npx @nestjs/observe link`                  |
 
 > As variáveis `ADMIN_*` só são usadas pelo `npm run db:seed`. Depois de criar o administrador, guarde a senha num gerenciador de senhas e apague `ADMIN_PASSWORD` do `.env`.
 
-<!-- TODO: completar — as variáveis OBSERVE_* existem no .env.example, mas o ObserveModule ainda não está registrado no AppModule. -->
+### Monitoramento (NestJS Observe)
+
+A API envia traces, erros, consultas ao banco e métricas de execução para o [NestJS Observe](https://observe.nestjs.com). A configuração fica em `src/config/observe.ts`.
+
+- Para ativar, rode `npx @nestjs/observe link` na pasta do projeto. O comando abre a aprovação no navegador e grava `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` no `.env`.
+- Sem as chaves, a API funciona normalmente e não envia nada; só registra um aviso no log ao iniciar.
+- Com `NODE_ENV=test` (testes automatizados e CI), o monitoramento fica desligado.
+- Os dados aparecem no painel em `https://observe.nestjs.com/dashboard`, com o serviço `hairtech-api`.
+- Os valores das consultas SQL são removidos antes do envio, e o corpo das requisições não é enviado.
 
 ## Execução com Docker
 
@@ -1144,7 +1153,7 @@ npm run test:e2e      # testes end-to-end
 npm run test:cov      # testes unitários com cobertura
 ```
 
-- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente e a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada).
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente, a configuração do monitoramento (chaves lidas do ambiente e desligado nos testes) e a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada).
 - Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
 - Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
 
@@ -1221,7 +1230,7 @@ hairtech-back/
 │   │   ├── filters/             # Filtro que remove dados sensíveis dos logs de erro
 │   │   ├── pipes/               # Bloqueio de emojis em todos os campos
 │   │   └── validators/          # Nomes, e-mail, telefone, data de nascimento, bytes e emojis
-│   ├── config/                  # Validação das variáveis de ambiente
+│   ├── config/                  # Validação das variáveis de ambiente e configuração do NestJS Observe
 │   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
 │   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens, customers e categories
 │   ├── category/                # Categorias de serviços
