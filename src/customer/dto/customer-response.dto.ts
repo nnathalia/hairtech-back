@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PaginationMetaDto } from '../../common/dto/pagination.dto';
 import type { Customer } from '../../db/schema';
 
 export class CustomerResponseDto {
@@ -16,20 +17,6 @@ export class CustomerResponseDto {
 
   @ApiProperty({ example: 'Prefere atendimento pela manhã.', nullable: true, type: String })
   notes: string | null;
-}
-
-export class PaginationMetaDto {
-  @ApiProperty({ example: 1 })
-  page: number;
-
-  @ApiProperty({ example: 20 })
-  limit: number;
-
-  @ApiProperty({ example: 42, description: 'Total de clientes encontrados' })
-  total: number;
-
-  @ApiProperty({ example: 3 })
-  totalPages: number;
 }
 
 export class CustomerListResponseDto {
