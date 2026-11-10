@@ -50,10 +50,18 @@ export class AuthService {
       role: user.role,
       sessionVersion: user.sessionVersion,
     };
+    // "Manter conectado" issues a longer-lived token. It's still ended at once by logout,
+    // a password change or deactivation, since the JWT guard checks those on every request.
+    const expiresIn = this.config.getOrThrow<number>(
+      dto.rememberMe ? 'JWT_REMEMBER_EXPIRES_IN' : 'JWT_EXPIRES_IN',
+    );
     // A unique id per token (per device), so logout can end just this session
-    const accessToken = await this.jwtService.signAsync(payload, { jwtid: randomUUID() });
+    const accessToken = await this.jwtService.signAsync(payload, {
+      jwtid: randomUUID(),
+      expiresIn,
+    });
 
-    return { accessToken, user: toUserResponse(user) };
+    return { accessToken, expiresIn, user: toUserResponse(user) };
   }
 
   async me(userId: string): Promise<UserResponseDto> {

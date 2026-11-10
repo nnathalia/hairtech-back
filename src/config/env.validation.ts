@@ -23,10 +23,23 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
     errors.push('JWT_EXPIRES_IN deve ser um número inteiro de segundos');
   }
 
+  // "Manter conectado": longer-lived login token (default 30 days)
+  const rememberExpiresIn = Number(env.JWT_REMEMBER_EXPIRES_IN ?? 2592000);
+  if (!Number.isInteger(rememberExpiresIn) || rememberExpiresIn <= 0) {
+    errors.push('JWT_REMEMBER_EXPIRES_IN deve ser um número inteiro de segundos');
+  } else if (rememberExpiresIn < expiresIn) {
+    errors.push('JWT_REMEMBER_EXPIRES_IN deve ser maior ou igual a JWT_EXPIRES_IN');
+  }
+
   if (errors.length) {
     throw new Error(`Configuração inválida no .env:\n- ${errors.join('\n- ')}`);
   }
 
   // Missing NODE_ENV is treated as production: the safest default
-  return { ...env, NODE_ENV: nodeEnv, JWT_EXPIRES_IN: expiresIn };
+  return {
+    ...env,
+    NODE_ENV: nodeEnv,
+    JWT_EXPIRES_IN: expiresIn,
+    JWT_REMEMBER_EXPIRES_IN: rememberExpiresIn,
+  };
 }
