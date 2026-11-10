@@ -3,10 +3,12 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { User } from '../../db/schema';
 import type { UserService } from '../../user/user.service';
+import type { TokenRevocationService } from '../token-revocation.service';
 import type { AuthenticatedRequest, JwtPayload } from '../types/jwt-payload';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 const SECRET = 'segredo-de-teste-com-pelo-menos-32-caracteres';
+const JTI = '9d2f6c1e-4b8a-4e3f-a7c5-0b1d2e3f4a5b';
 const ANA: User = {
   id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
   name: 'Ana Souza',
@@ -16,18 +18,25 @@ const ANA: User = {
   active: true,
   sessionVersion: 2,
 };
+const SESSION_ENDED = new UnauthorizedException('Sessão encerrada. Faça login novamente');
 
 describe('JwtAuthGuard', () => {
-  const jwt = new JwtService({ secret: SECRET });
+  const jwt = new JwtService({ secret: SECRET, signOptions: { expiresIn: 3600 } });
   let currentUser: User | null;
-  const guard = new JwtAuthGuard({ getAllAndOverride: () => false } as unknown as Reflector, jwt, {
-    findById: () => Promise.resolve(currentUser),
-  } as unknown as UserService);
+  let revokedJtis: string[];
+  const guard = new JwtAuthGuard(
+    { getAllAndOverride: () => false } as unknown as Reflector,
+    jwt,
+    { findById: () => Promise.resolve(currentUser) } as unknown as UserService,
+    {
+      isRevoked: (jti: string) => Promise.resolve(revokedJtis.includes(jti)),
+    } as unknown as TokenRevocationService,
+  );
 
-  const run = async (payload: JwtPayload) => {
-    const request = {
-      headers: { authorization: `Bearer ${await jwt.signAsync(payload)}` },
-    } as AuthenticatedRequest;
+  // jwtid null signs a token without "jti"
+  const run = async (payload: JwtPayload, jwtid: string | null = JTI) => {
+    const token = await jwt.signAsync(payload, jwtid ? { jwtid } : {});
+    const request = { headers: { authorization: `Bearer ${token}` } } as AuthenticatedRequest;
     const context = {
       getHandler: () => undefined,
       getClass: () => undefined,
@@ -44,19 +53,36 @@ describe('JwtAuthGuard', () => {
 
   beforeEach(() => {
     currentUser = ANA;
+    revokedJtis = [];
   });
 
-  it('accepts a token from the current session version', async () => {
+  it('accepts a valid token and exposes its id and expiration', async () => {
     const { result, request } = await run(payload(2));
     await expect(result).resolves.toBe(true);
-    expect(request.user).toEqual(payload(2));
+    expect(request.user).toMatchObject({ ...payload(2), jti: JTI });
+    expect(request.user?.exp).toEqual(expect.any(Number));
+  });
+
+  it('rejects a token that was logged out on this device', async () => {
+    revokedJtis = [JTI];
+    const { result } = await run(payload(2));
+    await expect(result).rejects.toThrow(SESSION_ENDED);
+  });
+
+  it('keeps accepting tokens from other devices after a logout', async () => {
+    revokedJtis = ['outro-dispositivo'];
+    const { result } = await run(payload(2));
+    await expect(result).resolves.toBe(true);
+  });
+
+  it('rejects a token without an id (issued before logout existed)', async () => {
+    const { result } = await run(payload(2), null);
+    await expect(result).rejects.toThrow(SESSION_ENDED);
   });
 
   it('rejects a token issued before the password changed', async () => {
     const { result } = await run(payload(1));
-    await expect(result).rejects.toThrow(
-      new UnauthorizedException('Sessão encerrada. Faça login novamente'),
-    );
+    await expect(result).rejects.toThrow(SESSION_ENDED);
   });
 
   it('rejects tokens issued before session versions existed', async () => {
