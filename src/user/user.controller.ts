@@ -97,7 +97,7 @@ export class UserController {
     description:
       'Exclui o usuário permanentemente, junto com os tokens dele. Não pode ser desfeito. ' +
       'Usuários com histórico ou agendamentos não podem ser excluídos: ' +
-      'nesse caso, use "Inativar usuário".',
+      'nesse caso, inative o usuário em "Editar usuário" com "active": false.',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiNoContentResponse({ description: 'Usuário excluído' })
