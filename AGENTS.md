@@ -31,3 +31,17 @@ When a task depends on how the app behaves in production - an error users hit, a
 
 - The Observe MCP server answers those questions directly: errors with their traces and logs, slow operations, jobs, and what a release changed (`find_regressions`, `diff_release`). It is included on the Pro plan and above. In Claude Code: `claude mcp add observe --transport http https://observe-api.nestjs.com/mcp`, and the client opens a browser to approve. Other clients: https://www.observe.nestjs.com/documentation/mcp
 - Without it, the user can open the request or error in the Observe dashboard and click **Copy agent prompt**, which hands over that page's trace, stack and logs as text.
+
+## Documentation: keep README.md up to date
+
+Whenever you create a new module, or add, change or remove an endpoint, update `README.md` in the same change. The README is written in Brazilian Portuguese and is the reference the front-end team uses. Update every section the change touches:
+
+- **Referência de endpoints**: one entry per endpoint, with method and route, description, parameter tables (path, query, body), a cURL request, a success response in JSON and the possible error codes. Take responses from real calls to the API, not from guesses. Keep the example data consistent with the rest of the README (Ana Souza, `ana.souza@exemplo.com`, id `7c9e6679-7425-40de-944b-e07fc1f90ae7`). Never paste real tokens or secrets.
+- **Perfis e permissões**: who can call each new route (public, any logged-in user, or a specific role).
+- **Configuração**: every new environment variable, also added to `.env.example`.
+- **Paginação, filtros e rate limiting**: new limits, pagination or filters.
+- **Estrutura de pastas**: the new module's folder.
+- **Tecnologias** and **Pré-requisitos**: new libraries or services.
+- **Testes**: what the new tests cover.
+
+Also keep the Swagger decorators (`@ApiOperation` with a short `summary`, responses and tags) in sync, since they feed the `/docs` page. If something can't be documented yet, leave a `<!-- TODO: completar -->` marker instead of guessing.

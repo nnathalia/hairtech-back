@@ -1,126 +1,748 @@
 <p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-white.svg">
+    <img src="docs/assets/logo.svg" alt="HairTech Studio 1.0" width="280">
+  </picture>
 </p>
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+<h1 align="center">HairTech API</h1>
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
+<!-- TODO: completar com o badge de build quando houver CI (ex.: GitHub Actions) -->
+<p align="center">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-0.0.1-1F3D34" alt="Versão 0.0.1">
+  <img src="https://img.shields.io/badge/licen%C3%A7a-UNLICENSED-lightgrey" alt="Licença UNLICENSED">
+  <img src="https://img.shields.io/badge/node-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js 22.12 ou superior">
+  <img src="https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white" alt="NestJS 12">
 </p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
 
-## Description
+API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação e da gestão dos usuários do salão (administradores, recepcionistas e profissionais). É consumida pelo front-end da aplicação.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+**Principais funcionalidades**
 
-## Project setup
+- Login com JWT e controle de acesso por perfil (`ADMIN`, `RECEPTIONIST`, `PROFESSIONAL`)
+- Primeiro acesso e recuperação de senha com token de uso único
+- Cadastro, listagem, inativação, reativação e exclusão de usuários
+- Verificação de saúde da API e do banco de dados
+- Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
+
+## Sumário
+
+- [Tecnologias](#tecnologias)
+- [Pré-requisitos](#pré-requisitos)
+- [Instalação e execução local](#instalação-e-execução-local)
+- [Configuração](#configuração)
+- [Execução com Docker](#execução-com-docker)
+- [Autenticação](#autenticação)
+- [Referência de endpoints](#referência-de-endpoints)
+  - [Saúde](#saúde)
+  - [Autenticação](#endpoints-de-autenticação)
+  - [Usuários](#usuários)
+- [Padrão de erros](#padrão-de-erros)
+- [Paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting)
+- [Testes](#testes)
+- [Estrutura de pastas](#estrutura-de-pastas)
+- [Licença e contato](#licença-e-contato)
+
+## Tecnologias
+
+| Categoria        | Tecnologia                                            |
+| ---------------- | ----------------------------------------------------- |
+| Linguagem        | TypeScript                                            |
+| Framework        | [NestJS](https://nestjs.com) 12 (Express)             |
+| Banco de dados   | PostgreSQL 16                                         |
+| ORM e migrations | [Drizzle ORM](https://orm.drizzle.team) + drizzle-kit |
+| Autenticação     | JWT (`@nestjs/jwt`) e bcrypt (`bcryptjs`)             |
+| Validação        | class-validator e class-transformer                   |
+| Segurança        | helmet e `@nestjs/throttler` (rate limiting)          |
+| Documentação     | `@nestjs/swagger` + Scalar                            |
+| Testes           | Jest e Supertest                                      |
+| Qualidade        | oxlint e Prettier                                     |
+
+## Pré-requisitos
+
+- [Node.js](https://nodejs.org) 22.12 ou superior (ou 20.19+). Os pacotes do NestJS 12 são ESM e exigem essas versões.
+- npm (vem com o Node.js)
+- [Docker](https://www.docker.com) com Docker Compose, para subir o PostgreSQL
+- Git
+
+## Instalação e execução local
+
+1. Clone o repositório e instale as dependências:
+
+   ```bash
+   git clone https://github.com/nnathalia/hairtech-back.git
+   cd hairtech-back
+   npm install
+   ```
+
+2. Crie o arquivo `.env` a partir do exemplo e preencha os valores (veja [Configuração](#configuração)):
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Gere um segredo para o JWT e cole em `JWT_SECRET`:
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+   ```
+
+4. Suba o PostgreSQL:
+
+   ```bash
+   docker compose up -d
+   ```
+
+5. Crie as tabelas e o administrador inicial:
+
+   ```bash
+   npm run db:migrate
+   npm run db:seed
+   ```
+
+6. Inicie a API em modo de desenvolvimento:
+
+   ```bash
+   npm run start:dev
+   ```
+
+A API sobe em `http://localhost:3000`, e a documentação interativa fica em `http://localhost:3000/docs`. O JSON do OpenAPI fica em `http://localhost:3000/docs/json`, útil para importar no Postman ou no Insomnia.
+
+> A documentação (`/docs`) só existe com `NODE_ENV=development`.
+
+### Scripts disponíveis
+
+| Script                | O que faz                                 |
+| --------------------- | ----------------------------------------- |
+| `npm run start:dev`   | Inicia a API com recarga automática       |
+| `npm run start:debug` | Inicia com recarga automática e debugger  |
+| `npm run build`       | Compila para a pasta `dist/`              |
+| `npm run start:prod`  | Executa a versão compilada (`dist/main`)  |
+| `npm run db:generate` | Gera uma migration a partir do schema     |
+| `npm run db:migrate`  | Aplica as migrations pendentes            |
+| `npm run db:seed`     | Cria o administrador inicial              |
+| `npm run db:studio`   | Abre o Drizzle Studio para ver o banco    |
+| `npm test`            | Roda os testes unitários                  |
+| `npm run test:e2e`    | Roda os testes end-to-end                 |
+| `npm run test:cov`    | Roda os testes com relatório de cobertura |
+| `npm run lint`        | Verifica o código com o oxlint            |
+| `npm run format`      | Formata o código com o Prettier           |
+
+## Configuração
+
+A API valida o `.env` ao iniciar e não sobe se alguma variável obrigatória estiver ausente ou inválida.
+
+| Variável             | Descrição                                                                                       | Obrigatória                  | Exemplo                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------ |
+| `NODE_ENV`           | Ambiente: `development`, `test` ou `production`. Se ausente, vale `production`.                 | Não                          | `development`                                          |
+| `PORT`               | Porta HTTP da API                                                                               | Não (padrão `3000`)          | `3000`                                                 |
+| `DATABASE_URL`       | URL de conexão com o PostgreSQL                                                                 | Sim                          | `postgresql://hairtech:senha@localhost:5432/meu_banco` |
+| `POSTGRES_USER`      | Usuário do PostgreSQL criado pelo Docker Compose                                                | Sim, para o Docker           | `hairtech`                                             |
+| `POSTGRES_PASSWORD`  | Senha desse usuário                                                                             | Sim, para o Docker           | `senha`                                                |
+| `POSTGRES_DB`        | Nome do banco criado pelo Docker Compose                                                        | Sim, para o Docker           | `meu_banco`                                            |
+| `JWT_SECRET`         | Segredo de assinatura dos tokens. Mínimo de 32 caracteres.                                      | Sim                          | `9f2c...` (96 caracteres hexadecimais)                 |
+| `JWT_EXPIRES_IN`     | Validade do token de login, em segundos                                                         | Não (padrão `86400`)         | `86400`                                                |
+| `CORS_ORIGIN`        | Origens liberadas no CORS, separadas por vírgula. Vazio desliga o CORS.                         | Não                          | `http://localhost:5173`                                |
+| `TRUST_PROXY`        | Quantos proxies (Nginx, load balancer) ficam na frente da API. Vazio se não houver.             | Não                          | `1`                                                    |
+| `ADMIN_NAME`         | Nome do administrador criado pelo seed                                                          | Não (padrão `Administrador`) | `Ana Souza`                                            |
+| `ADMIN_EMAIL`        | E-mail do administrador criado pelo seed                                                        | Sim, para o seed             | `admin@exemplo.com`                                    |
+| `ADMIN_PASSWORD`     | Senha do administrador criado pelo seed. Precisa seguir as [regras de senha](#regras-de-senha). | Sim, para o seed             | `Cabelo@2026`                                          |
+| `OBSERVE_APP_KEY`    | Chave do NestJS Observe                                                                         | Não                          | <!-- TODO: completar -->                               |
+| `OBSERVE_APP_SECRET` | Segredo do NestJS Observe                                                                       | Não                          | <!-- TODO: completar -->                               |
+
+> As variáveis `ADMIN_*` só são usadas pelo `npm run db:seed`. Depois de criar o administrador, guarde a senha num gerenciador de senhas e apague `ADMIN_PASSWORD` do `.env`.
+
+<!-- TODO: completar — as variáveis OBSERVE_* existem no .env.example, mas o ObserveModule ainda não está registrado no AppModule. -->
+
+## Execução com Docker
+
+O `docker-compose.yml` sobe apenas o **PostgreSQL 16**. A API roda localmente com Node.js.
 
 ```bash
-$ npm install
+docker compose up -d     # sobe o banco em segundo plano
+docker compose ps        # confere se está rodando
+docker compose down      # para o banco (os dados ficam no volume pgdata)
 ```
 
-## Compile and run the project
+- O banco escuta só em `127.0.0.1:5432`, então não fica acessível pela rede.
+- O container recebe apenas `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB`, lidos do `.env`.
+
+<!-- TODO: completar — não há Dockerfile da API. Adicionar instruções quando a API for containerizada. -->
+
+## Autenticação
+
+A API usa **JWT (Bearer token)**.
+
+1. Faça login em `POST /auth/login` com e-mail e senha.
+2. Guarde o `accessToken` da resposta.
+3. Envie o token no cabeçalho `Authorization` de todas as rotas protegidas:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+curl http://localhost:3000/auth/me \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-## Run tests
+- O token vale por `JWT_EXPIRES_IN` segundos (padrão: 24 horas).
+- A cada requisição, a API confere no banco se o usuário segue ativo e qual é o perfil atual. Um usuário inativado perde o acesso na hora, mesmo com o token ainda válido.
+- Rotas sem token, ou com token inválido ou expirado, respondem `401`.
+- Rotas que exigem outro perfil respondem `403`.
+
+### Perfis e permissões
+
+| Rota                         | Pública | Qualquer usuário logado | Apenas `ADMIN` |
+| ---------------------------- | :-----: | :---------------------: | :------------: |
+| `GET /health`                |    ✓    |                         |                |
+| `POST /auth/login`           |    ✓    |                         |                |
+| `POST /auth/first-access`    |    ✓    |                         |                |
+| `POST /auth/forgot-password` |    ✓    |                         |                |
+| `POST /auth/reset-password`  |    ✓    |                         |                |
+| `GET /auth/me`               |         |            ✓            |                |
+| `/users` (todas)             |         |                         |       ✓        |
+
+### Fluxo de senha
+
+Um usuário novo não recebe senha. O fluxo é:
+
+1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **72 horas**.
+2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token.
+3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **1 hora**, e define uma nova em `POST /auth/reset-password`.
+
+Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo.
+
+<!-- TODO: completar — o envio dos tokens por e-mail ainda não foi implementado. Em desenvolvimento, a API devolve o token na resposta (campos firstAccessToken e token). -->
+
+### Regras de senha
+
+- Mínimo de **8 caracteres** (máximo de 72 bytes)
+- Pelo menos **uma letra maiúscula**
+- Pelo menos **um número**
+- Pelo menos **um caractere especial** (ex.: `! @ # $ %`)
+- **Sem emojis**
+
+Exemplos válidos: `Cabelo@2026`, `Ação#2026`, `Minha Senha 1!`.
+
+## Referência de endpoints
+
+URL base local: `http://localhost:3000`
+
+<!-- TODO: completar — URL base de produção -->
+
+Os exemplos usam sempre os mesmos dados: a administradora `admin@exemplo.com` e a recepcionista **Ana Souza** (`ana.souza@exemplo.com`, id `7c9e6679-7425-40de-944b-e07fc1f90ae7`).
+
+### Saúde
+
+#### `GET /health`
+
+Verifica se a API e o banco de dados estão funcionando. Rota pública.
+
+**Parâmetros:** nenhum.
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+curl http://localhost:3000/health
 ```
 
-## Deployment
+**Resposta `200 OK`:**
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+```json
+{
+  "status": "ok",
+  "uptime": 123.45,
+  "timestamp": "2026-11-09T14:30:00.000Z",
+  "database": {
+    "status": "up",
+    "latencyMs": 2
+  }
+}
+```
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+| Campo                | Descrição                                    |
+| -------------------- | -------------------------------------------- |
+| `uptime`             | Tempo em segundos desde que a API subiu      |
+| `database.latencyMs` | Tempo de resposta do banco, em milissegundos |
+
+**Erros:**
+
+| Status | Quando                                                                                                                |
+| ------ | --------------------------------------------------------------------------------------------------------------------- |
+| `503`  | O banco está indisponível. O corpo tem o mesmo formato, com `"status": "error"` e `"database": { "status": "down" }`. |
+
+---
+
+### Endpoints de autenticação
+
+#### `POST /auth/login`
+
+Autentica com e-mail e senha e retorna o token de acesso. Rota pública.
+
+**Body:**
+
+| Campo      | Tipo   | Obrigatório | Descrição         |
+| ---------- | ------ | ----------- | ----------------- |
+| `email`    | string | Sim         | E-mail do usuário |
+| `password` | string | Sim         | Senha             |
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+curl -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "admin@exemplo.com", "password": "Cabelo@2026"}'
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+**Resposta `200 OK`:**
 
-## Observability
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
+    "name": "Administrador",
+    "email": "admin@exemplo.com",
+    "role": "ADMIN",
+    "active": true
+  }
+}
+```
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+**Erros:**
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+| Status | Quando                                                     |
+| ------ | ---------------------------------------------------------- |
+| `400`  | E-mail ou senha em formato inválido                        |
+| `401`  | E-mail ou senha incorretos (`"E-mail ou senha inválidos"`) |
+| `403`  | Usuário inativo                                            |
+| `429`  | Mais de 5 tentativas por minuto                            |
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+---
 
-This project is already instrumented. To connect it, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+#### `GET /auth/me`
+
+Retorna os dados do usuário dono do token. Exige autenticação.
+
+**Parâmetros:** nenhum.
 
 ```bash
-$ npx @nestjs/observe link
+curl http://localhost:3000/auth/me \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-It writes the app key and secret into `.env` and makes every `nest start` script (`start`, `start:dev`, `start:debug`) load it. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+**Resposta `200 OK`:**
 
-Or do it by hand: create an application and an API key at [observe.nestjs.com](https://observe.nestjs.com), and set the pair as `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment the app runs in.
+```json
+{
+  "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
+  "name": "Administrador",
+  "email": "admin@exemplo.com",
+  "role": "ADMIN",
+  "active": true
+}
+```
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+**Erros:**
 
-## Resources
+| Status | Quando                                                  |
+| ------ | ------------------------------------------------------- |
+| `401`  | Token ausente, inválido ou expirado, ou usuário inativo |
 
-Check out a few resources that may come in handy when working with NestJS:
+---
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+#### `POST /auth/first-access`
 
-## Support
+Define a senha no primeiro acesso, usando o token gerado no cadastro. Rota pública.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+**Body:**
 
-## Stay in touch
+| Campo      | Tipo   | Obrigatório | Descrição                                                   |
+| ---------- | ------ | ----------- | ----------------------------------------------------------- |
+| `token`    | string | Sim         | Token de primeiro acesso (64 caracteres hexadecimais)       |
+| `password` | string | Sim         | Nova senha, seguindo as [regras de senha](#regras-de-senha) |
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```bash
+curl -X POST http://localhost:3000/auth/first-access \
+  -H "Content-Type: application/json" \
+  -d '{"token": "4f8a1c2e9b7d3a6f0e5c8b1d2a9f7e3c6b0d4a8e1f5c9b2d7a3e6f0c8b4d1a2e", "password": "Cabelo@2026"}'
+```
 
-## License
+**Resposta `204 No Content`:** sem corpo.
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+**Erros:**
+
+| Status | Quando                                                                                          |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| `400`  | Senha fora das regras, ou token inválido, expirado ou já usado (`"Token inválido ou expirado"`) |
+| `429`  | Mais de 5 tentativas por minuto                                                                 |
+
+---
+
+#### `POST /auth/forgot-password`
+
+Solicita a recuperação de senha. Rota pública.
+
+A resposta é sempre a mesma, exista o e-mail ou não, para não revelar quais e-mails estão cadastrados. Usuários inativos não recebem token.
+
+**Body:**
+
+| Campo   | Tipo   | Obrigatório | Descrição         |
+| ------- | ------ | ----------- | ----------------- |
+| `email` | string | Sim         | E-mail do usuário |
+
+```bash
+curl -X POST http://localhost:3000/auth/forgot-password \
+  -H "Content-Type: application/json" \
+  -d '{"email": "ana.souza@exemplo.com"}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "message": "Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha."
+}
+```
+
+> Com `NODE_ENV=development`, a resposta inclui também o campo `token` (quando o usuário existe e está ativo), para testar sem envio de e-mail.
+
+**Erros:**
+
+| Status | Quando                            |
+| ------ | --------------------------------- |
+| `400`  | E-mail em formato inválido        |
+| `429`  | Mais de 3 solicitações por minuto |
+
+---
+
+#### `POST /auth/reset-password`
+
+Define uma nova senha usando o token de recuperação. Rota pública.
+
+**Body:**
+
+| Campo      | Tipo   | Obrigatório | Descrição                                                   |
+| ---------- | ------ | ----------- | ----------------------------------------------------------- |
+| `token`    | string | Sim         | Token de recuperação (64 caracteres hexadecimais)           |
+| `password` | string | Sim         | Nova senha, seguindo as [regras de senha](#regras-de-senha) |
+
+```bash
+curl -X POST http://localhost:3000/auth/reset-password \
+  -H "Content-Type: application/json" \
+  -d '{"token": "d2b6f0a4c8e1b5d9f3a7c0e4b8d2f6a1c5e9b3d7f0a4c8e2b6d1f5a9c3e7b0d4", "password": "Tesoura#2027"}'
+```
+
+**Resposta `204 No Content`:** sem corpo.
+
+**Erros:**
+
+| Status | Quando                                                         |
+| ------ | -------------------------------------------------------------- |
+| `400`  | Senha fora das regras, ou token inválido, expirado ou já usado |
+| `429`  | Mais de 5 tentativas por minuto                                |
+
+---
+
+### Usuários
+
+Todas as rotas de `/users` exigem autenticação com perfil **`ADMIN`**. Sem token, respondem `401`; com outro perfil, `403`.
+
+#### `POST /users`
+
+Cria um usuário e gera o token de primeiro acesso para ele definir a senha.
+
+**Body:**
+
+| Campo   | Tipo   | Obrigatório | Descrição                                                                                                                      |
+| ------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `name`  | string | Sim         | De 2 a 120 caracteres. Apenas letras (com ou sem acento), espaços, hífen, apóstrofo e ponto. Espaços repetidos são unificados. |
+| `email` | string | Sim         | E-mail válido, até 160 caracteres, sem acentos. É gravado em minúsculas.                                                       |
+| `role`  | string | Sim         | `ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`                                                                                      |
+
+```bash
+curl -X POST http://localhost:3000/users \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Ana Souza", "email": "ana.souza@exemplo.com", "role": "RECEPTIONIST"}'
+```
+
+**Resposta `201 Created`:**
+
+```json
+{
+  "user": {
+    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "name": "Ana Souza",
+    "email": "ana.souza@exemplo.com",
+    "role": "RECEPTIONIST",
+    "active": true
+  },
+  "firstAccessToken": "4f8a1c2e9b7d3a6f0e5c8b1d2a9f7e3c6b0d4a8e1f5c9b2d7a3e6f0c8b4d1a2e"
+}
+```
+
+> O campo `firstAccessToken` só aparece com `NODE_ENV=development`.
+
+**Erros:**
+
+| Status | Quando                                                                                              |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| `400`  | Campos inválidos (ex.: `"Nome com caracteres inválidos"`, `"E-mail inválido"`, `"Perfil inválido"`) |
+| `409`  | E-mail já cadastrado                                                                                |
+
+---
+
+#### `GET /users`
+
+Lista todos os usuários, em ordem alfabética de nome.
+
+**Parâmetros:** nenhum.
+
+```bash
+curl http://localhost:3000/users \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+[
+  {
+    "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
+    "name": "Administrador",
+    "email": "admin@exemplo.com",
+    "role": "ADMIN",
+    "active": true
+  },
+  {
+    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "name": "Ana Souza",
+    "email": "ana.souza@exemplo.com",
+    "role": "RECEPTIONIST",
+    "active": true
+  }
+]
+```
+
+---
+
+#### `PATCH /users/:id/deactivate`
+
+Inativa o usuário. O acesso é bloqueado na hora, e os tokens pendentes de primeiro acesso e de recuperação de senha são invalidados. Os dados são mantidos, e o usuário pode ser reativado.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do usuário |
+
+```bash
+curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7/deactivate \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Ana Souza",
+  "email": "ana.souza@exemplo.com",
+  "role": "RECEPTIONIST",
+  "active": false
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                |
+| ------ | ----------------------------------------------------- |
+| `400`  | ID inválido, ou tentativa de inativar a própria conta |
+| `404`  | Usuário não encontrado                                |
+
+---
+
+#### `PATCH /users/:id/activate`
+
+Reativa um usuário inativado.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do usuário |
+
+```bash
+curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7/activate \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Ana Souza",
+  "email": "ana.souza@exemplo.com",
+  "role": "RECEPTIONIST",
+  "active": true
+}
+```
+
+**Erros:**
+
+| Status | Quando                 |
+| ------ | ---------------------- |
+| `400`  | ID inválido            |
+| `404`  | Usuário não encontrado |
+
+---
+
+#### `DELETE /users/:id`
+
+Exclui o usuário permanentemente, junto com os tokens dele. **Não pode ser desfeito.**
+
+Usuários com histórico ou agendamentos não podem ser excluídos. Nesse caso, use a inativação.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do usuário |
+
+```bash
+curl -X DELETE http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo.
+
+**Erros:**
+
+| Status | Quando                                               |
+| ------ | ---------------------------------------------------- |
+| `400`  | ID inválido, ou tentativa de excluir a própria conta |
+| `404`  | Usuário não encontrado                               |
+| `409`  | O usuário possui histórico ou agendamentos           |
+
+## Padrão de erros
+
+Todos os erros seguem o mesmo formato JSON:
+
+```json
+{
+  "message": "Usuário não encontrado",
+  "error": "Not Found",
+  "statusCode": 404
+}
+```
+
+Em erros de validação (`400`), `message` é uma lista com um item por problema encontrado:
+
+```json
+{
+  "message": ["Nome com caracteres inválidos", "E-mail inválido", "Perfil inválido"],
+  "error": "Bad Request",
+  "statusCode": 400
+}
+```
+
+| Status                      | Significado                                                 |
+| --------------------------- | ----------------------------------------------------------- |
+| `200 OK`                    | Sucesso                                                     |
+| `201 Created`               | Recurso criado                                              |
+| `204 No Content`            | Sucesso, sem corpo de resposta                              |
+| `400 Bad Request`           | Dados inválidos, token inválido ou regra de negócio violada |
+| `401 Unauthorized`          | Sem autenticação, token inválido ou credenciais incorretas  |
+| `403 Forbidden`             | Usuário inativo ou sem permissão para a rota                |
+| `404 Not Found`             | Recurso não encontrado                                      |
+| `409 Conflict`              | Conflito com o estado atual (ex.: e-mail já cadastrado)     |
+| `429 Too Many Requests`     | Limite de requisições excedido                              |
+| `500 Internal Server Error` | Erro inesperado no servidor                                 |
+| `503 Service Unavailable`   | Banco de dados indisponível (`GET /health`)                 |
+
+### Regras gerais de validação
+
+- **Nenhum campo aceita emojis.** A resposta é `400` com `"<Campo> com caracteres inválidos"`, por exemplo `"Nome com caracteres inválidos"`.
+- Campos que não existem no DTO são descartados.
+- Erros internos (`500`) nunca expõem detalhes técnicos na resposta.
+
+## Paginação, filtros e rate limiting
+
+**Paginação e filtros:** ainda não há. `GET /users` retorna todos os usuários.
+
+<!-- TODO: completar quando houver paginação ou filtros -->
+
+**Rate limiting:** os limites são contados por IP, a cada minuto.
+
+| Rota                         | Limite                 |
+| ---------------------------- | ---------------------- |
+| `POST /auth/login`           | 5 requisições/minuto   |
+| `POST /auth/first-access`    | 5 requisições/minuto   |
+| `POST /auth/reset-password`  | 5 requisições/minuto   |
+| `POST /auth/forgot-password` | 3 requisições/minuto   |
+| Demais rotas                 | 100 requisições/minuto |
+
+Ao passar do limite, a API responde `429` com o cabeçalho `Retry-After` (em segundos):
+
+```json
+{
+  "statusCode": 429,
+  "message": "ThrottlerException: Too Many Requests"
+}
+```
+
+> Se a API rodar atrás de um proxy (Nginx, load balancer), configure `TRUST_PROXY`. Sem isso, todos os clientes aparecem com o IP do proxy e dividem o mesmo limite.
+
+## Testes
+
+```bash
+npm test              # testes unitários
+npm run test:e2e      # testes end-to-end
+npm run test:cov      # testes unitários com cobertura
+```
+
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha e a detecção de emojis.
+- Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
+- Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
+
+Para conferir a qualidade do código, rode também:
+
+```bash
+npm run lint
+npx prettier --check "src/**/*.ts" "test/**/*.ts"
+npm run build
+```
+
+## Estrutura de pastas
+
+```text
+hairtech-back/
+├── docs/assets/                 # Logos (SVG) usados no README e na documentação
+├── drizzle/                     # Migrations geradas pelo drizzle-kit
+├── src/
+│   ├── access-token/            # Tokens de primeiro acesso e recuperação de senha
+│   ├── auth/                    # Login, JWT, guards, decorators e regras de senha
+│   │   ├── decorators/          # @Public(), @Roles(), @CurrentUser()
+│   │   ├── dto/
+│   │   ├── guards/              # JwtAuthGuard e RolesGuard (globais)
+│   │   ├── password/            # Regras de senha e custo do bcrypt
+│   │   └── types/
+│   ├── common/                  # Código compartilhado
+│   │   ├── filters/             # Filtro que remove dados sensíveis dos logs de erro
+│   │   ├── pipes/               # Bloqueio de emojis em todos os campos
+│   │   └── validators/          # Validação de e-mail, bytes e emojis
+│   ├── config/                  # Validação das variáveis de ambiente
+│   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
+│   │   └── schema/              # Tabelas users e access_tokens
+│   ├── health/                  # Endpoint de saúde
+│   ├── user/                    # Gestão de usuários
+│   ├── app.module.ts
+│   └── main.ts                  # Bootstrap: pipes, helmet, CORS e documentação
+├── test/                        # Testes e2e
+├── docker-compose.yml           # PostgreSQL
+├── drizzle.config.ts
+└── .env.example
+```
+
+## Licença e contato
+
+Projeto desenvolvido como Trabalho de Conclusão de Curso (TCC). Não recebe contribuições externas.
+
+Projeto privado (`UNLICENSED`). Todos os direitos reservados.
+
+<!-- TODO: completar — nome, e-mail ou canal de contato do responsável pelo projeto -->

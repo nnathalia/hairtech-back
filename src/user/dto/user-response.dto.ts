@@ -9,7 +9,7 @@ export class UserResponseDto {
   @ApiProperty({ example: 'Ana Souza' })
   name: string;
 
-  @ApiProperty({ example: 'ana@hairtech.com' })
+  @ApiProperty({ example: 'ana.souza@exemplo.com' })
   email: string;
 
   @ApiProperty({ enum: userRoleEnum.enumValues, example: 'RECEPTIONIST' })

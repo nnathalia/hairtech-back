@@ -3,7 +3,7 @@ import { IsNotEmpty, IsString } from 'class-validator';
 import { IsValidEmail } from '../../common/validators/is-valid-email.decorator';
 
 export class LoginDto {
-  @ApiProperty({ example: 'admin@hairtech.com' })
+  @ApiProperty({ example: 'admin@exemplo.com' })
   @IsValidEmail()
   email: string;
 

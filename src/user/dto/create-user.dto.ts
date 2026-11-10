@@ -26,7 +26,7 @@ export class CreateUserDto {
   })
   name: string;
 
-  @ApiProperty({ example: 'ana@hairtech.com', maxLength: EMAIL_MAX_LENGTH })
+  @ApiProperty({ example: 'ana.souza@exemplo.com', maxLength: EMAIL_MAX_LENGTH })
   @IsValidEmail()
   email: string;
 
