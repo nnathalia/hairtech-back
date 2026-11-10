@@ -6,6 +6,7 @@ import { AccessTokenModule } from './access-token/access-token.module';
 import { AuthModule } from './auth/auth.module';
 import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
 import { validateEnv } from './config/env.validation';
+import { CustomerModule } from './customer/customer.module';
 import { DatabaseModule } from './db/database.module';
 import { HealthModule } from './health/health.module';
 import { UserModule } from './user/user.module';
@@ -20,6 +21,7 @@ import { UserModule } from './user/user.module';
     AccessTokenModule,
     UserModule,
     AuthModule,
+    CustomerModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

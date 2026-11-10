@@ -15,6 +15,20 @@
       "when": 1794271784456,
       "tag": "0001_sparkling_jazinda",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794273781852,
+      "tag": "0002_cynical_mystique",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794274055497,
+      "tag": "0003_enable_unaccent",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white" alt="NestJS 12">
 </p>
 
-API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação e da gestão dos usuários do salão (administradores, recepcionistas e profissionais). É consumida pelo front-end da aplicação.
+API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais) e do cadastro de clientes. É consumida pelo front-end da aplicação.
 
 **Principais funcionalidades**
 
@@ -23,6 +23,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Primeiro acesso e recuperação de senha com token de uso único
 - Cadastro, listagem, edição (nome, e-mail, senha e status) e exclusão de usuários
 - Encerramento das sessões abertas quando a senha muda ou o usuário é inativado
+- Cadastro de clientes com busca por nome ou telefone e paginação
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
@@ -38,6 +39,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
   - [Saúde](#saúde)
   - [Autenticação](#endpoints-de-autenticação)
   - [Usuários](#usuários)
+  - [Clientes](#clientes)
 - [Padrão de erros](#padrão-de-erros)
 - [Paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting)
 - [Testes](#testes)
@@ -100,6 +102,8 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
    npm run db:migrate
    npm run db:seed
    ```
+
+   As migrations ativam a extensão `unaccent` do PostgreSQL, usada na busca de clientes sem acentos. O usuário do banco precisa ter permissão para criar extensões. No Docker Compose do projeto ele já tem; num banco gerenciado (em nuvem), confirme essa permissão ou peça para quem administra o banco ativar a extensão.
 
 6. Inicie a API em modo de desenvolvimento:
 
@@ -199,15 +203,19 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 
 ### Perfis e permissões
 
-| Rota                         | Pública | Qualquer usuário logado | Apenas `ADMIN` |
-| ---------------------------- | :-----: | :---------------------: | :------------: |
-| `GET /health`                |    ✓    |                         |                |
-| `POST /auth/login`           |    ✓    |                         |                |
-| `POST /auth/first-access`    |    ✓    |                         |                |
-| `POST /auth/forgot-password` |    ✓    |                         |                |
-| `POST /auth/reset-password`  |    ✓    |                         |                |
-| `GET /auth/me`               |         |            ✓            |                |
-| `/users` (todas)             |         |                         |       ✓        |
+| Rota                                                 | Pública | Qualquer usuário logado | `ADMIN` e `RECEPTIONIST` | Apenas `ADMIN` |
+| ---------------------------------------------------- | :-----: | :---------------------: | :----------------------: | :------------: |
+| `GET /health`                                        |    ✓    |                         |                          |                |
+| `POST /auth/login`                                   |    ✓    |                         |                          |                |
+| `POST /auth/first-access`                            |    ✓    |                         |                          |                |
+| `POST /auth/forgot-password`                         |    ✓    |                         |                          |                |
+| `POST /auth/reset-password`                          |    ✓    |                         |                          |                |
+| `GET /auth/me`                                       |         |            ✓            |                          |                |
+| `GET /customers` e `GET /customers/:id`              |         |            ✓            |                          |                |
+| `POST /customers`, `PATCH` e `DELETE /customers/:id` |         |                         |            ✓             |                |
+| `/users` (todas)                                     |         |                         |                          |       ✓        |
+
+Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir.
 
 ### Fluxo de senha
 
@@ -622,6 +630,206 @@ curl -X DELETE http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 
 | `404`  | Usuário não encontrado                               |
 | `409`  | O usuário possui histórico ou agendamentos           |
 
+---
+
+### Clientes
+
+Todas as rotas de `/customers` exigem autenticação. Qualquer usuário logado pode consultar; cadastrar, editar e excluir é só para `ADMIN` e `RECEPTIONIST` (os demais recebem `403`). Veja [Perfis e permissões](#perfis-e-permissões).
+
+Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74`, telefone `11987654321`).
+
+**Campos do cliente:**
+
+| Campo       | Tipo           | Obrigatório | Regras                                                                                                                                                                                  |
+| ----------- | -------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`      | string         | Sim         | Mesmas regras do nome de usuário: de 2 a 120 caracteres, apenas letras, espaços, hífen, apóstrofo e ponto.                                                                              |
+| `phone`     | string         | Sim         | Telefone brasileiro com DDD, fixo ou celular. Aceita formatos como `(11) 98765-4321` ou `+55 11 98765-4321` e é gravado **só com os dígitos** (`11987654321`). Único entre os clientes. |
+| `birthDate` | string ou null | Não         | Formato `AAAA-MM-DD`, entre 1900 e hoje.                                                                                                                                                |
+| `notes`     | string ou null | Não         | Observações livres, até 1000 caracteres.                                                                                                                                                |
+
+> Como o telefone é gravado só com os dígitos, `(11) 98765-4321` e `11987654321` são o mesmo telefone e não podem ser cadastrados duas vezes. Cabe ao front-end formatar o número na exibição.
+
+#### `POST /customers`
+
+Cadastra um cliente. Apenas `ADMIN` e `RECEPTIONIST`.
+
+**Body:** os [campos do cliente](#clientes).
+
+```bash
+curl -X POST http://localhost:3000/customers \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Mariana Costa", "phone": "(11) 98765-4321", "birthDate": "1990-05-17", "notes": "Prefere atendimento pela manhã."}'
+```
+
+**Resposta `201 Created`:**
+
+```json
+{
+  "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+  "name": "Mariana Costa",
+  "phone": "11987654321",
+  "birthDate": "1990-05-17",
+  "notes": "Prefere atendimento pela manhã."
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                                                                                               |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Campos inválidos (ex.: `"Telefone inválido. Informe DDD e número, ex.: (11) 98765-4321"`, `"Data de nascimento inválida. Use o formato AAAA-MM-DD"`) |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                                                               |
+| `409`  | Telefone já cadastrado para outro cliente                                                                                                            |
+
+---
+
+#### `GET /customers`
+
+Lista os clientes em ordem alfabética, com paginação e busca opcional. Qualquer usuário logado.
+
+**Parâmetros de query:**
+
+| Parâmetro | Tipo    | Padrão | Descrição                                                                                                                                                                     |
+| --------- | ------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`  | string  | —      | Parte do nome ou do telefone. No nome, ignora maiúsculas e acentos (`joao` encontra `João Conceição`). No telefone, ignora a formatação (`(11) 9876` encontra `11987654321`). |
+| `page`    | inteiro | `1`    | Página, a partir de 1                                                                                                                                                         |
+| `limit`   | inteiro | `20`   | Itens por página, de 1 a 100                                                                                                                                                  |
+
+```bash
+curl "http://localhost:3000/customers?search=mari&page=1&limit=20" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "data": [
+    {
+      "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+      "name": "Mariana Costa",
+      "phone": "11987654321",
+      "birthDate": "1990-05-17",
+      "notes": "Prefere atendimento pela manhã."
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+| Campo de `meta` | Descrição                         |
+| --------------- | --------------------------------- |
+| `total`         | Total de clientes encontrados     |
+| `totalPages`    | Total de páginas com esse `limit` |
+
+**Erros:**
+
+| Status | Quando                                                          |
+| ------ | --------------------------------------------------------------- |
+| `400`  | Parâmetros inválidos (ex.: `"O limite deve ser no máximo 100"`) |
+
+---
+
+#### `GET /customers/:id`
+
+Retorna os dados de um cliente. Qualquer usuário logado.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do cliente |
+
+```bash
+curl http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** mesmo formato da resposta de `POST /customers`.
+
+**Erros:**
+
+| Status | Quando                 |
+| ------ | ---------------------- |
+| `400`  | ID inválido            |
+| `404`  | Cliente não encontrado |
+
+---
+
+#### `PATCH /customers/:id`
+
+Edita os dados do cliente. Envie só os campos que vão mudar; pelo menos um é obrigatório. `birthDate` e `notes` aceitam `null` para apagar o valor. Apenas `ADMIN` e `RECEPTIONIST`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do cliente |
+
+**Body:** qualquer um dos [campos do cliente](#clientes), todos opcionais.
+
+```bash
+curl -X PATCH http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "(11) 91234-5678", "notes": null}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+  "name": "Mariana Costa",
+  "phone": "11912345678",
+  "birthDate": "1990-05-17",
+  "notes": null
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| `400`  | ID ou campos inválidos, ou nenhum campo enviado (`"Informe ao menos um campo para atualizar"`) |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                         |
+| `404`  | Cliente não encontrado                                                                         |
+| `409`  | Telefone já cadastrado para outro cliente                                                      |
+
+---
+
+#### `DELETE /customers/:id`
+
+Exclui o cliente permanentemente. **Não pode ser desfeito.** Clientes com histórico ou agendamentos não podem ser excluídos. Apenas `ADMIN` e `RECEPTIONIST`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do cliente |
+
+```bash
+curl -X DELETE http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo.
+
+**Erros:**
+
+| Status | Quando                                     |
+| ------ | ------------------------------------------ |
+| `400`  | ID inválido                                |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)     |
+| `404`  | Cliente não encontrado                     |
+| `409`  | O cliente possui histórico ou agendamentos |
+
 ## Padrão de erros
 
 Todos os erros seguem o mesmo formato JSON:
@@ -666,9 +874,9 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 ## Paginação, filtros e rate limiting
 
-**Paginação e filtros:** ainda não há. `GET /users` retorna todos os usuários.
+**Paginação e filtros:** `GET /customers` é paginado e aceita busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers).
 
-<!-- TODO: completar quando houver paginação ou filtros -->
+`GET /users` não é paginado e retorna todos os usuários.
 
 **Rate limiting:** os limites são contados por IP, a cada minuto.
 
@@ -699,7 +907,7 @@ npm run test:e2e      # testes end-to-end
 npm run test:cov      # testes unitários com cobertura
 ```
 
-- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição e o guard de JWT (sessões encerradas e usuários inativos).
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (sessões encerradas e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação).
 - Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
 - Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
 
@@ -726,12 +934,14 @@ hairtech-back/
 │   │   ├── password/            # Regras de senha e custo do bcrypt
 │   │   └── types/
 │   ├── common/                  # Código compartilhado
+│   │   ├── decorators/          # @UuidParam() para parâmetros de rota
 │   │   ├── filters/             # Filtro que remove dados sensíveis dos logs de erro
 │   │   ├── pipes/               # Bloqueio de emojis em todos os campos
-│   │   └── validators/          # Validação de e-mail, bytes e emojis
+│   │   └── validators/          # Nome, e-mail, telefone, data de nascimento, bytes e emojis
 │   ├── config/                  # Validação das variáveis de ambiente
 │   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
-│   │   └── schema/              # Tabelas users e access_tokens
+│   │   └── schema/              # Tabelas users, access_tokens e customers
+│   ├── customer/                # Cadastro de clientes
 │   ├── health/                  # Endpoint de saúde
 │   ├── user/                    # Gestão de usuários
 │   ├── app.module.ts
