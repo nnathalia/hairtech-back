@@ -44,4 +44,4 @@ Whenever you create a new module, or add, change or remove an endpoint, update `
 - **Tecnologias** and **Pré-requisitos**: new libraries or services.
 - **Testes**: what the new tests cover.
 
-Also keep the Swagger decorators (`@ApiOperation` with a short `summary`, responses and tags) in sync, since they feed the `/docs` page. If something can't be documented yet, leave a `<!-- TODO: completar -->` marker instead of guessing.
+Also keep the Swagger decorators (`@ApiOperation` with a short `summary`, responses and tags) in sync, since they feed the `/docs` page. If something can't be documented yet, leave a `<!-- PENDENTE -->` marker instead of guessing.

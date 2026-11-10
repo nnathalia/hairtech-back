@@ -1192,7 +1192,7 @@ Mudanças em `package.json`, `package-lock.json`, `jest.config.ts`, `tsconfig*.j
 - **API ou configuração sem README:** se o PR mexe em controllers, DTOs, módulos ou no `.env.example` e não atualiza o `README.md`, o CI falha.
 - **Variável sem documentação:** toda variável do `.env.example` precisa aparecer na seção [Configuração](#configuração).
 - **Schema sem migração:** se o schema mudou e a pasta `drizzle/` não tem a migração correspondente, rode `npm run db:generate` e faça commit dos arquivos gerados.
-- Marcadores `<!-- TODO: completar -->` no README geram só um aviso.
+- Marcadores `<!-- PENDENTE -->` no README geram só um aviso.
 
 **Labels do PR**
 
