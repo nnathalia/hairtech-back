@@ -36,7 +36,12 @@ export class AuthService {
       throw new ForbiddenException('Usuário inativo');
     }
 
-    const payload: JwtPayload = { sub: user.id, email: user.email, role: user.role };
+    const payload: JwtPayload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+    };
     const accessToken = await this.jwtService.signAsync(payload);
 
     return { accessToken, user: toUserResponse(user) };
