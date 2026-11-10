@@ -1,0 +1,122 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { UuidParam } from '../common/decorators/uuid-param.decorator';
+import { CustomerService } from './customer.service';
+import { CreateCustomerDto } from './dto/create-customer.dto';
+import { CustomerListResponseDto, CustomerResponseDto } from './dto/customer-response.dto';
+import { ListCustomersQueryDto } from './dto/list-customers-query.dto';
+import { UpdateCustomerDto } from './dto/update-customer.dto';
+
+/**
+ * Any logged-in user can read customers (professionals need to know who they'll serve).
+ * Only ADMIN and RECEPTIONIST can create, edit and delete.
+ */
+@ApiTags('Clientes')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Token ausente, inválido ou expirado' })
+@Controller('customers')
+export class CustomerController {
+  constructor(private readonly customerService: CustomerService) {}
+
+  @Post()
+  @Roles('ADMIN', 'RECEPTIONIST')
+  @ApiOperation({
+    summary: 'Criar cliente',
+    description: 'Cadastra um cliente. Disponível para administradores e recepcionistas.',
+  })
+  @ApiCreatedResponse({ type: CustomerResponseDto })
+  @ApiBadRequestResponse({ description: 'Campos inválidos' })
+  @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
+  @ApiConflictResponse({ description: 'Telefone já cadastrado para outro cliente' })
+  create(@Body() dto: CreateCustomerDto): Promise<CustomerResponseDto> {
+    return this.customerService.create(dto);
+  }
+
+  @Get()
+  @ApiOperation({
+    summary: 'Listar clientes',
+    description:
+      'Lista os clientes em ordem alfabética, com paginação e busca opcional por nome ou ' +
+      'telefone. Disponível para qualquer usuário logado.',
+  })
+  @ApiOkResponse({ type: CustomerListResponseDto })
+  @ApiBadRequestResponse({ description: 'Parâmetros de busca ou paginação inválidos' })
+  findAll(@Query() query: ListCustomersQueryDto): Promise<CustomerListResponseDto> {
+    return this.customerService.findAll(query);
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Ver cliente',
+    description: 'Retorna os dados de um cliente. Disponível para qualquer usuário logado.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: CustomerResponseDto })
+  @ApiBadRequestResponse({ description: 'ID inválido' })
+  @ApiNotFoundResponse({ description: 'Cliente não encontrado' })
+  findOne(@UuidParam() id: string): Promise<CustomerResponseDto> {
+    return this.customerService.findOne(id);
+  }
+
+  @Patch(':id')
+  @Roles('ADMIN', 'RECEPTIONIST')
+  @ApiOperation({
+    summary: 'Editar cliente',
+    description:
+      'Edita os dados do cliente. Envie só os campos que vão mudar (pelo menos um). ' +
+      'Data de nascimento e observações aceitam null para apagar. ' +
+      'Disponível para administradores e recepcionistas.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: CustomerResponseDto })
+  @ApiBadRequestResponse({ description: 'ID ou campos inválidos, ou nenhum campo enviado' })
+  @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
+  @ApiNotFoundResponse({ description: 'Cliente não encontrado' })
+  @ApiConflictResponse({ description: 'Telefone já cadastrado para outro cliente' })
+  update(@UuidParam() id: string, @Body() dto: UpdateCustomerDto): Promise<CustomerResponseDto> {
+    return this.customerService.update(id, dto);
+  }
+
+  @Delete(':id')
+  @Roles('ADMIN', 'RECEPTIONIST')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Excluir cliente',
+    description:
+      'Exclui o cliente permanentemente. Clientes com histórico ou agendamentos não podem ' +
+      'ser excluídos. Disponível para administradores e recepcionistas.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiNoContentResponse({ description: 'Cliente excluído' })
+  @ApiBadRequestResponse({ description: 'ID inválido' })
+  @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
+  @ApiNotFoundResponse({ description: 'Cliente não encontrado' })
+  @ApiConflictResponse({ description: 'Cliente possui histórico ou agendamentos' })
+  remove(@UuidParam() id: string): Promise<void> {
+    return this.customerService.remove(id);
+  }
+}

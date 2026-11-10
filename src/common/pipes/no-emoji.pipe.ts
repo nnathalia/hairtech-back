@@ -9,6 +9,10 @@ const FIELD_LABELS: Record<string, string> = {
   token: 'Token',
   role: 'Perfil',
   active: 'Status',
+  phone: 'Telefone',
+  birthDate: 'Data de nascimento',
+  notes: 'Observações',
+  search: 'Busca',
 };
 
 /** Rejects emojis in any field of the body, query string or route params, at any depth. */
