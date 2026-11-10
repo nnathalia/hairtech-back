@@ -1,4 +1,4 @@
-import { boolean, pgEnum, pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, integer, pgEnum, pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
 
 export const userRoleEnum = pgEnum('user_role', ['ADMIN', 'RECEPTIONIST', 'PROFESSIONAL']);
 
@@ -15,6 +15,9 @@ export const users = pgTable('users', {
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   role: userRoleEnum('role').notNull(),
   active: boolean('active').notNull().default(true),
+  // Goes up when the password changes or the user is deactivated. Login tokens carry the
+  // version they were issued with, and the JWT guard rejects tokens from an older version.
+  sessionVersion: integer('session_version').notNull().default(0),
 });
 
 export type User = typeof users.$inferSelect;

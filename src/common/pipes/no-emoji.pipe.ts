@@ -8,6 +8,7 @@ const FIELD_LABELS: Record<string, string> = {
   password: 'Senha',
   token: 'Token',
   role: 'Perfil',
+  active: 'Status',
 };
 
 /** Rejects emojis in any field of the body, query string or route params, at any depth. */

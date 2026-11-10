@@ -21,7 +21,8 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 
 - Login com JWT e controle de acesso por perfil (`ADMIN`, `RECEPTIONIST`, `PROFESSIONAL`)
 - Primeiro acesso e recuperação de senha com token de uso único
-- Cadastro, listagem, inativação, reativação e exclusão de usuários
+- Cadastro, listagem, edição (nome, e-mail, senha e status) e exclusão de usuários
+- Encerramento das sessões abertas quando a senha muda ou o usuário é inativado
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
@@ -187,6 +188,15 @@ curl http://localhost:3000/auth/me \
 - Rotas sem token, ou com token inválido ou expirado, respondem `401`.
 - Rotas que exigem outro perfil respondem `403`.
 
+### Sessões
+
+Quando a senha de um usuário muda, ou quando ele é inativado, **todas as sessões abertas dele são encerradas**: os tokens emitidos antes deixam de valer, em qualquer dispositivo. Isso acontece quando:
+
+- o administrador troca a senha ou inativa o usuário (`PATCH /users/:id`);
+- o usuário define a senha no primeiro acesso ou a redefine (`POST /auth/first-access` e `POST /auth/reset-password`).
+
+Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrada. Faça login novamente"`. O front-end deve tratar essa resposta levando o usuário de volta à tela de login. Reativar um usuário não traz de volta as sessões antigas.
+
 ### Perfis e permissões
 
 | Rota                         | Pública | Qualquer usuário logado | Apenas `ADMIN` |
@@ -207,7 +217,9 @@ Um usuário novo não recebe senha. O fluxo é:
 2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token.
 3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **1 hora**, e define uma nova em `POST /auth/reset-password`.
 
-Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo.
+Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
+
+O administrador também pode definir uma nova senha para o usuário em `PATCH /users/:id`.
 
 <!-- TODO: completar — o envio dos tokens por e-mail ainda não foi implementado. Em desenvolvimento, a API devolve o token na resposta (campos firstAccessToken e token). -->
 
@@ -338,9 +350,9 @@ curl http://localhost:3000/auth/me \
 
 **Erros:**
 
-| Status | Quando                                                  |
-| ------ | ------------------------------------------------------- |
-| `401`  | Token ausente, inválido ou expirado, ou usuário inativo |
+| Status | Quando                                                                    |
+| ------ | ------------------------------------------------------------------------- |
+| `401`  | Token ausente, inválido ou expirado, sessão encerrada, ou usuário inativo |
 
 ---
 
@@ -520,45 +532,12 @@ curl http://localhost:3000/users \
 
 ---
 
-#### `PATCH /users/:id/deactivate`
+#### `PATCH /users/:id`
 
-Inativa o usuário. O acesso é bloqueado na hora, e os tokens pendentes de primeiro acesso e de recuperação de senha são invalidados. Os dados são mantidos, e o usuário pode ser reativado.
+Edita o nome, o e-mail, a senha e/ou o status do usuário. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) não é editável: se for enviado, é ignorado.
 
-**Parâmetros de rota:**
-
-| Parâmetro | Tipo | Descrição     |
-| --------- | ---- | ------------- |
-| `id`      | UUID | ID do usuário |
-
-```bash
-curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7/deactivate \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-```
-
-**Resposta `200 OK`:**
-
-```json
-{
-  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "name": "Ana Souza",
-  "email": "ana.souza@exemplo.com",
-  "role": "RECEPTIONIST",
-  "active": false
-}
-```
-
-**Erros:**
-
-| Status | Quando                                                |
-| ------ | ----------------------------------------------------- |
-| `400`  | ID inválido, ou tentativa de inativar a própria conta |
-| `404`  | Usuário não encontrado                                |
-
----
-
-#### `PATCH /users/:id/activate`
-
-Reativa um usuário inativado.
+- **Inativar** (`"active": false`) bloqueia o acesso na hora. Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
+- **Trocar a senha ou inativar** encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](#sessões).
 
 **Parâmetros de rota:**
 
@@ -566,9 +545,20 @@ Reativa um usuário inativado.
 | --------- | ---- | ------------- |
 | `id`      | UUID | ID do usuário |
 
+**Body** (todos opcionais, pelo menos um):
+
+| Campo      | Tipo    | Descrição                                                                      |
+| ---------- | ------- | ------------------------------------------------------------------------------ |
+| `name`     | string  | Mesmas regras do cadastro (`POST /users`)                                      |
+| `email`    | string  | Mesmas regras do cadastro. Não pode pertencer a outro usuário.                 |
+| `password` | string  | Nova senha, seguindo as [regras de senha](#regras-de-senha)                    |
+| `active`   | boolean | `false` inativa e `true` reativa. Precisa ser booleano (`"false"` é recusado). |
+
 ```bash
-curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7/activate \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Ana Souza Lima", "email": "ana.lima@exemplo.com"}'
 ```
 
 **Resposta `200 OK`:**
@@ -576,19 +566,32 @@ curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7/a
 ```json
 {
   "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "name": "Ana Souza",
-  "email": "ana.souza@exemplo.com",
+  "name": "Ana Souza Lima",
+  "email": "ana.lima@exemplo.com",
   "role": "RECEPTIONIST",
   "active": true
 }
 ```
 
+Outros exemplos de body:
+
+```json
+{ "password": "Tesoura#2027" }
+```
+
+```json
+{ "active": false }
+```
+
 **Erros:**
 
-| Status | Quando                 |
-| ------ | ---------------------- |
-| `400`  | ID inválido            |
-| `404`  | Usuário não encontrado |
+| Status | Quando                                                                                                                                                           |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | ID ou campos inválidos (ex.: `"Status inválido"`), nenhum campo enviado (`"Informe ao menos um campo para atualizar"`), ou tentativa de inativar a própria conta |
+| `404`  | Usuário não encontrado                                                                                                                                           |
+| `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
+
+> O administrador pode editar o próprio nome, e-mail e senha, mas não pode inativar a própria conta. Se trocar a própria senha, a sessão atual dele também é encerrada.
 
 ---
 
@@ -596,7 +599,7 @@ curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7/a
 
 Exclui o usuário permanentemente, junto com os tokens dele. **Não pode ser desfeito.**
 
-Usuários com histórico ou agendamentos não podem ser excluídos. Nesse caso, use a inativação.
+Usuários com histórico ou agendamentos não podem ser excluídos. Nesse caso, inative o usuário com `PATCH /users/:id` e `"active": false`.
 
 **Parâmetros de rota:**
 
@@ -641,19 +644,19 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 }
 ```
 
-| Status                      | Significado                                                 |
-| --------------------------- | ----------------------------------------------------------- |
-| `200 OK`                    | Sucesso                                                     |
-| `201 Created`               | Recurso criado                                              |
-| `204 No Content`            | Sucesso, sem corpo de resposta                              |
-| `400 Bad Request`           | Dados inválidos, token inválido ou regra de negócio violada |
-| `401 Unauthorized`          | Sem autenticação, token inválido ou credenciais incorretas  |
-| `403 Forbidden`             | Usuário inativo ou sem permissão para a rota                |
-| `404 Not Found`             | Recurso não encontrado                                      |
-| `409 Conflict`              | Conflito com o estado atual (ex.: e-mail já cadastrado)     |
-| `429 Too Many Requests`     | Limite de requisições excedido                              |
-| `500 Internal Server Error` | Erro inesperado no servidor                                 |
-| `503 Service Unavailable`   | Banco de dados indisponível (`GET /health`)                 |
+| Status                      | Significado                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------- |
+| `200 OK`                    | Sucesso                                                                      |
+| `201 Created`               | Recurso criado                                                               |
+| `204 No Content`            | Sucesso, sem corpo de resposta                                               |
+| `400 Bad Request`           | Dados inválidos, token inválido ou regra de negócio violada                  |
+| `401 Unauthorized`          | Sem autenticação, token inválido, sessão encerrada ou credenciais incorretas |
+| `403 Forbidden`             | Usuário inativo ou sem permissão para a rota                                 |
+| `404 Not Found`             | Recurso não encontrado                                                       |
+| `409 Conflict`              | Conflito com o estado atual (ex.: e-mail já cadastrado)                      |
+| `429 Too Many Requests`     | Limite de requisições excedido                                               |
+| `500 Internal Server Error` | Erro inesperado no servidor                                                  |
+| `503 Service Unavailable`   | Banco de dados indisponível (`GET /health`)                                  |
 
 ### Regras gerais de validação
 
@@ -696,7 +699,7 @@ npm run test:e2e      # testes end-to-end
 npm run test:cov      # testes unitários com cobertura
 ```
 
-- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha e a detecção de emojis.
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição e o guard de JWT (sessões encerradas e usuários inativos).
 - Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
 - Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
 

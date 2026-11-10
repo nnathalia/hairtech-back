@@ -28,6 +28,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtPayload } from '../auth/types/jwt-payload';
 import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserResponseDto, UserResponseDto } from './dto/user-response.dto';
 import { UserService } from './user.service';
 
@@ -64,32 +65,29 @@ export class UserController {
     return this.userService.findAll();
   }
 
-  @Patch(':id/deactivate')
+  @Patch(':id')
   @ApiOperation({
-    summary: 'Inativar usuário',
+    summary: 'Editar usuário',
     description:
-      'Bloqueia o acesso do usuário imediatamente e invalida os tokens de primeiro acesso ' +
-      'e de recuperação de senha pendentes. Os dados são mantidos e ele pode ser reativado.',
+      'Edita nome, e-mail, senha e/ou status do usuário. Envie só os campos que vão mudar ' +
+      '(pelo menos um). Com "active": false o acesso é bloqueado na hora. Trocar a senha ou ' +
+      'inativar encerra as sessões abertas do usuário (ele precisa fazer login de novo) e ' +
+      'invalida os tokens pendentes de primeiro acesso e de recuperação de senha.',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponseDto })
-  @ApiBadRequestResponse({ description: 'ID inválido ou tentativa de inativar a própria conta' })
-  @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
-  deactivate(@UserId() id: string, @CurrentUser() user: JwtPayload): Promise<UserResponseDto> {
-    return this.userService.deactivate(id, user.sub);
-  }
-
-  @Patch(':id/activate')
-  @ApiOperation({
-    summary: 'Reativar usuário',
-    description: 'Libera novamente o acesso de um usuário inativado.',
+  @ApiBadRequestResponse({
+    description:
+      'ID ou campos inválidos, nenhum campo enviado, ou tentativa de inativar a própria conta',
   })
-  @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiOkResponse({ type: UserResponseDto })
-  @ApiBadRequestResponse({ description: 'ID inválido' })
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
-  activate(@UserId() id: string): Promise<UserResponseDto> {
-    return this.userService.activate(id);
+  @ApiConflictResponse({ description: 'E-mail já cadastrado' })
+  update(
+    @UserId() id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<UserResponseDto> {
+    return this.userService.update(id, dto, user.sub);
   }
 
   @Delete(':id')

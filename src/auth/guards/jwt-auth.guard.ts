@@ -38,8 +38,17 @@ export class JwtAuthGuard implements CanActivate {
     if (!user || !user.active) {
       throw new UnauthorizedException('Usuário não encontrado ou inativo');
     }
+    // Password changed (or user deactivated) after this token was issued: sign in again
+    if (payload.sessionVersion !== user.sessionVersion) {
+      throw new UnauthorizedException('Sessão encerrada. Faça login novamente');
+    }
 
-    request.user = { sub: user.id, email: user.email, role: user.role };
+    request.user = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+    };
     return true;
   }
 }
