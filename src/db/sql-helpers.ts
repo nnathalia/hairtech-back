@@ -11,3 +11,13 @@ export const escapeLike = (text: string): string => text.replace(/[\\%_]/g, '\\$
 export const containsIgnoringAccents = (column: AnyColumn, text: string): SQL =>
   sql`unaccent(${column}) ilike unaccent(${`%${escapeLike(text)}%`})`;
 
+/**
+ * The normalized form used to compare names: lowercase and without accents
+ * ("Cábelo" -> "cabelo"). Uses immutable_unaccent (migration 0005), so it can back a
+ * unique index.
+ */
+export const normalizedName = (column: AnyColumn): SQL => sql`lower(immutable_unaccent(${column}))`;
+
+/** Column's normalized name equals the text's normalized form (see normalizedName). */
+export const sameNormalizedName = (column: AnyColumn, text: string): SQL =>
+  sql`${normalizedName(column)} = lower(immutable_unaccent(${text}))`;

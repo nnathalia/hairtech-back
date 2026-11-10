@@ -14,6 +14,7 @@ const FIELD_LABELS: Record<string, string> = {
   notes: 'Observações',
   search: 'Busca',
   rememberMe: 'Manter conectado',
+  description: 'Descrição',
 };
 
 /** Rejects emojis in any field of the body, query string or route params, at any depth. */
