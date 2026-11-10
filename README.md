@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white" alt="NestJS 12">
 </p>
 
-API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais) e do cadastro de clientes. É consumida pelo front-end da aplicação.
+API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais), do cadastro de clientes e das categorias de serviços. É consumida pelo front-end da aplicação.
 
 **Principais funcionalidades**
 
@@ -25,6 +25,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Opção "manter conectado" no login (token de 30 dias em vez de 24 horas)
 - Logout por dispositivo e encerramento de todas as sessões quando a senha muda ou o usuário é inativado
 - Cadastro de clientes com busca por nome ou telefone e paginação
+- Cadastro de categorias de serviços, com nome único (sem diferenciar maiúsculas e acentos)
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
@@ -41,6 +42,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
   - [Autenticação](#endpoints-de-autenticação)
   - [Usuários](#usuários)
   - [Clientes](#clientes)
+  - [Categorias](#categorias)
 - [Padrão de erros](#padrão-de-erros)
 - [Paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting)
 - [Testes](#testes)
@@ -104,7 +106,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
    npm run db:seed
    ```
 
-   As migrations ativam a extensão `unaccent` do PostgreSQL, usada na busca de clientes sem acentos. O usuário do banco precisa ter permissão para criar extensões. No Docker Compose do projeto ele já tem; num banco gerenciado (em nuvem), confirme essa permissão ou peça para quem administra o banco ativar a extensão.
+   As migrations ativam a extensão `unaccent` do PostgreSQL, usada nas buscas sem acentos e no nome único das categorias. O usuário do banco precisa ter permissão para criar extensões. No Docker Compose do projeto ele já tem; num banco gerenciado (em nuvem), confirme essa permissão ou peça para quem administra o banco ativar a extensão.
 
 6. Inicie a API em modo de desenvolvimento:
 
@@ -212,20 +214,22 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 
 ### Perfis e permissões
 
-| Rota                                                 | Pública | Qualquer usuário logado | `ADMIN` e `RECEPTIONIST` | Apenas `ADMIN` |
-| ---------------------------------------------------- | :-----: | :---------------------: | :----------------------: | :------------: |
-| `GET /health`                                        |    ✓    |                         |                          |                |
-| `POST /auth/login`                                   |    ✓    |                         |                          |                |
-| `POST /auth/first-access`                            |    ✓    |                         |                          |                |
-| `POST /auth/forgot-password`                         |    ✓    |                         |                          |                |
-| `POST /auth/reset-password`                          |    ✓    |                         |                          |                |
-| `GET /auth/me`                                       |         |            ✓            |                          |                |
-| `POST /auth/logout`                                  |         |            ✓            |                          |                |
-| `GET /customers` e `GET /customers/:id`              |         |            ✓            |                          |                |
-| `POST /customers`, `PATCH` e `DELETE /customers/:id` |         |                         |            ✓             |                |
-| `/users` (todas)                                     |         |                         |                          |       ✓        |
+| Rota                                                   | Pública | Qualquer usuário logado | `ADMIN` e `RECEPTIONIST` | Apenas `ADMIN` |
+| ------------------------------------------------------ | :-----: | :---------------------: | :----------------------: | :------------: |
+| `GET /health`                                          |    ✓    |                         |                          |                |
+| `POST /auth/login`                                     |    ✓    |                         |                          |                |
+| `POST /auth/first-access`                              |    ✓    |                         |                          |                |
+| `POST /auth/forgot-password`                           |    ✓    |                         |                          |                |
+| `POST /auth/reset-password`                            |    ✓    |                         |                          |                |
+| `GET /auth/me`                                         |         |            ✓            |                          |                |
+| `POST /auth/logout`                                    |         |            ✓            |                          |                |
+| `GET /customers` e `GET /customers/:id`                |         |            ✓            |                          |                |
+| `POST /customers`, `PATCH` e `DELETE /customers/:id`   |         |                         |            ✓             |                |
+| `GET /categories` e `GET /categories/:id`              |         |            ✓            |                          |                |
+| `POST /categories`, `PATCH` e `DELETE /categories/:id` |         |                         |                          |       ✓        |
+| `/users` (todas)                                       |         |                         |                          |       ✓        |
 
-Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir.
+Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. As categorias organizam o catálogo do salão: todos consultam, mas só o administrador gerencia.
 
 ### Fluxo de senha
 
@@ -869,6 +873,195 @@ curl -X DELETE http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8
 | `404`  | Cliente não encontrado                     |
 | `409`  | O cliente possui histórico ou agendamentos |
 
+---
+
+### Categorias
+
+Categorias de serviços do salão (ex.: Cabelo, Unhas & Pés, Barba). Todas as rotas de `/categories` exigem autenticação. Qualquer usuário logado pode consultar; cadastrar, editar e excluir é só para `ADMIN` (os demais recebem `403`).
+
+Os exemplos usam a categoria **Cabelo** (id `4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63`).
+
+**Campos da categoria:**
+
+| Campo         | Tipo           | Obrigatório | Regras                                                                                                                                                           |
+| ------------- | -------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | string         | Sim         | De 2 a 80 caracteres: letras (com ou sem acento), números, espaços e `& / - + . , ( )`, com ao menos uma letra. **Único**, sem diferenciar maiúsculas e acentos. |
+| `description` | string ou null | Não         | Até 255 caracteres.                                                                                                                                              |
+
+> Como o nome não diferencia maiúsculas nem acentos, "Cabelo", "cabelo" e "Cábelo" são o mesmo nome e não podem coexistir. O nome é gravado como foi digitado (espaços extras são removidos).
+
+#### `POST /categories`
+
+Cadastra uma categoria. Apenas `ADMIN`.
+
+**Body:** os [campos da categoria](#categorias).
+
+```bash
+curl -X POST http://localhost:3000/categories \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Cabelo", "description": "Cortes, escovas, hidratação e coloração."}'
+```
+
+**Resposta `201 Created`:**
+
+```json
+{
+  "id": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63",
+  "name": "Cabelo",
+  "description": "Cortes, escovas, hidratação e coloração."
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| `400`  | Campos inválidos (ex.: `"Nome com caracteres inválidos"`, `"A descrição deve ter no máximo 255 caracteres"`) |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                     |
+| `409`  | Já existe uma categoria com esse nome                                                                        |
+
+---
+
+#### `GET /categories`
+
+Lista as categorias em ordem alfabética, com paginação e busca opcional. Qualquer usuário logado.
+
+**Parâmetros de query:**
+
+| Parâmetro | Tipo    | Padrão | Descrição                                                                    |
+| --------- | ------- | ------ | ---------------------------------------------------------------------------- |
+| `search`  | string  | —      | Parte do nome, ignorando maiúsculas e acentos (`pes` encontra `Unhas & Pés`) |
+| `page`    | inteiro | `1`    | Página, a partir de 1                                                        |
+| `limit`   | inteiro | `20`   | Itens por página, de 1 a 100                                                 |
+
+```bash
+curl "http://localhost:3000/categories?search=cab&page=1&limit=20" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "data": [
+    {
+      "id": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63",
+      "name": "Cabelo",
+      "description": "Cortes, escovas, hidratação e coloração."
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                          |
+| ------ | --------------------------------------------------------------- |
+| `400`  | Parâmetros inválidos (ex.: `"O limite deve ser no máximo 100"`) |
+
+---
+
+#### `GET /categories/:id`
+
+Retorna os dados de uma categoria. Qualquer usuário logado.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição       |
+| --------- | ---- | --------------- |
+| `id`      | UUID | ID da categoria |
+
+```bash
+curl http://localhost:3000/categories/4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** mesmo formato da resposta de `POST /categories`.
+
+**Erros:**
+
+| Status | Quando                   |
+| ------ | ------------------------ |
+| `400`  | ID inválido              |
+| `404`  | Categoria não encontrada |
+
+---
+
+#### `PATCH /categories/:id`
+
+Edita a categoria. Envie só os campos que vão mudar; pelo menos um é obrigatório. `description` aceita `null` para apagar. Apenas `ADMIN`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição       |
+| --------- | ---- | --------------- |
+| `id`      | UUID | ID da categoria |
+
+**Body:** qualquer um dos [campos da categoria](#categorias), todos opcionais.
+
+```bash
+curl -X PATCH http://localhost:3000/categories/4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Cabelo e Penteados", "description": null}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63",
+  "name": "Cabelo e Penteados",
+  "description": null
+}
+```
+
+> Mudar só as maiúsculas ou os acentos do próprio nome (ex.: "Cabelo" para "CABELO") é permitido.
+
+**Erros:**
+
+| Status | Quando                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| `400`  | ID ou campos inválidos, ou nenhum campo enviado (`"Informe ao menos um campo para atualizar"`) |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                       |
+| `404`  | Categoria não encontrada                                                                       |
+| `409`  | Já existe outra categoria com esse nome                                                        |
+
+---
+
+#### `DELETE /categories/:id`
+
+Exclui a categoria permanentemente. **Não pode ser desfeito.** Categorias com serviços vinculados não podem ser excluídas. Apenas `ADMIN`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição       |
+| --------- | ---- | --------------- |
+| `id`      | UUID | ID da categoria |
+
+```bash
+curl -X DELETE http://localhost:3000/categories/4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo.
+
+**Erros:**
+
+| Status | Quando                                                   |
+| ------ | -------------------------------------------------------- |
+| `400`  | ID inválido                                              |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`) |
+| `404`  | Categoria não encontrada                                 |
+| `409`  | A categoria possui serviços vinculados                   |
+
 ## Padrão de erros
 
 Todos os erros seguem o mesmo formato JSON:
@@ -913,7 +1106,7 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 ## Paginação, filtros e rate limiting
 
-**Paginação e filtros:** `GET /customers` é paginado e aceita busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers).
+**Paginação e filtros:** `GET /customers` e `GET /categories` são paginados e aceitam busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers) e [`GET /categories`](#get-categories).
 
 `GET /users` não é paginado e retorna todos os usuários.
 
@@ -946,7 +1139,7 @@ npm run test:e2e      # testes end-to-end
 npm run test:cov      # testes unitários com cobertura
 ```
 
-- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) e a validação das variáveis de ambiente.
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente e a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada).
 - Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
 - Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
 
@@ -974,12 +1167,14 @@ hairtech-back/
 │   │   └── types/
 │   ├── common/                  # Código compartilhado
 │   │   ├── decorators/          # @UuidParam() para parâmetros de rota
+│   │   ├── dto/                 # Paginação compartilhada (page, limit e meta)
 │   │   ├── filters/             # Filtro que remove dados sensíveis dos logs de erro
 │   │   ├── pipes/               # Bloqueio de emojis em todos os campos
-│   │   └── validators/          # Nome, e-mail, telefone, data de nascimento, bytes e emojis
+│   │   └── validators/          # Nomes, e-mail, telefone, data de nascimento, bytes e emojis
 │   ├── config/                  # Validação das variáveis de ambiente
 │   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
-│   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens e customers
+│   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens, customers e categories
+│   ├── category/                # Categorias de serviços
 │   ├── customer/                # Cadastro de clientes
 │   ├── health/                  # Endpoint de saúde
 │   ├── user/                    # Gestão de usuários
