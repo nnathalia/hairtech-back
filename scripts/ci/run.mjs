@@ -1,14 +1,14 @@
 // Runs one CI step, limited to what the PR changed. Same behavior locally and on GitHub Actions.
 //
 //   node scripts/ci/run.mjs plan     shows what will run (and writes the step outputs on GitHub)
-//   node scripts/ci/run.mjs docs     README.md rules
+//   node scripts/ci/run.mjs docs     documentation rules (README.md and docs/)
 //   node scripts/ci/run.mjs format   Prettier on the changed files
 //   node scripts/ci/run.mjs lint     oxlint on the changed files
 //   node scripts/ci/run.mjs unit     unit tests of the changed modules
 //
 // Env: CI_BASE (base branch or commit, default origin/main) and CI_LABELS (PR labels, comma-separated).
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { getChanges, LABEL_FULL, LABEL_NO_DOCS } from './changes.mjs';
 
 const onGitHub = process.env.GITHUB_ACTIONS === 'true';
@@ -17,6 +17,8 @@ const changes = getChanges();
 const PRETTIER = 'node_modules/prettier/bin/prettier.cjs';
 const OXLINT = 'node_modules/oxlint/bin/oxlint';
 const JEST = 'node_modules/jest/bin/jest.js';
+// Where the environment variables are documented
+const CONFIG_DOC = 'docs/configuracao.md';
 
 function error(message) {
   console.log(onGitHub ? `::error::${message.replaceAll('\n', '%0A')}` : `ERRO: ${message}`);
@@ -82,39 +84,46 @@ function plan() {
 function docs() {
   let failed = false;
 
-  if (changes.docsTriggers.length && !changes.readmeChanged) {
+  if (changes.docsTriggers.length && !changes.docsChanged) {
     if (changes.labels.includes(LABEL_NO_DOCS)) {
-      warning(`README.md não mudou, liberado pela label "${LABEL_NO_DOCS}".`);
+      warning(`A documentação não mudou, liberado pela label "${LABEL_NO_DOCS}".`);
     } else {
       error(
-        'Este PR muda a API ou a configuração, mas não atualiza o README.md.\n' +
+        'Este PR muda a API ou a configuração, mas não atualiza a documentação (README.md ou docs/).\n' +
           `Arquivos: ${changes.docsTriggers.join(', ')}\n` +
-          `Atualize o README (veja AGENTS.md) ou, se não houver nada a documentar, adicione a label "${LABEL_NO_DOCS}".`,
+          `Atualize a documentação (veja AGENTS.md) ou, se não houver nada a documentar, adicione a label "${LABEL_NO_DOCS}".`,
       );
       failed = true;
     }
   }
 
-  // Every variable in .env.example must be documented in the "Configuração" table
-  const readme = readFileSync('README.md', 'utf8');
+  // Every variable in .env.example must be documented in docs/configuracao.md
+  const configDoc = readFileSync(CONFIG_DOC, 'utf8');
   const envKeys = readFileSync('.env.example', 'utf8')
     .split('\n')
     .map((line) => /^([A-Z][A-Z0-9_]*)=/.exec(line.trim())?.[1])
     .filter(Boolean);
-  const undocumented = envKeys.filter((key) => !readme.includes(`\`${key}\``));
+  const undocumented = envKeys.filter((key) => !configDoc.includes(`\`${key}\``));
   if (undocumented.length) {
     error(
-      `Variáveis do .env.example sem documentação na seção Configuração do README: ${undocumented.join(', ')}`,
+      `Variáveis do .env.example sem documentação em ${CONFIG_DOC}: ${undocumented.join(', ')}`,
     );
     failed = true;
   }
 
-  // Ignores the marker when it is quoted in backticks (the README explains this rule)
-  const todos = readme.match(/(?<!`)<!-- PENDENTE/g)?.length ?? 0;
-  if (todos)
-    warning(
-      `O README.md tem ${todos} marcador(es) "<!-- PENDENTE -->" de documentação a completar.`,
-    );
+  // Ignores the marker when it is quoted in backticks (docs/desenvolvimento.md explains this rule)
+  const docFiles = [
+    'README.md',
+    ...readdirSync('docs')
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => `docs/${name}`),
+  ];
+  for (const file of docFiles) {
+    const pending = readFileSync(file, 'utf8').match(/(?<!`)<!-- PENDENTE/g)?.length ?? 0;
+    if (pending) {
+      warning(`${file} tem ${pending} marcador(es) "<!-- PENDENTE -->" de documentação a completar.`);
+    }
+  }
 
   if (failed) process.exit(1);
   console.log('Docs ok.');

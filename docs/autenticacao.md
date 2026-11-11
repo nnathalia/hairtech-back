@@ -1,0 +1,85 @@
+# Autenticação e permissões
+
+Como funciona o login, as sessões, os perfis de acesso e as regras de senha.
+
+← [Voltar ao README](../README.md)
+
+## Como autenticar
+
+A API usa **JWT (Bearer token)**.
+
+1. Faça login em `POST /auth/login` com e-mail e senha.
+2. Guarde o `accessToken` da resposta.
+3. Envie o token no cabeçalho `Authorization` de todas as rotas protegidas:
+
+```bash
+curl http://localhost:3000/auth/me \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+- O token vale por `JWT_EXPIRES_IN` segundos (padrão: 24 horas). Com **"manter conectado"** (`"rememberMe": true` no login), vale por `JWT_REMEMBER_EXPIRES_IN` (padrão: 30 dias). A resposta do login informa a validade em `expiresIn`.
+- Mesmo com "manter conectado", o token deixa de valer na hora no logout, na troca de senha ou na inativação do usuário (veja [Sessões](#sessões)).
+- A cada requisição, a API confere no banco se o usuário segue ativo e qual é o perfil atual. Um usuário inativado perde o acesso na hora, mesmo com o token ainda válido.
+- Rotas sem token, ou com token inválido ou expirado, respondem `401`.
+- Rotas que exigem outro perfil respondem `403`.
+
+### Sessões
+
+Cada login gera um token próprio, então o mesmo usuário pode estar logado em vários dispositivos ao mesmo tempo (cada um é uma sessão). Uma sessão termina quando:
+
+| Situação                                                                                                            | Sessões encerradas             |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| O usuário faz [logout](endpoints.md#post-authlogout) (`POST /auth/logout`)                                          | Só a do dispositivo que saiu   |
+| O administrador troca a senha ou inativa o usuário (`PATCH /users/:id`)                                             | Todas, em qualquer dispositivo |
+| O usuário define a senha no primeiro acesso ou a redefine (`POST /auth/first-access` e `POST /auth/reset-password`) | Todas, em qualquer dispositivo |
+| O token expira (24 horas, ou 30 dias com "manter conectado")                                                        | Só a daquele token             |
+
+Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrada. Faça login novamente"`. O front-end deve tratar essa resposta levando o usuário de volta à tela de login. Reativar um usuário não traz de volta as sessões antigas.
+
+> Tokens emitidos antes da versão com logout não têm o identificador de sessão e também recebem esse `401`. Basta fazer login de novo.
+
+### Perfis e permissões
+
+| Rota                                                   | Pública | Qualquer usuário logado | `ADMIN` e `RECEPTIONIST` | Apenas `ADMIN` |
+| ------------------------------------------------------ | :-----: | :---------------------: | :----------------------: | :------------: |
+| `GET /health`                                          |    ✓    |                         |                          |                |
+| `POST /auth/login`                                     |    ✓    |                         |                          |                |
+| `POST /auth/first-access`                              |    ✓    |                         |                          |                |
+| `POST /auth/forgot-password`                           |    ✓    |                         |                          |                |
+| `POST /auth/reset-password`                            |    ✓    |                         |                          |                |
+| `GET /auth/me`                                         |         |            ✓            |                          |                |
+| `POST /auth/logout`                                    |         |            ✓            |                          |                |
+| `GET /customers` e `GET /customers/:id`                |         |            ✓            |                          |                |
+| `POST /customers`, `PATCH` e `DELETE /customers/:id`   |         |                         |            ✓             |                |
+| `GET /categories` e `GET /categories/:id`              |         |            ✓            |                          |                |
+| `POST /categories`, `PATCH` e `DELETE /categories/:id` |         |                         |                          |       ✓        |
+| `/users` (todas)                                       |         |                         |                          |       ✓        |
+
+Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. As categorias organizam o catálogo do salão: todos consultam, mas só o administrador gerencia.
+
+### Fluxo de senha
+
+Um usuário novo não recebe senha. O fluxo é:
+
+1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **72 horas**.
+2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token.
+3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **1 hora**, e define uma nova em `POST /auth/reset-password`.
+
+Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
+
+O administrador também pode definir uma nova senha para o usuário em `PATCH /users/:id`.
+
+> 🚧 **Em desenvolvimento:** o envio dos tokens por e-mail ainda não foi implementado.
+>
+> - Com `NODE_ENV=development`, a API devolve o token na própria resposta: no campo `firstAccessToken` de `POST /users` e no campo `token` de `POST /auth/forgot-password`. O front-end pode usar esses campos para testar o fluxo.
+> - Em produção esses campos não existem. Até o envio por e-mail ficar pronto, o usuário não recebe o token, e o primeiro acesso e a recuperação de senha não funcionam fora do ambiente de desenvolvimento.
+
+### Regras de senha
+
+- Mínimo de **8 caracteres** (máximo de 72 bytes)
+- Pelo menos **uma letra maiúscula**
+- Pelo menos **um número**
+- Pelo menos **um caractere especial** (ex.: `! @ # $ %`)
+- **Sem emojis**
+
+Exemplos válidos: `Cabelo@2026`, `Ação#2026`, `Minha Senha 1!`.
