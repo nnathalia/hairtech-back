@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 /** PR label that runs every check, as if the whole project had changed. */
 export const LABEL_FULL = 'full-ci';
-/** PR label that skips the "README must change" rule (refactors that don't touch the API). */
+/** PR label that skips the "docs must change" rule (refactors that don't touch the API). */
 export const LABEL_NO_DOCS = 'skip-docs';
 
 // Folders under src/ shared by every module: they are not modules themselves
@@ -31,7 +31,7 @@ const DB_FILES = [
   /^src\/db\/seed\.ts$/,
 ];
 
-// A change here changes the API contract or the configuration, so README.md must change too
+// A change here changes the API contract or the configuration, so the docs (README.md or docs/) must change too
 const DOCS_TRIGGER_FILES = [
   /^src\/.+\.controller\.ts$/,
   /^src\/.+\/dto\/.+\.ts$/,
@@ -124,6 +124,6 @@ export function getChanges({
     docsTriggers: changed.filter(
       (f) => !f.endsWith('.spec.ts') && DOCS_TRIGGER_FILES.some((re) => re.test(f)),
     ),
-    readmeChanged: changed.includes('README.md'),
+    docsChanged: changed.some((f) => f === 'README.md' || /^docs\/.+\.md$/.test(f)),
   };
 }
