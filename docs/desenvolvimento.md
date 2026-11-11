@@ -1,0 +1,107 @@
+# Desenvolvimento
+
+Testes, integração contínua e estrutura de pastas.
+
+← [Voltar ao README](../README.md)
+
+## Testes
+
+```bash
+npm test              # testes unitários
+npm run test:e2e      # testes end-to-end
+npm run test:cov      # testes unitários com cobertura
+```
+
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente, a configuração do monitoramento (chaves lidas do ambiente e desligado nos testes) e a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada).
+- Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
+- Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
+
+Para conferir a qualidade do código, rode também:
+
+```bash
+npm run lint
+npm run format:check
+npm run build
+```
+
+## Integração contínua
+
+Todo pull request para a `main` passa pelo workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (GitHub Actions). O merge só é liberado quando o check `ci` passa.
+
+Para economizar minutos do GitHub Actions, o CI é um job só e cada verificação roda **apenas sobre o que o PR mudou** (regras em [`scripts/ci/changes.mjs`](../scripts/ci/changes.mjs)):
+
+| Verificação                                                             | Quando roda                                                                                                                    |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Docs                                                                    | Sempre. Leva segundos.                                                                                                         |
+| Formatação (Prettier) e lint (oxlint)                                   | Só nos arquivos `.ts` alterados em `src/` e `test/`                                                                            |
+| Build                                                                   | Sempre que o PR mexe em `src/` ou `test/`. Compila o projeto inteiro, o que pega quebras de tipo em outros módulos             |
+| Testes unitários de um módulo (`src/<módulo>/`)                         | Só os testes do módulo alterado ou criado. Os testes dos outros módulos não rodam                                              |
+| Testes unitários de código compartilhado                                | Mudança em `src/common`, `src/db`, `src/config`, `app.module.ts` ou `main.ts`: só os testes que importam os arquivos alterados |
+| Testes e2e                                                              | Sempre que o PR mexe em `src/` ou `test/`. Sobem o `AppModule` inteiro e garantem que a API inicia, em poucos segundos         |
+| Banco: migrações do zero, `drizzle-kit check`, migração pendente e seed | Só quando o PR mexe em `src/db/schema/`, `drizzle/`, `drizzle.config.ts` ou `src/db/seed.ts`. Usa um PostgreSQL 16 descartável |
+
+Mudanças em `package.json`, `package-lock.json`, `jest.config.ts`, `tsconfig*.json`, `nest-cli.json`, `.oxlintrc.json` ou `.prettierrc` rodam **todas** as verificações. Um PR que mexe só em documentação não instala dependências nem roda testes.
+
+**Regras que fazem o CI falhar**
+
+- **Módulo novo sem testes:** uma pasta nova em `src/` precisa ter pelo menos um arquivo `.spec.ts`.
+- **API ou configuração sem documentação:** se o PR mexe em controllers, DTOs, módulos ou no `.env.example` e não atualiza a documentação (`README.md` ou algum arquivo em `docs/`), o CI falha.
+- **Variável sem documentação:** toda variável do `.env.example` precisa aparecer na seção [variáveis de ambiente](configuracao.md#variáveis-de-ambiente).
+- **Schema sem migração:** se o schema mudou e a pasta `drizzle/` não tem a migração correspondente, rode `npm run db:generate` e faça commit dos arquivos gerados.
+- Marcadores `<!-- PENDENTE -->` no README ou em `docs/` geram só um aviso.
+
+**Labels do PR**
+
+| Label       | Efeito                                                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `full-ci`   | Roda todas as verificações, inclusive todos os testes e o banco. Use em mudanças grandes, ou quando um service usado por outros módulos mudar. |
+| `skip-docs` | Libera a regra da documentação em PRs que não mudam a API (por exemplo, refatorações)                                                          |
+
+**Outros comportamentos**
+
+- PRs em rascunho não rodam o CI. Ele começa quando o PR é marcado como pronto para revisão.
+- Um push novo no PR cancela a execução anterior.
+- O job tem limite de 10 minutos.
+- O resumo de cada execução mostra o que foi verificado.
+
+**Rodando localmente**
+
+`npm run ci` faz as mesmas verificações, exceto e2e e banco, comparando com a `origin/main` e incluindo arquivos ainda não commitados. Para ver só o plano, rode `node scripts/ci/run.mjs plan`.
+
+## Estrutura de pastas
+
+```text
+hairtech-back/
+├── .github/workflows/ci.yml     # CI dos pull requests (GitHub Actions)
+├── docs/                        # Documentação: rotas, autenticação, configuração e desenvolvimento
+│   └── assets/                  # Logos (SVG) usados no README e na documentação
+├── drizzle/                     # Migrations geradas pelo drizzle-kit
+├── src/
+│   ├── access-token/            # Tokens de primeiro acesso e recuperação de senha
+│   ├── auth/                    # Login, JWT, guards, decorators e regras de senha
+│   │   ├── decorators/          # @Public(), @Roles(), @CurrentUser()
+│   │   ├── dto/
+│   │   ├── guards/              # JwtAuthGuard e RolesGuard (globais)
+│   │   ├── password/            # Regras de senha e custo do bcrypt
+│   │   └── types/
+│   ├── common/                  # Código compartilhado
+│   │   ├── decorators/          # @UuidParam() para parâmetros de rota
+│   │   ├── dto/                 # Paginação compartilhada (page, limit e meta)
+│   │   ├── filters/             # Filtro que remove dados sensíveis dos logs de erro
+│   │   ├── pipes/               # Bloqueio de emojis em todos os campos
+│   │   └── validators/          # Nomes, e-mail, telefone, data de nascimento, bytes e emojis
+│   ├── config/                  # Validação das variáveis de ambiente e configuração do NestJS Observe
+│   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
+│   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens, customers e categories
+│   ├── category/                # Categorias de serviços
+│   ├── customer/                # Cadastro de clientes
+│   ├── health/                  # Endpoint de saúde
+│   ├── user/                    # Gestão de usuários
+│   ├── app.module.ts
+│   └── main.ts                  # Bootstrap: pipes, helmet, CORS e documentação
+├── scripts/ci/                  # Detecção do que o PR mudou e passos do CI
+├── test/                        # Testes e2e
+├── docker-compose.yml           # PostgreSQL
+├── drizzle.config.ts
+└── .env.example
+```
