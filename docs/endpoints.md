@@ -14,6 +14,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                         |
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                               |
 | [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                     |
+| [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                   |
 
 Veja também: [padrão de erros](#padrão-de-erros) e [paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting).
 
@@ -989,7 +990,7 @@ curl -X PATCH http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b
 
 #### `DELETE /specialties/:id`
 
-Exclui a especialidade permanentemente. **Não pode ser desfeito.** Especialidades em uso não podem ser excluídas. Apenas `ADMIN`.
+Exclui a especialidade permanentemente. **Não pode ser desfeito.** Especialidades em uso (por exemplo, exigidas por algum serviço) não podem ser excluídas. Apenas `ADMIN`.
 
 **Parâmetros de rota:**
 
@@ -1012,6 +1013,244 @@ curl -X DELETE http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                 |
 | `404`  | Especialidade não encontrada                                                             |
 | `409`  | A especialidade está em uso (`"Esta especialidade está em uso e não pode ser excluída"`) |
+
+### Serviços
+
+Serviços oferecidos pelo salão (ex.: Coloração completa, Corte masculino, Manicure). Cada serviço pertence a **uma** [categoria](#categorias) e exige **uma** [especialidade](#especialidades). Todas as rotas de `/services` exigem autenticação. Qualquer usuário logado pode consultar; cadastrar, editar e excluir é só para `ADMIN` (os demais recebem `403`).
+
+Os exemplos usam o serviço **Coloração completa** (id `b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04`), da categoria **Cabelo** (id `4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63`) e da especialidade **Colorista** (id `9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f`).
+
+**Campos do serviço (body):**
+
+| Campo             | Tipo    | Obrigatório | Regras                                                                                                                                                            |
+| ----------------- | ------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`            | string  | Sim         | De 2 a 120 caracteres: letras (com ou sem acento), números, espaços e `& / - + . , ( )`, com ao menos uma letra. **Único**, sem diferenciar maiúsculas e acentos. |
+| `categoryId`      | UUID    | Sim         | ID de uma categoria existente                                                                                                                                     |
+| `specialtyId`     | UUID    | Sim         | ID de uma especialidade existente                                                                                                                                 |
+| `durationMinutes` | inteiro | Sim         | Duração em minutos, de 1 a 1440                                                                                                                                   |
+| `price`           | número  | Sim         | Preço em reais, de 0 a 99999999.99, com até 2 casas decimais. Envie como número (`89.9`), não como texto                                                          |
+| `active`          | boolean | Não         | Padrão `true`. `false` deixa o serviço inativo                                                                                                                    |
+
+**Resposta:** o serviço vem com o id e o nome da categoria e da especialidade, em `category` e `specialty`:
+
+| Campo             | Tipo    | Descrição                                            |
+| ----------------- | ------- | ---------------------------------------------------- |
+| `id`              | UUID    | ID do serviço                                        |
+| `name`            | string  | Nome do serviço                                      |
+| `category`        | objeto  | `id` e `name` da categoria                           |
+| `specialty`       | objeto  | `id` e `name` da especialidade                       |
+| `durationMinutes` | inteiro | Duração em minutos                                   |
+| `price`           | número  | Preço em reais (`250`, `39.9`): formate no front-end |
+| `active`          | boolean | `true` se o serviço está ativo                       |
+
+> Como o nome não diferencia maiúsculas nem acentos, "Coloração completa" e "coloracao completa" são o mesmo nome e não podem coexistir.
+
+#### `POST /services`
+
+Cadastra um serviço. Apenas `ADMIN`.
+
+**Body:** os [campos do serviço](#serviços).
+
+```bash
+curl -X POST http://localhost:3000/services \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Coloração completa", "categoryId": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63", "specialtyId": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f", "durationMinutes": 120, "price": 250}'
+```
+
+**Resposta `201 Created`:**
+
+```json
+{
+  "id": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04",
+  "name": "Coloração completa",
+  "category": {
+    "id": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63",
+    "name": "Cabelo"
+  },
+  "specialty": {
+    "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f",
+    "name": "Colorista"
+  },
+  "durationMinutes": 120,
+  "price": 250,
+  "active": true
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `400`  | Campos inválidos (ex.: `"A duração deve ser de pelo menos 1 minuto"`, `"O preço deve ser um número com até 2 casas decimais"`) |
+| `400`  | Categoria ou especialidade inexistente (`"A categoria informada não existe"` ou `"A especialidade informada não existe"`)      |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                                       |
+| `409`  | Já existe um serviço com esse nome (`"Já existe um serviço com esse nome"`)                                                    |
+
+---
+
+#### `GET /services`
+
+Lista os serviços em ordem alfabética, com paginação, busca e filtros opcionais. Qualquer usuário logado.
+
+**Parâmetros de query:**
+
+| Parâmetro     | Tipo    | Padrão | Descrição                                                                        |
+| ------------- | ------- | ------ | -------------------------------------------------------------------------------- |
+| `search`      | string  | —      | Parte do nome, ignorando maiúsculas e acentos (`coloracao` encontra `Coloração`) |
+| `categoryId`  | UUID    | —      | Só os serviços desta categoria                                                   |
+| `specialtyId` | UUID    | —      | Só os serviços desta especialidade                                               |
+| `active`      | boolean | —      | `true`: só os ativos. `false`: só os inativos. Sem o parâmetro: todos            |
+| `page`        | inteiro | `1`    | Página, a partir de 1                                                            |
+| `limit`       | inteiro | `20`   | Itens por página, de 1 a 100                                                     |
+
+```bash
+curl "http://localhost:3000/services?search=coloracao&categoryId=4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63&active=true&page=1&limit=20" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "data": [
+    {
+      "id": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04",
+      "name": "Coloração completa",
+      "category": {
+        "id": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63",
+        "name": "Cabelo"
+      },
+      "specialty": {
+        "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f",
+        "name": "Colorista"
+      },
+      "durationMinutes": 120,
+      "price": 250,
+      "active": true
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Parâmetros inválidos (ex.: `"O filtro active deve ser true ou false"`, `"A categoria deve ser um ID (UUID) válido"`) |
+
+---
+
+#### `GET /services/:id`
+
+Retorna os dados de um serviço. Qualquer usuário logado.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do serviço |
+
+```bash
+curl http://localhost:3000/services/b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** mesmo formato da resposta de `POST /services`.
+
+**Erros:**
+
+| Status | Quando                                              |
+| ------ | --------------------------------------------------- |
+| `400`  | ID inválido (`"ID inválido"`)                       |
+| `404`  | Serviço não encontrado (`"Serviço não encontrado"`) |
+
+---
+
+#### `PATCH /services/:id`
+
+Edita o serviço. Envie só os campos que vão mudar; pelo menos um é obrigatório. Para tirar um serviço de uso sem excluí-lo, envie `"active": false`. Apenas `ADMIN`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do serviço |
+
+**Body:** qualquer um dos [campos do serviço](#serviços), todos opcionais.
+
+```bash
+curl -X PATCH http://localhost:3000/services/b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"price": 280.5, "durationMinutes": 150}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04",
+  "name": "Coloração completa",
+  "category": {
+    "id": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63",
+    "name": "Cabelo"
+  },
+  "specialty": {
+    "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f",
+    "name": "Colorista"
+  },
+  "durationMinutes": 150,
+  "price": 280.5,
+  "active": true
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| `400`  | ID ou campos inválidos, ou nenhum campo enviado (`"Informe ao menos um campo para atualizar"`) |
+| `400`  | Categoria ou especialidade inexistente                                                         |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                       |
+| `404`  | Serviço não encontrado                                                                         |
+| `409`  | Já existe outro serviço com esse nome                                                          |
+
+---
+
+#### `DELETE /services/:id`
+
+Exclui o serviço permanentemente. **Não pode ser desfeito.** Serviços em uso não podem ser excluídos; nesse caso, inative o serviço com [`PATCH /services/:id`](#patch-servicesid) (`"active": false`). Apenas `ADMIN`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do serviço |
+
+```bash
+curl -X DELETE http://localhost:3000/services/b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo.
+
+**Erros:**
+
+| Status | Quando                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------- |
+| `400`  | ID inválido                                                                                             |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                |
+| `404`  | Serviço não encontrado                                                                                  |
+| `409`  | O serviço está em uso (`"Este serviço está em uso e não pode ser excluído. Inative-o (active: false)"`) |
+
+> Categorias e especialidades que têm serviços vinculados também não podem ser excluídas: [`DELETE /categories/:id`](#delete-categoriesid) e [`DELETE /specialties/:id`](#delete-specialtiesid) respondem `409`.
 
 ## Padrão de erros
 
@@ -1057,7 +1296,9 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 ## Paginação, filtros e rate limiting
 
-**Paginação e filtros:** `GET /customers` e `GET /categories` são paginados e aceitam busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers) e [`GET /categories`](#get-categories).
+**Paginação e filtros:** `GET /customers`, `GET /categories`, `GET /specialties` e `GET /services` são paginados e aceitam busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers), [`GET /categories`](#get-categories), [`GET /specialties`](#get-specialties) e [`GET /services`](#get-services).
+
+`GET /services` também filtra por categoria (`categoryId`), especialidade (`specialtyId`) e status (`active=true` ou `active=false`). Os filtros podem ser combinados.
 
 `GET /users` não é paginado e retorna todos os usuários.
 

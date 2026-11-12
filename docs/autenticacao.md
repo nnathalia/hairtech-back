@@ -55,9 +55,11 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `POST /categories`, `PATCH` e `DELETE /categories/:id`   |         |                         |                          |       ✓        |
 | `GET /specialties` e `GET /specialties/:id`              |         |            ✓            |                          |                |
 | `POST /specialties`, `PATCH` e `DELETE /specialties/:id` |         |                         |                          |       ✓        |
+| `GET /services` e `GET /services/:id`                    |         |            ✓            |                          |                |
+| `POST /services`, `PATCH` e `DELETE /services/:id`       |         |                         |                          |       ✓        |
 | `/users` (todas)                                         |         |                         |                          |       ✓        |
 
-Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. As categorias organizam o catálogo do salão e as especialidades descrevem o que cada profissional faz: todos consultam, mas só o administrador gerencia.
+Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia.
 
 ### Fluxo de senha
 
