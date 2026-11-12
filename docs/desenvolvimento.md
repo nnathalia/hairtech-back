@@ -12,7 +12,7 @@ npm run test:e2e      # testes end-to-end
 npm run test:cov      # testes unitários com cobertura
 ```
 
-- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente, a configuração do monitoramento (chaves lidas do ambiente e desligado nos testes), a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada) e as especialidades (validação dos campos e da busca, nome duplicado sem diferenciar maiúsculas e acentos, especialidade não encontrada, edição só dos campos enviados e bloqueio da exclusão quando está em uso) e os serviços (nome, categoria, especialidade, duração de 1 a 1440 minutos, preço com até 2 casas decimais, filtros da listagem, categoria ou especialidade inexistente, nome duplicado, edição só dos campos enviados sem consultas desnecessárias e bloqueio da exclusão quando está em uso).
+- Os **testes unitários** (`src/**/*.spec.ts`) cobrem as regras de senha, a detecção de emojis, a edição de usuários (campos, permissões, e-mail duplicado e encerramento de sessões), a validação do body de edição, o guard de JWT (logout por dispositivo, sessões encerradas, tokens sem identificador e usuários inativos), a normalização e validação de telefones brasileiros e a validação dos dados de clientes (campos, datas de nascimento e paginação), o login (validade do token com e sem "manter conectado", identificador por dispositivo e mensagens de erro) a validação das variáveis de ambiente, a configuração do monitoramento (chaves lidas do ambiente e desligado nos testes), a validação das categorias (nomes aceitos e recusados, descrição e paginação compartilhada) e as especialidades (validação dos campos e da busca, nome duplicado sem diferenciar maiúsculas e acentos, especialidade não encontrada, edição só dos campos enviados e bloqueio da exclusão quando está em uso) o perfil dos profissionais (especialidades e dias de atendimento obrigatórios só no perfil Profissional, listas sem repetição, dias de 0 a 6, especialidade inexistente, cada lista enviada substituindo a atual, criação do perfil para profissionais antigos e agrupamento das listas por usuário na resposta) e os serviços (nome, categoria, especialidade, duração de 1 a 1440 minutos, preço com até 2 casas decimais, filtros da listagem, categoria ou especialidade inexistente, nome duplicado, edição só dos campos enviados sem consultas desnecessárias e bloqueio da exclusão quando está em uso).
 - Os **testes e2e** (`test/*.e2e-spec.ts`) cobrem o `GET /health` e a garantia de que erros de banco não expõem dados nos logs.
 - Os testes e2e usam um banco simulado, então não precisam do PostgreSQL rodando.
 
@@ -92,10 +92,11 @@ hairtech-back/
 │   │   └── validators/          # Nomes, e-mail, telefone, data de nascimento, bytes e emojis
 │   ├── config/                  # Validação das variáveis de ambiente e configuração do NestJS Observe
 │   ├── db/                      # Conexão, schema, seed e tratamento de erros do Postgres
-│   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens, customers, categories, specialties e services
+│   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens, customers, categories, specialties, services, professionals, professional_specialties e professional_work_days
 │   ├── category/                # Categorias de serviços
 │   ├── customer/                # Cadastro de clientes
 │   ├── health/                  # Endpoint de saúde
+│   ├── professional/            # Perfil dos profissionais: especialidades e dias de atendimento
 │   ├── service/                 # Serviços do salão (com categoria e especialidade)
 │   ├── specialty/               # Especialidades dos profissionais
 │   ├── user/                    # Gestão de usuários

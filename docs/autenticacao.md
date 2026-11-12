@@ -59,7 +59,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `POST /services`, `PATCH` e `DELETE /services/:id`       |         |                         |                          |       ✓        |
 | `/users` (todas)                                         |         |                         |                          |       ✓        |
 
-Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia.
+Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. Todo profissional tem uma ou mais especialidades e um ou mais dias de atendimento, definidos pelo administrador no cadastro do usuário (veja [Usuários](endpoints.md#usuários)). Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia.
 
 ### Fluxo de senha
 
