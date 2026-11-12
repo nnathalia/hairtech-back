@@ -96,14 +96,16 @@ curl -X POST http://localhost:3000/auth/login \
     "name": "Administrador",
     "email": "admin@exemplo.com",
     "role": "ADMIN",
-    "active": true
+    "active": true,
+    "professional": null
   }
 }
 ```
 
-| Campo       | Descrição                                                                                 |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| `expiresIn` | Validade do token em segundos: `86400` (24 horas) ou `2592000` (30 dias) com `rememberMe` |
+| Campo       | Descrição                                                                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expiresIn` | Validade do token em segundos: `86400` (24 horas) ou `2592000` (30 dias) com `rememberMe`                                                            |
+| `user`      | O usuário logado, no mesmo formato de [`GET /users`](#get-users). Para profissionais, `professional` traz as especialidades e os dias de atendimento |
 
 > Com "manter conectado", o front-end deve guardar o token de forma persistente (ex.: `localStorage`), para continuar logado depois de fechar o navegador. Sem ele, pode guardar só durante a sessão do navegador (ex.: `sessionStorage`).
 
@@ -137,9 +139,12 @@ curl http://localhost:3000/auth/me \
   "name": "Administrador",
   "email": "admin@exemplo.com",
   "role": "ADMIN",
-  "active": true
+  "active": true,
+  "professional": null
 }
 ```
+
+Para um profissional, `professional` vem preenchido, no formato descrito em [Usuários](#usuários).
 
 **Erros:**
 
@@ -267,17 +272,37 @@ curl -X POST http://localhost:3000/auth/reset-password \
 
 Todas as rotas de `/users` exigem autenticação com perfil **`ADMIN`**. Sem token, respondem `401`; com outro perfil, `403`.
 
+**Profissionais:** um usuário com perfil `PROFESSIONAL` tem **uma ou mais especialidades** e **um ou mais dias de atendimento**. Eles são enviados no campo `professional` do cadastro e voltam em todas as respostas de usuário (inclusive no login e em `GET /auth/me`):
+
+| Campo de `professional` | Tipo             | Descrição                                                                           |
+| ----------------------- | ---------------- | ----------------------------------------------------------------------------------- |
+| `id`                    | UUID             | ID do profissional. É diferente do ID do usuário                                    |
+| `specialties`           | lista            | `id` e `name` de cada [especialidade](#especialidades), em ordem alfabética         |
+| `workDays`              | lista de números | Dias em que pode atender, em ordem: `0` = domingo, `1` = segunda, ..., `6` = sábado |
+
+Para `ADMIN` e `RECEPTIONIST`, `professional` é `null`.
+
+> Os horários de cada dia de atendimento ainda não existem na API: serão cadastrados em "Minha Jornada de Trabalho".
+
 #### `POST /users`
 
-Cria um usuário e gera o token de primeiro acesso para ele definir a senha.
+Cria um usuário e gera o token de primeiro acesso para ele definir a senha. Para um profissional, as especialidades e os dias de atendimento são salvos junto: se algo der errado, nada é salvo (nem o usuário).
 
 **Body:**
 
-| Campo   | Tipo   | Obrigatório | Descrição                                                                                                                      |
-| ------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `name`  | string | Sim         | De 2 a 120 caracteres. Apenas letras (com ou sem acento), espaços, hífen, apóstrofo e ponto. Espaços repetidos são unificados. |
-| `email` | string | Sim         | E-mail válido, até 160 caracteres, sem acentos. É gravado em minúsculas.                                                       |
-| `role`  | string | Sim         | `ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`                                                                                      |
+| Campo          | Tipo   | Obrigatório            | Descrição                                                                                                                      |
+| -------------- | ------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `name`         | string | Sim                    | De 2 a 120 caracteres. Apenas letras (com ou sem acento), espaços, hífen, apóstrofo e ponto. Espaços repetidos são unificados. |
+| `email`        | string | Sim                    | E-mail válido, até 160 caracteres, sem acentos. É gravado em minúsculas.                                                       |
+| `role`         | string | Sim                    | `ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`                                                                                      |
+| `professional` | objeto | Só para `PROFESSIONAL` | Obrigatório no perfil `PROFESSIONAL` e proibido nos outros. Campos abaixo.                                                     |
+
+**Campos de `professional`:**
+
+| Campo          | Tipo             | Obrigatório | Regras                                                                      |
+| -------------- | ---------------- | ----------- | --------------------------------------------------------------------------- |
+| `specialtyIds` | lista de UUIDs   | Sim         | De 1 a 50 IDs de [especialidades](#especialidades) existentes, sem repetir  |
+| `workDays`     | lista de números | Sim         | De 1 a 7 dias, sem repetir: `0` = domingo, `1` = segunda, ..., `6` = sábado |
 
 ```bash
 curl -X POST http://localhost:3000/users \
@@ -295,7 +320,8 @@ curl -X POST http://localhost:3000/users \
     "name": "Ana Souza",
     "email": "ana.souza@exemplo.com",
     "role": "RECEPTIONIST",
-    "active": true
+    "active": true,
+    "professional": null
   },
   "firstAccessToken": "4f8a1c2e9b7d3a6f0e5c8b1d2a9f7e3c6b0d4a8e1f5c9b2d7a3e6f0c8b4d1a2e"
 }
@@ -303,18 +329,54 @@ curl -X POST http://localhost:3000/users \
 
 > O campo `firstAccessToken` só aparece com `NODE_ENV=development`.
 
+**Cadastro de um profissional:**
+
+```bash
+curl -X POST http://localhost:3000/users \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Kenji Kishimoto", "email": "kenji.kishimoto@exemplo.com", "role": "PROFESSIONAL", "professional": {"specialtyIds": ["6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "8c2e4a6b-1d3f-4b5c-9e7a-2f4d6b8a0c1e"], "workDays": [1, 2, 3, 4, 5, 6]}}'
+```
+
+**Resposta `201 Created`:**
+
+```json
+{
+  "user": {
+    "id": "c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c",
+    "name": "Kenji Kishimoto",
+    "email": "kenji.kishimoto@exemplo.com",
+    "role": "PROFESSIONAL",
+    "active": true,
+    "professional": {
+      "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
+      "specialties": [
+        { "id": "6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "name": "Corte Feminino" },
+        { "id": "8c2e4a6b-1d3f-4b5c-9e7a-2f4d6b8a0c1e", "name": "Tratamentos Capilares" }
+      ],
+      "workDays": [1, 2, 3, 4, 5, 6]
+    }
+  },
+  "firstAccessToken": "4f8a1c2e9b7d3a6f0e5c8b1d2a9f7e3c6b0d4a8e1f5c9b2d7a3e6f0c8b4d1a2e"
+}
+```
+
 **Erros:**
 
-| Status | Quando                                                                                              |
-| ------ | --------------------------------------------------------------------------------------------------- |
-| `400`  | Campos inválidos (ex.: `"Nome com caracteres inválidos"`, `"E-mail inválido"`, `"Perfil inválido"`) |
-| `409`  | E-mail já cadastrado                                                                                |
+| Status | Quando                                                                                                                                                                           |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Campos inválidos (ex.: `"Nome com caracteres inválidos"`, `"E-mail inválido"`, `"Perfil inválido"`)                                                                              |
+| `400`  | Perfil `PROFESSIONAL` sem `professional` (`"O perfil Profissional exige especialidades e dias de atendimento (campo professional)"`)                                             |
+| `400`  | `professional` em outro perfil (`"Especialidades e dias de atendimento são só para usuários com perfil Profissional"`)                                                           |
+| `400`  | Listas inválidas. As mensagens vêm com o prefixo `professional.` (ex.: `"professional.Selecione ao menos uma especialidade"`, `"professional.Há dias de atendimento repetidos"`) |
+| `400`  | Especialidade inexistente (`"Uma ou mais especialidades informadas não existem"`)                                                                                                |
+| `409`  | E-mail já cadastrado                                                                                                                                                             |
 
 ---
 
 #### `GET /users`
 
-Lista todos os usuários, em ordem alfabética de nome.
+Lista todos os usuários, em ordem alfabética de nome. Os profissionais vêm com as especialidades e os dias de atendimento.
 
 **Parâmetros:** nenhum.
 
@@ -332,14 +394,31 @@ curl http://localhost:3000/users \
     "name": "Administrador",
     "email": "admin@exemplo.com",
     "role": "ADMIN",
-    "active": true
+    "active": true,
+    "professional": null
   },
   {
     "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     "name": "Ana Souza",
     "email": "ana.souza@exemplo.com",
     "role": "RECEPTIONIST",
-    "active": true
+    "active": true,
+    "professional": null
+  },
+  {
+    "id": "c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c",
+    "name": "Kenji Kishimoto",
+    "email": "kenji.kishimoto@exemplo.com",
+    "role": "PROFESSIONAL",
+    "active": true,
+    "professional": {
+      "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
+      "specialties": [
+        { "id": "6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "name": "Corte Feminino" },
+        { "id": "8c2e4a6b-1d3f-4b5c-9e7a-2f4d6b8a0c1e", "name": "Tratamentos Capilares" }
+      ],
+      "workDays": [1, 2, 3, 4, 5, 6]
+    }
   }
 ]
 ```
@@ -348,7 +427,7 @@ curl http://localhost:3000/users \
 
 #### `PATCH /users/:id`
 
-Edita o nome, o e-mail, a senha e/ou o status do usuário. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) não é editável: se for enviado, é ignorado.
+Edita o nome, o e-mail, a senha, o status e, para profissionais, as especialidades e os dias de atendimento. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) não é editável: se for enviado, é ignorado.
 
 - **Inativar** (`"active": false`) bloqueia o acesso na hora. Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
 - **Trocar a senha ou inativar** encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](autenticacao.md#sessões).
@@ -361,12 +440,13 @@ Edita o nome, o e-mail, a senha e/ou o status do usuário. Envie só os campos q
 
 **Body** (todos opcionais, pelo menos um):
 
-| Campo      | Tipo    | Descrição                                                                      |
-| ---------- | ------- | ------------------------------------------------------------------------------ |
-| `name`     | string  | Mesmas regras do cadastro (`POST /users`)                                      |
-| `email`    | string  | Mesmas regras do cadastro. Não pode pertencer a outro usuário.                 |
-| `password` | string  | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha)     |
-| `active`   | boolean | `false` inativa e `true` reativa. Precisa ser booleano (`"false"` é recusado). |
+| Campo          | Tipo    | Descrição                                                                                                                                                                                                 |
+| -------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | string  | Mesmas regras do cadastro (`POST /users`)                                                                                                                                                                 |
+| `email`        | string  | Mesmas regras do cadastro. Não pode pertencer a outro usuário.                                                                                                                                            |
+| `password`     | string  | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha)                                                                                                                                |
+| `active`       | boolean | `false` inativa e `true` reativa. Precisa ser booleano (`"false"` é recusado).                                                                                                                            |
+| `professional` | objeto  | Só para usuários `PROFESSIONAL`. Aceita `specialtyIds` e/ou `workDays`, com as mesmas regras do cadastro. **Cada lista enviada substitui a atual**: envie a seleção completa da tela, não só o que mudou. |
 
 ```bash
 curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
@@ -383,7 +463,8 @@ curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
   "name": "Ana Souza Lima",
   "email": "ana.lima@exemplo.com",
   "role": "RECEPTIONIST",
-  "active": true
+  "active": true,
+  "professional": null
 }
 ```
 
@@ -397,11 +478,48 @@ Outros exemplos de body:
 { "active": false }
 ```
 
+Trocar as especialidades de um profissional (os dias de atendimento continuam como estavam):
+
+```json
+{
+  "professional": {
+    "specialtyIds": ["9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f", "6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f"]
+  }
+}
+```
+
+Resposta `200 OK`, com as especialidades em ordem alfabética:
+
+```json
+{
+  "id": "c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c",
+  "name": "Kenji Kishimoto",
+  "email": "kenji.kishimoto@exemplo.com",
+  "role": "PROFESSIONAL",
+  "active": true,
+  "professional": {
+    "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
+    "specialties": [
+      { "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f", "name": "Colorista" },
+      { "id": "6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "name": "Corte Feminino" }
+    ],
+    "workDays": [1, 2, 3, 4, 5, 6]
+  }
+}
+```
+
+Trocar os dias de atendimento (as especialidades continuam como estavam):
+
+```json
+{ "professional": { "workDays": [2, 3, 4, 5, 6] } }
+```
+
 **Erros:**
 
 | Status | Quando                                                                                                                                                           |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | ID ou campos inválidos (ex.: `"Status inválido"`), nenhum campo enviado (`"Informe ao menos um campo para atualizar"`), ou tentativa de inativar a própria conta |
+| `400`  | `professional` para quem não é profissional, ou especialidade inexistente (mesmas mensagens de `POST /users`)                                                    |
 | `404`  | Usuário não encontrado                                                                                                                                           |
 | `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
 
@@ -411,7 +529,7 @@ Outros exemplos de body:
 
 #### `DELETE /users/:id`
 
-Exclui o usuário permanentemente, junto com os tokens dele. **Não pode ser desfeito.**
+Exclui o usuário permanentemente, junto com os tokens dele e, se for profissional, as especialidades e os dias de atendimento dele. **Não pode ser desfeito.**
 
 Usuários com histórico ou agendamentos não podem ser excluídos. Nesse caso, inative o usuário com `PATCH /users/:id` e `"active": false`.
 
@@ -990,7 +1108,7 @@ curl -X PATCH http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b
 
 #### `DELETE /specialties/:id`
 
-Exclui a especialidade permanentemente. **Não pode ser desfeito.** Especialidades em uso (por exemplo, exigidas por algum serviço) não podem ser excluídas. Apenas `ADMIN`.
+Exclui a especialidade permanentemente. **Não pode ser desfeito.** Especialidades em uso (exigidas por algum serviço ou atribuídas a algum profissional) não podem ser excluídas. Apenas `ADMIN`.
 
 **Parâmetros de rota:**
 

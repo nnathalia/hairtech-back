@@ -64,6 +64,13 @@
       "when": 1794444933877,
       "tag": "0008_living_nightcrawler",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794450248144,
+      "tag": "0009_parched_the_renegades",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Login com JWT e controle de acesso por perfil (`ADMIN`, `RECEPTIONIST`, `PROFESSIONAL`)
 - Primeiro acesso e recuperação de senha com token de uso único
 - Cadastro, listagem, edição (nome, e-mail, senha e status) e exclusão de usuários
+- Profissionais com uma ou mais especialidades e dias de atendimento, definidos no cadastro do usuário
 - Opção "manter conectado" no login (token de 30 dias em vez de 24 horas)
 - Logout por dispositivo e encerramento de todas as sessões quando a senha muda ou o usuário é inativado
 - Cadastro de clientes com busca por nome ou telefone e paginação

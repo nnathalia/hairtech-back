@@ -5,6 +5,8 @@ import { SQL } from 'drizzle-orm';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { DrizzleDB } from '../db/database.constants';
 import type { User } from '../db/schema';
+import type { ProfessionalResponseDto } from '../professional/dto/professional-response.dto';
+import type { ProfessionalService } from '../professional/professional.service';
 import { UserService } from './user.service';
 
 const ADMIN_ID = '3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f';
@@ -17,20 +19,38 @@ const ANA: User = {
   active: true,
   sessionVersion: 0,
 };
+const KENJI: User = {
+  ...ANA,
+  id: 'c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c',
+  name: 'Kenji Kishimoto',
+  email: 'kenji.kishimoto@exemplo.com',
+  role: 'PROFESSIONAL',
+};
+const KENJI_PROFILE: ProfessionalResponseDto = {
+  id: 'd5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a',
+  specialties: [{ id: '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f', name: 'Colorista' }],
+  workDays: [1, 2, 3],
+};
+const SPECIALTY_ID = '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f';
 
 describe('UserService.update', () => {
   let service: UserService;
   let saved: Record<string, unknown> | undefined;
   let updateError: unknown;
   const revokeAll = jest.fn();
+  const updateProfessional = jest.fn();
+  const assertSpecialtiesExist = jest.fn();
 
   beforeEach(() => {
     saved = undefined;
     updateError = undefined;
     revokeAll.mockReset();
+    updateProfessional.mockReset();
+    assertSpecialtiesExist.mockReset().mockResolvedValue(undefined);
 
-    // db.update(users).set(changes).where(...).returning()
-    const db = {
+    // db.update(users).set(changes).where(...).returning(), inside db.transaction(...)
+    const db: Record<string, unknown> = {
+      transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
       update: () => ({
         set: (changes: Record<string, unknown>) => ({
           where: () => ({
@@ -42,12 +62,17 @@ describe('UserService.update', () => {
           }),
         }),
       }),
-    } as unknown as DrizzleDB;
+    };
 
     service = new UserService(
-      db,
+      db as unknown as DrizzleDB,
       { revokeAll } as unknown as AccessTokenService,
       new ConfigService(),
+      {
+        update: updateProfessional,
+        assertSpecialtiesExist,
+        findByUserIds: () => Promise.resolve(new Map([[KENJI.id, KENJI_PROFILE]])),
+      } as unknown as ProfessionalService,
     );
     jest.spyOn(service, 'findById').mockResolvedValue(ANA);
     jest.spyOn(service, 'findByEmail').mockResolvedValue(null);
@@ -63,6 +88,7 @@ describe('UserService.update', () => {
       email: ANA.email,
       role: 'RECEPTIONIST',
       active: true,
+      professional: null,
     });
     expect(revokeAll).not.toHaveBeenCalled();
   });
@@ -138,5 +164,49 @@ describe('UserService.update', () => {
     await expect(service.update(ANA.id, { email: 'novo@exemplo.com' }, ADMIN_ID)).rejects.toThrow(
       new ConflictException('E-mail já cadastrado'),
     );
+  });
+
+  describe('professional profile', () => {
+    beforeEach(() => {
+      jest.spyOn(service, 'findById').mockResolvedValue(KENJI);
+    });
+
+    it('replaces the lists that were sent, without touching the user fields', async () => {
+      const professional = { specialtyIds: [SPECIALTY_ID] };
+
+      const result = await service.update(KENJI.id, { professional }, ADMIN_ID);
+
+      expect(assertSpecialtiesExist).toHaveBeenCalledWith([SPECIALTY_ID]);
+      expect(updateProfessional).toHaveBeenCalledWith(expect.anything(), KENJI.id, professional);
+      expect(saved).toBeUndefined();
+      expect(result.professional).toEqual(KENJI_PROFILE);
+    });
+
+    it('rejects specialties and work days for a user that is not a professional', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue(ANA);
+      await expect(
+        service.update(ANA.id, { professional: { workDays: [1] } }, ADMIN_ID),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Especialidades e dias de atendimento são só para usuários com perfil Profissional',
+        ),
+      );
+      expect(updateProfessional).not.toHaveBeenCalled();
+    });
+
+    it('treats an empty professional object as no change', async () => {
+      await expect(service.update(KENJI.id, { professional: {} }, ADMIN_ID)).rejects.toThrow(
+        new BadRequestException('Informe ao menos um campo para atualizar'),
+      );
+    });
+
+    it('answers 400 when a specialty is deleted while saving', async () => {
+      updateProfessional.mockRejectedValue(Object.assign(new Error('fk'), { code: '23503' }));
+      await expect(
+        service.update(KENJI.id, { professional: { specialtyIds: [SPECIALTY_ID] } }, ADMIN_ID),
+      ).rejects.toThrow(
+        new BadRequestException('Uma ou mais especialidades informadas não existem'),
+      );
+    });
   });
 });

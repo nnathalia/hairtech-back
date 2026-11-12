@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { userRoleEnum } from '../../db/schema';
 import type { User, UserRole } from '../../db/schema';
+import { ProfessionalResponseDto } from '../../professional/dto/professional-response.dto';
 
 export class UserResponseDto {
   @ApiProperty({ example: '7c9e6679-7425-40de-944b-e07fc1f90ae7' })
@@ -17,6 +18,17 @@ export class UserResponseDto {
 
   @ApiProperty({ example: true })
   active: boolean;
+
+  @ApiProperty({
+    type: ProfessionalResponseDto,
+    nullable: true,
+    // The example user is a receptionist (role example above), so the example here is null
+    example: null,
+    description:
+      'Especialidades e dias de atendimento. null para quem não é PROFESSIONAL ' +
+      '(formato completo em ProfessionalResponseDto).',
+  })
+  professional: ProfessionalResponseDto | null;
 }
 
 export class CreateUserResponseDto {
@@ -27,7 +39,20 @@ export class CreateUserResponseDto {
   firstAccessToken?: string;
 }
 
-/** Strips sensitive fields (password_hash) before returning the user */
-export function toUserResponse(u: User): UserResponseDto {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, active: u.active };
+/**
+ * Strips sensitive fields (password_hash) before returning the user. For a PROFESSIONAL, pass
+ * their profile (UserService.toResponse loads it).
+ */
+export function toUserResponse(
+  u: User,
+  professional: ProfessionalResponseDto | null = null,
+): UserResponseDto {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    active: u.active,
+    professional: u.role === 'PROFESSIONAL' ? professional : null,
+  };
 }

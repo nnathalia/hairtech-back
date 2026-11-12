@@ -5,7 +5,7 @@ import { compare, hash, hashSync } from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
 import type { TokenType } from '../db/schema';
-import { toUserResponse, UserResponseDto } from '../user/dto/user-response.dto';
+import { UserResponseDto } from '../user/dto/user-response.dto';
 import { UserService } from '../user/user.service';
 import { ForgotPasswordResponseDto, LoginResponseDto } from './dto/auth-response.dto';
 import { CreatePasswordDto } from './dto/create-password.dto';
@@ -61,7 +61,7 @@ export class AuthService {
       expiresIn,
     });
 
-    return { accessToken, expiresIn, user: toUserResponse(user) };
+    return { accessToken, expiresIn, user: await this.userService.toResponse(user) };
   }
 
   async me(userId: string): Promise<UserResponseDto> {
@@ -69,7 +69,7 @@ export class AuthService {
     if (!user || !user.active) {
       throw new UnauthorizedException('Usuário não encontrado ou inativo');
     }
-    return toUserResponse(user);
+    return this.userService.toResponse(user);
   }
 
   /** Sets the password using a FIRST_ACCESS or PASSWORD_RESET token. Password rules are checked in the DTO. */
