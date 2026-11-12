@@ -1,5 +1,7 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsIn } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsDefined, IsIn, ValidateIf, ValidateNested } from 'class-validator';
+import { CreateProfessionalDto } from '../../professional/dto/professional-input.dto';
 import {
   IsPersonName,
   NAME_MAX_LENGTH,
@@ -29,4 +31,20 @@ export class CreateUserDto {
   @ApiProperty({ enum: userRoleEnum.enumValues, example: 'RECEPTIONIST' })
   @IsIn(userRoleEnum.enumValues, { message: 'Perfil inválido' })
   role: UserRole;
+
+  // Required for PROFESSIONAL. Sent with any other role, UserService.create answers 400.
+  @ApiPropertyOptional({
+    type: CreateProfessionalDto,
+    description:
+      'Obrigatório quando role é PROFESSIONAL: especialidades e dias de atendimento. ' +
+      'Não pode ser enviado nos outros perfis.',
+  })
+  @ValidateIf((dto: CreateUserDto) => dto.role === 'PROFESSIONAL')
+  @IsDefined({
+    message:
+      'O perfil Profissional exige especialidades e dias de atendimento (campo professional)',
+  })
+  @ValidateNested()
+  @Type(() => CreateProfessionalDto)
+  professional?: CreateProfessionalDto;
 }

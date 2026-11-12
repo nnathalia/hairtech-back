@@ -17,6 +17,7 @@ import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
 import { users } from '../db/schema';
 import type { User } from '../db/schema';
+import { ProfessionalService } from '../professional/professional.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserResponseDto, toUserResponse, UserResponseDto } from './dto/user-response.dto';
@@ -24,13 +25,24 @@ import { CreateUserResponseDto, toUserResponse, UserResponseDto } from './dto/us
 /** Bumps users.session_version, which invalidates every login token issued before. */
 const NEXT_SESSION_VERSION = sql`${users.sessionVersion} + 1`;
 
+const ONLY_PROFESSIONALS =
+  'Especialidades e dias de atendimento são só para usuários com perfil Profissional';
+
 @Injectable()
 export class UserService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly accessTokenService: AccessTokenService,
     private readonly config: ConfigService,
+    private readonly professionalService: ProfessionalService,
   ) {}
+
+  /** The user as the API returns it, with the professional profile when they have one. */
+  async toResponse(user: User): Promise<UserResponseDto> {
+    if (user.role !== 'PROFESSIONAL') return toUserResponse(user);
+    const profiles = await this.professionalService.findByUserIds([user.id]);
+    return toUserResponse(user, profiles.get(user.id) ?? null);
+  }
 
   async findByEmail(email: string): Promise<User | null> {
     const [user] = await this.db.select().from(users).where(eq(users.email, email)).limit(1);
@@ -43,35 +55,46 @@ export class UserService {
   }
 
   async findAll(): Promise<UserResponseDto[]> {
-    return this.db
-      .select({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        role: users.role,
-        active: users.active,
-      })
-      .from(users)
-      .orderBy(users.name);
+    const rows = await this.db.select().from(users).orderBy(users.name);
+    const profiles = await this.professionalService.findByUserIds(
+      rows.filter((u) => u.role === 'PROFESSIONAL').map((u) => u.id),
+    );
+    return rows.map((u) => toUserResponse(u, profiles.get(u.id) ?? null));
   }
 
+  /**
+   * Creates the user and, for a PROFESSIONAL, their specialties and work days, all in one
+   * transaction: either everything is saved or nothing is.
+   */
   async create(dto: CreateUserDto): Promise<CreateUserResponseDto> {
+    if (dto.role !== 'PROFESSIONAL' && dto.professional !== undefined) {
+      throw new BadRequestException(ONLY_PROFESSIONALS);
+    }
     if (await this.findByEmail(dto.email)) {
       throw new ConflictException('E-mail já cadastrado');
     }
+    await this.professionalService.assertSpecialtiesExist(dto.professional?.specialtyIds);
 
     // Random password: the user can only sign in after setting their own on first access
     const passwordHash = await hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
 
-    const [created] = await this.db
-      .insert(users)
-      .values({ name: dto.name, email: dto.email, role: dto.role, passwordHash })
-      .returning();
+    const created = await this.saveOrConflict(() =>
+      this.db.transaction(async (tx) => {
+        const [user] = await tx
+          .insert(users)
+          .values({ name: dto.name, email: dto.email, role: dto.role, passwordHash })
+          .returning();
+        if (dto.professional) {
+          await this.professionalService.create(tx, user.id, dto.professional);
+        }
+        return user;
+      }),
+    );
 
     const token = await this.accessTokenService.generate(created.id, 'FIRST_ACCESS');
     // TODO: send the token by e-mail once the mail module exists
 
-    const response: CreateUserResponseDto = { user: toUserResponse(created) };
+    const response: CreateUserResponseDto = { user: await this.toResponse(created) };
     if (this.config.get('NODE_ENV') === 'development') {
       response.firstAccessToken = token;
     }
@@ -87,13 +110,19 @@ export class UserService {
   }
 
   /**
-   * Edits name, e-mail, password and/or status (active). Changing the password or deactivating
-   * revokes the user's pending first-access and password-reset tokens. Deactivating blocks
-   * sign-in right away, since the JWT guard checks "active" on every request.
+   * Edits name, e-mail, password, status (active) and, for a PROFESSIONAL, their specialties
+   * and work days (each list sent replaces the current one). Changing the password or
+   * deactivating revokes the user's pending first-access and password-reset tokens.
+   * Deactivating blocks sign-in right away, since the JWT guard checks "active" on every request.
    */
   async update(id: string, dto: UpdateUserDto, currentUserId: string): Promise<UserResponseDto> {
-    const { name, email, password, active } = dto;
-    if ([name, email, password, active].every((value) => value === undefined)) {
+    const { name, email, password, active, professional } = dto;
+    const professionalChanges =
+      professional?.specialtyIds !== undefined || professional?.workDays !== undefined;
+    if (
+      [name, email, password, active].every((value) => value === undefined) &&
+      !professionalChanges
+    ) {
       throw new BadRequestException('Informe ao menos um campo para atualizar');
     }
     if (active === false) {
@@ -104,8 +133,14 @@ export class UserService {
     if (!user) {
       throw new NotFoundException('Usuário não encontrado');
     }
+    if (professionalChanges && user.role !== 'PROFESSIONAL') {
+      throw new BadRequestException(ONLY_PROFESSIONALS);
+    }
     if (email !== undefined && email !== user.email && (await this.findByEmail(email))) {
       throw new ConflictException('E-mail já cadastrado');
+    }
+    if (professionalChanges) {
+      await this.professionalService.assertSpecialtiesExist(professional?.specialtyIds);
     }
 
     const changes: PgUpdateSetSource<typeof users> = {};
@@ -116,16 +151,19 @@ export class UserService {
     // New password or deactivation: older login tokens stop working (also after reactivating)
     if (password !== undefined || active === false) changes.sessionVersion = NEXT_SESSION_VERSION;
 
-    let updated: User | undefined;
-    try {
-      [updated] = await this.db.update(users).set(changes).where(eq(users.id, id)).returning();
-    } catch (error) {
-      // Another request took the e-mail between the check above and this update
-      if (isUniqueViolation(error)) {
-        throw new ConflictException('E-mail já cadastrado');
-      }
-      throw error;
-    }
+    // The user's fields and the professional lists are saved together, or not at all
+    const updated = await this.saveOrConflict(() =>
+      this.db.transaction(async (tx) => {
+        let saved: User | undefined = user;
+        if (Object.keys(changes).length) {
+          [saved] = await tx.update(users).set(changes).where(eq(users.id, id)).returning();
+        }
+        if (saved && professionalChanges && professional) {
+          await this.professionalService.update(tx, id, professional);
+        }
+        return saved;
+      }),
+    );
     if (!updated) {
       throw new NotFoundException('Usuário não encontrado');
     }
@@ -133,7 +171,7 @@ export class UserService {
     if (password !== undefined || active === false) {
       await this.accessTokenService.revokeAll(id);
     }
-    return toUserResponse(updated);
+    return this.toResponse(updated);
   }
 
   /**
@@ -161,6 +199,24 @@ export class UserService {
     }
     if (!deleted) {
       throw new NotFoundException('Usuário não encontrado');
+    }
+  }
+
+  /**
+   * Runs a write, translating what another request may have changed in between: the e-mail
+   * was taken (409) or a specialty was deleted (400).
+   */
+  private async saveOrConflict<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('E-mail já cadastrado');
+      }
+      if (isForeignKeyViolation(error)) {
+        throw new BadRequestException('Uma ou mais especialidades informadas não existem');
+      }
+      throw error;
     }
   }
 

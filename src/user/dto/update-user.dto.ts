@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsOptional } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsBoolean, IsOptional, ValidateNested } from 'class-validator';
+import { UpdateProfessionalDto } from '../../professional/dto/professional-input.dto';
 import {
   IsValidPassword,
   PASSWORD_DESCRIPTION,
@@ -48,4 +50,15 @@ export class UpdateUserDto {
   @IsOptional()
   @IsBoolean({ message: 'Status inválido' })
   active?: boolean;
+
+  @ApiPropertyOptional({
+    type: UpdateProfessionalDto,
+    description:
+      'Só para usuários com perfil PROFESSIONAL. Cada lista enviada substitui a atual ' +
+      '(envie pelo menos uma).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UpdateProfessionalDto)
+  professional?: UpdateProfessionalDto;
 }
