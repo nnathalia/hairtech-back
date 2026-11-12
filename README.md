@@ -26,6 +26,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Logout por dispositivo e encerramento de todas as sessões quando a senha muda ou o usuário é inativado
 - Cadastro de clientes com busca por nome ou telefone e paginação
 - Cadastro de categorias de serviços, com nome único (sem diferenciar maiúsculas e acentos)
+- Cadastro de especialidades dos profissionais, com nome único (sem diferenciar maiúsculas e acentos)
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
@@ -37,6 +38,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | [Autenticação e permissões](docs/autenticacao.md) | Login com JWT, sessões, perfis de acesso, fluxo e regras de senha                                                                                        |
 | [Configuração e ambiente](docs/configuracao.md)   | Variáveis de ambiente, monitoramento (NestJS Observe) e Docker                                                                                           |
 | [Desenvolvimento](docs/desenvolvimento.md)        | Testes, integração contínua (CI) e estrutura de pastas                                                                                                   |
+
 ## Tecnologias
 
 | Categoria        | Tecnologia                                            |

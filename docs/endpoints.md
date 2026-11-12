@@ -13,6 +13,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Usuários](#usuários)                      | [`POST /users`](#post-users)<br>[`GET /users`](#get-users)<br>[`PATCH /users/:id`](#patch-usersid)<br>[`DELETE /users/:id`](#delete-usersid)                                                                                                                                                     |
 | [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                         |
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                               |
+| [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                     |
 
 Veja também: [padrão de erros](#padrão-de-erros) e [paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting).
 
@@ -822,6 +823,195 @@ curl -X DELETE http://localhost:3000/categories/4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`) |
 | `404`  | Categoria não encontrada                                 |
 | `409`  | A categoria possui serviços vinculados                   |
+
+### Especialidades
+
+Especialidades dos profissionais do salão (ex.: Colorista, Manicure & Pedicure, Barbeiro). Todas as rotas de `/specialties` exigem autenticação. Qualquer usuário logado pode consultar; cadastrar, editar e excluir é só para `ADMIN` (os demais recebem `403`).
+
+Os exemplos usam a especialidade **Colorista** (id `9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f`).
+
+**Campos da especialidade:**
+
+| Campo         | Tipo           | Obrigatório | Regras                                                                                                                                                           |
+| ------------- | -------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | string         | Sim         | De 2 a 80 caracteres: letras (com ou sem acento), números, espaços e `& / - + . , ( )`, com ao menos uma letra. **Único**, sem diferenciar maiúsculas e acentos. |
+| `description` | string ou null | Não         | Até 255 caracteres.                                                                                                                                              |
+
+> Como o nome não diferencia maiúsculas nem acentos, "Colorista", "colorista" e "Colorísta" são o mesmo nome e não podem coexistir. O nome é gravado como foi digitado (espaços extras são removidos).
+
+#### `POST /specialties`
+
+Cadastra uma especialidade. Apenas `ADMIN`.
+
+**Body:** os [campos da especialidade](#especialidades).
+
+```bash
+curl -X POST http://localhost:3000/specialties \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Colorista", "description": "Coloração, mechas, luzes e correção de cor."}'
+```
+
+**Resposta `201 Created`:**
+
+```json
+{
+  "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f",
+  "name": "Colorista",
+  "description": "Coloração, mechas, luzes e correção de cor."
+}
+```
+
+Sem `description`, a especialidade é criada com `"description": null`.
+
+**Erros:**
+
+| Status | Quando                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| `400`  | Campos inválidos (ex.: `"Nome com caracteres inválidos"`, `"A descrição deve ter no máximo 255 caracteres"`) |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                     |
+| `409`  | Já existe uma especialidade com esse nome (`"Já existe uma especialidade com esse nome"`)                    |
+
+---
+
+#### `GET /specialties`
+
+Lista as especialidades em ordem alfabética, com paginação e busca opcional. Qualquer usuário logado.
+
+**Parâmetros de query:**
+
+| Parâmetro | Tipo    | Padrão | Descrição                                                                         |
+| --------- | ------- | ------ | --------------------------------------------------------------------------------- |
+| `search`  | string  | —      | Parte do nome, ignorando maiúsculas e acentos (`estetica` encontra `Esteticista`) |
+| `page`    | inteiro | `1`    | Página, a partir de 1                                                             |
+| `limit`   | inteiro | `20`   | Itens por página, de 1 a 100                                                      |
+
+```bash
+curl "http://localhost:3000/specialties?search=color&page=1&limit=20" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "data": [
+    {
+      "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f",
+      "name": "Colorista",
+      "description": "Coloração, mechas, luzes e correção de cor."
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                          |
+| ------ | --------------------------------------------------------------- |
+| `400`  | Parâmetros inválidos (ex.: `"O limite deve ser no máximo 100"`) |
+
+---
+
+#### `GET /specialties/:id`
+
+Retorna os dados de uma especialidade. Qualquer usuário logado.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição           |
+| --------- | ---- | ------------------- |
+| `id`      | UUID | ID da especialidade |
+
+```bash
+curl http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** mesmo formato da resposta de `POST /specialties`.
+
+**Erros:**
+
+| Status | Quando                                                          |
+| ------ | --------------------------------------------------------------- |
+| `400`  | ID inválido (`"ID inválido"`)                                   |
+| `404`  | Especialidade não encontrada (`"Especialidade não encontrada"`) |
+
+---
+
+#### `PATCH /specialties/:id`
+
+Edita a especialidade. Envie só os campos que vão mudar; pelo menos um é obrigatório. `description` aceita `null` para apagar. Apenas `ADMIN`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição           |
+| --------- | ---- | ------------------- |
+| `id`      | UUID | ID da especialidade |
+
+**Body:** qualquer um dos [campos da especialidade](#especialidades), todos opcionais.
+
+```bash
+curl -X PATCH http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Colorista e Visagista", "description": null}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f",
+  "name": "Colorista e Visagista",
+  "description": null
+}
+```
+
+> Mudar só as maiúsculas ou os acentos do próprio nome (ex.: "Colorista" para "COLORISTA") é permitido.
+
+**Erros:**
+
+| Status | Quando                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| `400`  | ID ou campos inválidos, ou nenhum campo enviado (`"Informe ao menos um campo para atualizar"`) |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                       |
+| `404`  | Especialidade não encontrada                                                                   |
+| `409`  | Já existe outra especialidade com esse nome                                                    |
+
+---
+
+#### `DELETE /specialties/:id`
+
+Exclui a especialidade permanentemente. **Não pode ser desfeito.** Especialidades em uso não podem ser excluídas. Apenas `ADMIN`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição           |
+| --------- | ---- | ------------------- |
+| `id`      | UUID | ID da especialidade |
+
+```bash
+curl -X DELETE http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo.
+
+**Erros:**
+
+| Status | Quando                                                                                   |
+| ------ | ---------------------------------------------------------------------------------------- |
+| `400`  | ID inválido                                                                              |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                 |
+| `404`  | Especialidade não encontrada                                                             |
+| `409`  | A especialidade está em uso (`"Esta especialidade está em uso e não pode ser excluída"`) |
 
 ## Padrão de erros
 
