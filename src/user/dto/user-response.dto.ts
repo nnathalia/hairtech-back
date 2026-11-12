@@ -22,7 +22,11 @@ export class UserResponseDto {
   @ApiProperty({
     type: ProfessionalResponseDto,
     nullable: true,
-    description: 'Especialidades e dias de atendimento. null para quem não é PROFESSIONAL.',
+    // The example user is a receptionist (role example above), so the example here is null
+    example: null,
+    description:
+      'Especialidades e dias de atendimento. null para quem não é PROFESSIONAL ' +
+      '(formato completo em ProfessionalResponseDto).',
   })
   professional: ProfessionalResponseDto | null;
 }
