@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { hashSync } from 'bcryptjs';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { User } from '../db/schema';
+import { toUserResponse } from '../user/dto/user-response.dto';
 import type { UserService } from '../user/user.service';
 import { AuthService } from './auth.service';
 import type { TokenRevocationService } from './token-revocation.service';
@@ -32,7 +33,10 @@ describe('AuthService', () => {
     currentUser = ANA;
     revoke.mockReset();
     service = new AuthService(
-      { findByEmail: () => Promise.resolve(currentUser) } as unknown as UserService,
+      {
+        findByEmail: () => Promise.resolve(currentUser),
+        toResponse: (user: User) => Promise.resolve(toUserResponse(user)),
+      } as unknown as UserService,
       {} as AccessTokenService,
       jwt,
       new ConfigService({ JWT_EXPIRES_IN: DAY, JWT_REMEMBER_EXPIRES_IN: MONTH }),
