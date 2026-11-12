@@ -1,6 +1,7 @@
 import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { trimString } from '../transforms';
 
 export const CATALOG_NAME_MIN_LENGTH = 2;
 
@@ -26,5 +27,15 @@ export function IsCatalogName(maxLength: number): PropertyDecorator {
     Matches(/^(?=.*\p{L})[\p{L}\p{M}\p{N} '’.,&/()+-]+$/u, {
       message: 'Nome com caracteres inválidos',
     }),
+  );
+}
+
+/** Optional description of a catalog item. Trimmed; null clears it on update. */
+export function IsCatalogDescription(maxLength: number): PropertyDecorator {
+  return applyDecorators(
+    IsOptional(),
+    Transform(trimString),
+    IsString({ message: 'A descrição deve ser um texto' }),
+    MaxLength(maxLength, { message: `A descrição deve ter no máximo ${maxLength} caracteres` }),
   );
 }
