@@ -40,22 +40,24 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 
 ### Perfis e permissões
 
-| Rota                                                   | Pública | Qualquer usuário logado | `ADMIN` e `RECEPTIONIST` | Apenas `ADMIN` |
-| ------------------------------------------------------ | :-----: | :---------------------: | :----------------------: | :------------: |
-| `GET /health`                                          |    ✓    |                         |                          |                |
-| `POST /auth/login`                                     |    ✓    |                         |                          |                |
-| `POST /auth/first-access`                              |    ✓    |                         |                          |                |
-| `POST /auth/forgot-password`                           |    ✓    |                         |                          |                |
-| `POST /auth/reset-password`                            |    ✓    |                         |                          |                |
-| `GET /auth/me`                                         |         |            ✓            |                          |                |
-| `POST /auth/logout`                                    |         |            ✓            |                          |                |
-| `GET /customers` e `GET /customers/:id`                |         |            ✓            |                          |                |
-| `POST /customers`, `PATCH` e `DELETE /customers/:id`   |         |                         |            ✓             |                |
-| `GET /categories` e `GET /categories/:id`              |         |            ✓            |                          |                |
-| `POST /categories`, `PATCH` e `DELETE /categories/:id` |         |                         |                          |       ✓        |
-| `/users` (todas)                                       |         |                         |                          |       ✓        |
+| Rota                                                     | Pública | Qualquer usuário logado | `ADMIN` e `RECEPTIONIST` | Apenas `ADMIN` |
+| -------------------------------------------------------- | :-----: | :---------------------: | :----------------------: | :------------: |
+| `GET /health`                                            |    ✓    |                         |                          |                |
+| `POST /auth/login`                                       |    ✓    |                         |                          |                |
+| `POST /auth/first-access`                                |    ✓    |                         |                          |                |
+| `POST /auth/forgot-password`                             |    ✓    |                         |                          |                |
+| `POST /auth/reset-password`                              |    ✓    |                         |                          |                |
+| `GET /auth/me`                                           |         |            ✓            |                          |                |
+| `POST /auth/logout`                                      |         |            ✓            |                          |                |
+| `GET /customers` e `GET /customers/:id`                  |         |            ✓            |                          |                |
+| `POST /customers`, `PATCH` e `DELETE /customers/:id`     |         |                         |            ✓             |                |
+| `GET /categories` e `GET /categories/:id`                |         |            ✓            |                          |                |
+| `POST /categories`, `PATCH` e `DELETE /categories/:id`   |         |                         |                          |       ✓        |
+| `GET /specialties` e `GET /specialties/:id`              |         |            ✓            |                          |                |
+| `POST /specialties`, `PATCH` e `DELETE /specialties/:id` |         |                         |                          |       ✓        |
+| `/users` (todas)                                         |         |                         |                          |       ✓        |
 
-Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. As categorias organizam o catálogo do salão: todos consultam, mas só o administrador gerencia.
+Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. As categorias organizam o catálogo do salão e as especialidades descrevem o que cada profissional faz: todos consultam, mas só o administrador gerencia.
 
 ### Fluxo de senha
 
