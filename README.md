@@ -27,6 +27,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Cadastro de clientes com busca por nome ou telefone e paginação
 - Cadastro de categorias de serviços, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de especialidades dos profissionais, com nome único (sem diferenciar maiúsculas e acentos)
+- Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
