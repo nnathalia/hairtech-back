@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { SessionUser } from '../auth/types/jwt-payload';
@@ -33,6 +34,12 @@ import {
   PROFESSIONAL_STATUSES,
   STATUS_LABELS,
 } from './appointment-status';
+import {
+  AppointmentEvents,
+  type AppointmentCreatedEvent,
+  type AppointmentStatusChangedEvent,
+  type AppointmentUpdatedEvent,
+} from './appointment.events';
 import type { CreateAppointmentDto, UpdateAppointmentDto } from './dto/appointment-input.dto';
 import type {
   AppointmentListResponseDto,
@@ -70,9 +77,10 @@ export class AppointmentService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly config: ConfigService,
+    private readonly events: EventEmitter2,
   ) {}
 
-  async create(dto: CreateAppointmentDto): Promise<AppointmentResponseDto> {
+  async create(dto: CreateAppointmentDto, user: SessionUser): Promise<AppointmentResponseDto> {
     const { durationMinutes, price } = await this.checkBooking(dto, { requireActiveService: true });
 
     const [created] = await this.save(() =>
@@ -90,7 +98,12 @@ export class AppointmentService {
         })
         .returning({ id: appointments.id }),
     );
-    return this.findById(created.id);
+    const appointment = await this.findById(created.id);
+    this.events.emit(AppointmentEvents.CREATED, {
+      appointment,
+      actorUserId: user.sub,
+    } satisfies AppointmentCreatedEvent);
+    return appointment;
   }
 
   /** Paginated list ordered by date and time, with filters. Professionals see only their own. */
@@ -146,7 +159,11 @@ export class AppointmentService {
   }
 
   /** Edits a SCHEDULED or CONFIRMED appointment, checking the booking rules again. */
-  async update(id: string, dto: UpdateAppointmentDto): Promise<AppointmentResponseDto> {
+  async update(
+    id: string,
+    dto: UpdateAppointmentDto,
+    user: SessionUser,
+  ): Promise<AppointmentResponseDto> {
     const current = await this.findRaw(id);
     if (!EDITABLE_STATUSES.includes(current.status)) {
       throw new BadRequestException(
@@ -193,6 +210,7 @@ export class AppointmentService {
       await this.assertCustomerExists(dto.customerId);
     }
 
+    const before = await this.findById(id);
     const [updated] = await this.save(() =>
       this.db
         .update(appointments)
@@ -205,7 +223,13 @@ export class AppointmentService {
         'O agendamento mudou de status enquanto era editado. Tente de novo',
       );
     }
-    return this.findById(id);
+    const after = await this.findById(id);
+    this.events.emit(AppointmentEvents.UPDATED, {
+      before,
+      after,
+      actorUserId: user.sub,
+    } satisfies AppointmentUpdatedEvent);
+    return after;
   }
 
   /** Moves the appointment along its flow (see appointment-status.ts). */
@@ -244,7 +268,14 @@ export class AppointmentService {
         'O status do agendamento mudou enquanto era alterado. Tente de novo',
       );
     }
-    return this.findById(id);
+    const appointment = await this.findById(id);
+    this.events.emit(AppointmentEvents.STATUS_CHANGED, {
+      appointment,
+      from: current.status,
+      to: status,
+      actorUserId: user.sub,
+    } satisfies AppointmentStatusChangedEvent);
+    return appointment;
   }
 
   /** The salon's current date and time (APP_TIME_ZONE). */
