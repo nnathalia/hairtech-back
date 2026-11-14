@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white" alt="NestJS 12">
 </p>
 
-API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais), do cadastro de clientes, do catálogo de serviços e dos agendamentos. É consumida pelo front-end da aplicação.
+API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais), do cadastro de clientes, do catálogo de serviços, dos agendamentos e das notificações. É consumida pelo front-end da aplicação.
 
 **Principais funcionalidades**
 
@@ -30,6 +30,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Cadastro de especialidades dos profissionais, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros
 - Agendamentos que conferem especialidade, dia de atendimento e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu)
+- Notificações para os profissionais quando seus agendamentos são criados, remarcados, transferidos, confirmados ou cancelados, com contador de não lidas
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
@@ -44,20 +45,21 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 
 ## Tecnologias
 
-| Categoria        | Tecnologia                                            |
-| ---------------- | ----------------------------------------------------- |
-| Linguagem        | TypeScript                                            |
-| Framework        | [NestJS](https://nestjs.com) 12 (Express)             |
-| Banco de dados   | PostgreSQL 16                                         |
-| ORM e migrations | [Drizzle ORM](https://orm.drizzle.team) + drizzle-kit |
-| Autenticação     | JWT (`@nestjs/jwt`) e bcrypt (`bcryptjs`)             |
-| Validação        | class-validator e class-transformer                   |
-| Segurança        | helmet e `@nestjs/throttler` (rate limiting)          |
-| Documentação     | `@nestjs/swagger` + Scalar                            |
-| Testes           | Jest e Supertest                                      |
-| Qualidade        | oxlint e Prettier                                     |
-| CI               | GitHub Actions                                        |
-| Monitoramento    | NestJS Observe (`@nestjs/observe`)                    |
+| Categoria        | Tecnologia                                                |
+| ---------------- | --------------------------------------------------------- |
+| Linguagem        | TypeScript                                                |
+| Framework        | [NestJS](https://nestjs.com) 12 (Express)                 |
+| Banco de dados   | PostgreSQL 16                                             |
+| ORM e migrations | [Drizzle ORM](https://orm.drizzle.team) + drizzle-kit     |
+| Autenticação     | JWT (`@nestjs/jwt`) e bcrypt (`bcryptjs`)                 |
+| Validação        | class-validator e class-transformer                       |
+| Segurança        | helmet e `@nestjs/throttler` (rate limiting)              |
+| Documentação     | `@nestjs/swagger` + Scalar                                |
+| Testes           | Jest e Supertest                                          |
+| Qualidade        | oxlint e Prettier                                         |
+| CI               | GitHub Actions                                            |
+| Monitoramento    | NestJS Observe (`@nestjs/observe`)                        |
+| Eventos internos | `@nestjs/event-emitter` (agendamentos geram notificações) |
 
 ## Pré-requisitos
 
