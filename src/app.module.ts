@@ -13,6 +13,7 @@ import { CategoryModule } from './category/category.module';
 import { CustomerModule } from './customer/customer.module';
 import { DatabaseModule } from './db/database.module';
 import { HealthModule } from './health/health.module';
+import { NotificationModule } from './notification/notification.module';
 import { ServiceModule } from './service/service.module';
 import { SpecialtyModule } from './specialty/specialty.module';
 import { UserModule } from './user/user.module';
@@ -36,6 +37,7 @@ import { UserModule } from './user/user.module';
     SpecialtyModule,
     ServiceModule,
     AppointmentModule,
+    NotificationModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

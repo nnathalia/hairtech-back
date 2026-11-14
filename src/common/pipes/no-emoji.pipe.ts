@@ -18,6 +18,8 @@ const FIELD_LABELS: Record<string, string> = {
   status: 'Status',
   date: 'Data',
   startTime: 'Horário',
+  read: 'Lida',
+  type: 'Tipo',
 };
 
 /** Rejects emojis in any field of the body, query string or route params, at any depth. */
