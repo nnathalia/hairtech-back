@@ -1,0 +1,141 @@
+import { Body, Controller, Get, Patch, Post, Query } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import type { SessionUser } from '../auth/types/jwt-payload';
+import { UuidParam } from '../common/decorators/uuid-param.decorator';
+import { AppointmentService } from './appointment.service';
+import {
+  CreateAppointmentDto,
+  UpdateAppointmentDto,
+  UpdateAppointmentStatusDto,
+} from './dto/appointment-input.dto';
+import { AppointmentListResponseDto, AppointmentResponseDto } from './dto/appointment-response.dto';
+import { ListAppointmentsQueryDto } from './dto/list-appointments-query.dto';
+
+/**
+ * ADMIN and RECEPTIONIST manage every appointment. A PROFESSIONAL sees only their own and moves
+ * them to IN_PROGRESS, COMPLETED or NO_SHOW. There is no DELETE: appointments are canceled.
+ */
+@ApiTags('Agendamentos')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Token ausente, inválido ou expirado' })
+@Controller('appointments')
+export class AppointmentController {
+  constructor(private readonly appointmentService: AppointmentService) {}
+
+  @Post()
+  @Roles('ADMIN', 'RECEPTIONIST')
+  @ApiOperation({
+    summary: 'Criar agendamento',
+    description:
+      'Agenda um serviço para um cliente com um profissional. A duração e o valor são copiados ' +
+      'do serviço. O profissional precisa estar ativo, ter a especialidade do serviço, atender ' +
+      'no dia da semana e estar livre no horário. Administradores e recepcionistas.',
+  })
+  @ApiCreatedResponse({ type: AppointmentResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'Campos inválidos, cliente/serviço/profissional inexistente ou inativo, profissional sem a ' +
+      'especialidade ou que não atende no dia, ou data/horário no passado',
+  })
+  @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
+  @ApiConflictResponse({ description: 'O profissional já tem um agendamento nesse horário' })
+  create(@Body() dto: CreateAppointmentDto): Promise<AppointmentResponseDto> {
+    return this.appointmentService.create(dto);
+  }
+
+  @Get()
+  @ApiOperation({
+    summary: 'Listar agendamentos',
+    description:
+      'Lista os agendamentos por data e horário, com paginação e filtros. Profissionais veem só ' +
+      'os próprios.',
+  })
+  @ApiOkResponse({ type: AppointmentListResponseDto })
+  @ApiBadRequestResponse({ description: 'Filtros ou paginação inválidos' })
+  findAll(
+    @Query() query: ListAppointmentsQueryDto,
+    @CurrentUser() user: SessionUser,
+  ): Promise<AppointmentListResponseDto> {
+    return this.appointmentService.findAll(query, user);
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Ver agendamento',
+    description: 'Retorna um agendamento. Profissionais só veem os próprios.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: AppointmentResponseDto })
+  @ApiBadRequestResponse({ description: 'ID inválido' })
+  @ApiNotFoundResponse({ description: 'Agendamento não encontrado' })
+  findOne(
+    @UuidParam() id: string,
+    @CurrentUser() user: SessionUser,
+  ): Promise<AppointmentResponseDto> {
+    return this.appointmentService.findOne(id, user);
+  }
+
+  @Patch(':id')
+  @Roles('ADMIN', 'RECEPTIONIST')
+  @ApiOperation({
+    summary: 'Editar agendamento',
+    description:
+      'Edita um agendamento com status Agendado ou Confirmado. Envie só os campos que vão mudar ' +
+      '(pelo menos um). Mudar o serviço copia a duração e o valor do novo serviço. As regras do ' +
+      'agendamento são conferidas de novo. Administradores e recepcionistas.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: AppointmentResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'ID ou campos inválidos, nenhum campo enviado, agendamento que não pode mais ser editado ' +
+      'ou regra de agendamento violada',
+  })
+  @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
+  @ApiNotFoundResponse({ description: 'Agendamento não encontrado' })
+  @ApiConflictResponse({ description: 'O profissional já tem um agendamento nesse horário' })
+  update(
+    @UuidParam() id: string,
+    @Body() dto: UpdateAppointmentDto,
+  ): Promise<AppointmentResponseDto> {
+    return this.appointmentService.update(id, dto);
+  }
+
+  @Patch(':id/status')
+  @ApiOperation({
+    summary: 'Mudar status do agendamento',
+    description:
+      'Agendado → Confirmado → Em andamento → Concluído. Cancelado e Não compareceu só antes do ' +
+      'atendimento começar. Concluído, Cancelado e Não compareceu são finais. Profissionais só ' +
+      'mudam os próprios agendamentos, para Em andamento, Concluído ou Não compareceu.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: AppointmentResponseDto })
+  @ApiBadRequestResponse({
+    description: 'ID ou status inválido, ou mudança de status não permitida',
+  })
+  @ApiForbiddenResponse({ description: 'Status que profissionais não podem usar' })
+  @ApiNotFoundResponse({ description: 'Agendamento não encontrado' })
+  @ApiConflictResponse({ description: 'O status mudou enquanto era alterado' })
+  updateStatus(
+    @UuidParam() id: string,
+    @Body() dto: UpdateAppointmentStatusDto,
+    @CurrentUser() user: SessionUser,
+  ): Promise<AppointmentResponseDto> {
+    return this.appointmentService.updateStatus(id, dto.status, user);
+  }
+}
