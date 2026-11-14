@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessTokenModule } from './access-token/access-token.module';
 import { AppointmentModule } from './appointment/appointment.module';
@@ -12,6 +13,7 @@ import { CategoryModule } from './category/category.module';
 import { CustomerModule } from './customer/customer.module';
 import { DatabaseModule } from './db/database.module';
 import { HealthModule } from './health/health.module';
+import { NotificationModule } from './notification/notification.module';
 import { ServiceModule } from './service/service.module';
 import { SpecialtyModule } from './specialty/specialty.module';
 import { UserModule } from './user/user.module';
@@ -23,6 +25,8 @@ import { UserModule } from './user/user.module';
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     // Default limit for every route: 100 requests per minute per IP
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    // Events inside the app (e.g. appointment changes that create notifications)
+    EventEmitterModule.forRoot(),
     DatabaseModule,
     HealthModule,
     AccessTokenModule,
@@ -33,6 +37,7 @@ import { UserModule } from './user/user.module';
     SpecialtyModule,
     ServiceModule,
     AppointmentModule,
+    NotificationModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

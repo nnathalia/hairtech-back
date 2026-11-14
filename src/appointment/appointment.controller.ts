@@ -53,8 +53,11 @@ export class AppointmentController {
   })
   @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
   @ApiConflictResponse({ description: 'O profissional já tem um agendamento nesse horário' })
-  create(@Body() dto: CreateAppointmentDto): Promise<AppointmentResponseDto> {
-    return this.appointmentService.create(dto);
+  create(
+    @Body() dto: CreateAppointmentDto,
+    @CurrentUser() user: SessionUser,
+  ): Promise<AppointmentResponseDto> {
+    return this.appointmentService.create(dto, user);
   }
 
   @Get()
@@ -111,8 +114,9 @@ export class AppointmentController {
   update(
     @UuidParam() id: string,
     @Body() dto: UpdateAppointmentDto,
+    @CurrentUser() user: SessionUser,
   ): Promise<AppointmentResponseDto> {
-    return this.appointmentService.update(id, dto);
+    return this.appointmentService.update(id, dto, user);
   }
 
   @Patch(':id/status')

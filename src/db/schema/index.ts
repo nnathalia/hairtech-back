@@ -2,6 +2,7 @@ export * from './access-token';
 export * from './appointment';
 export * from './category';
 export * from './customer';
+export * from './notification';
 export * from './professional';
 export * from './revoked-token';
 export * from './service';

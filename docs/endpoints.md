@@ -6,16 +6,17 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 
 ## Índice
 
-| Recurso                                    | Rotas                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Saúde](#saúde)                            | [`GET /health`](#get-health)                                                                                                                                                                                                                                                                     |
-| [Autenticação](#endpoints-de-autenticação) | [`POST /auth/login`](#post-authlogin)<br>[`GET /auth/me`](#get-authme)<br>[`POST /auth/logout`](#post-authlogout)<br>[`POST /auth/first-access`](#post-authfirst-access)<br>[`POST /auth/forgot-password`](#post-authforgot-password)<br>[`POST /auth/reset-password`](#post-authreset-password) |
-| [Usuários](#usuários)                      | [`POST /users`](#post-users)<br>[`GET /users`](#get-users)<br>[`PATCH /users/:id`](#patch-usersid)<br>[`DELETE /users/:id`](#delete-usersid)                                                                                                                                                     |
-| [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                         |
-| [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                               |
-| [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                     |
-| [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                   |
-| [Agendamentos](#agendamentos)              | [`POST /appointments`](#post-appointments)<br>[`GET /appointments`](#get-appointments)<br>[`GET /appointments/:id`](#get-appointmentsid)<br>[`PATCH /appointments/:id`](#patch-appointmentsid)<br>[`PATCH /appointments/:id/status`](#patch-appointmentsidstatus)                                |
+| Recurso                                    | Rotas                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Saúde](#saúde)                            | [`GET /health`](#get-health)                                                                                                                                                                                                                                                                                    |
+| [Autenticação](#endpoints-de-autenticação) | [`POST /auth/login`](#post-authlogin)<br>[`GET /auth/me`](#get-authme)<br>[`POST /auth/logout`](#post-authlogout)<br>[`POST /auth/first-access`](#post-authfirst-access)<br>[`POST /auth/forgot-password`](#post-authforgot-password)<br>[`POST /auth/reset-password`](#post-authreset-password)                |
+| [Usuários](#usuários)                      | [`POST /users`](#post-users)<br>[`GET /users`](#get-users)<br>[`PATCH /users/:id`](#patch-usersid)<br>[`DELETE /users/:id`](#delete-usersid)                                                                                                                                                                    |
+| [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                                        |
+| [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                                              |
+| [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                                    |
+| [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                                  |
+| [Agendamentos](#agendamentos)              | [`POST /appointments`](#post-appointments)<br>[`GET /appointments`](#get-appointments)<br>[`GET /appointments/:id`](#get-appointmentsid)<br>[`PATCH /appointments/:id`](#patch-appointmentsid)<br>[`PATCH /appointments/:id/status`](#patch-appointmentsidstatus)                                               |
+| [Notificações](#notificações)              | [`GET /notifications`](#get-notifications)<br>[`GET /notifications/unread-count`](#get-notificationsunread-count)<br>[`PATCH /notifications/:id/read`](#patch-notificationsidread)<br>[`PATCH /notifications/read-all`](#patch-notificationsread-all)<br>[`DELETE /notifications/:id`](#delete-notificationsid) |
 
 Veja também: [padrão de erros](#padrão-de-erros) e [paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting).
 
@@ -1382,6 +1383,8 @@ Agendamento de um [serviço](#serviços) para um [cliente](#clientes) com um pro
 
 Agendamentos **não são excluídos**: guardam o histórico do salão. Para desistir de um, mude o status para `CANCELED`. Pelo mesmo motivo, cliente, serviço ou profissional com agendamentos não podem ser excluídos (`409`).
 
+Criar, remarcar, transferir, confirmar e cancelar um agendamento, e marcar que o cliente não compareceu, geram [notificações](#notificações) para o profissional.
+
 Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74`), o serviço **Coloração completa** (id `b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04`, 120 minutos, R$ 250) e o profissional **Kenji Kishimoto** (perfil profissional `d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a`, especialidade Colorista, atende de segunda a sábado). O agendamento de exemplo tem id `1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f`.
 
 **Regras do agendamento** (conferidas ao criar e ao remarcar):
@@ -1638,6 +1641,174 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 | `404`  | Agendamento não encontrado (ou de outro profissional, para profissionais)                                                                              |
 | `409`  | O status mudou enquanto era alterado (outra pessoa mudou ao mesmo tempo): busque o agendamento e tente de novo                                         |
 
+---
+
+### Notificações
+
+Avisos para o usuário logado, criados **pela própria API** quando algo acontece. Não há rota para criar notificações. Todas as rotas de `/notifications` exigem autenticação e valem para qualquer perfil, mas cada usuário só vê, marca e exclui **as próprias**: notificações de outra pessoa respondem `404`.
+
+Os exemplos usam o profissional **Kenji Kishimoto** e a notificação de id `6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e`, sobre o [agendamento de exemplo](#agendamentos).
+
+**Quando são criadas** (sempre para o profissional do agendamento):
+
+| Evento                                                   | Tipo      | Título                  |
+| -------------------------------------------------------- | --------- | ----------------------- |
+| Novo agendamento                                         | `INFO`    | Novo agendamento        |
+| Agendamento remarcado (data, horário ou serviço)         | `WARNING` | Agendamento remarcado   |
+| Agendamento passado para outro profissional (o anterior) | `WARNING` | Agendamento transferido |
+| Agendamento passado para outro profissional (o novo)     | `INFO`    | Novo agendamento        |
+| Cliente do agendamento trocado                           | `WARNING` | Agendamento alterado    |
+| Agendamento confirmado                                   | `SUCCESS` | Agendamento confirmado  |
+| Agendamento cancelado                                    | `ERROR`   | Agendamento cancelado   |
+| Cliente não compareceu                                   | `WARNING` | Cliente não compareceu  |
+
+- Quem fez a mudança não é notificado sobre a própria ação (ex.: o profissional que marca "não compareceu").
+- Mudar só as observações, iniciar ou concluir um atendimento não gera notificação.
+- A mensagem traz o cliente, o serviço, a data e o horário, ex.: `"Mariana Costa — Coloração completa, 20/11/2026 às 14:00."`. Na remarcação, inclui também o que era antes.
+- Se a criação de uma notificação falhar, o agendamento não é afetado: a falha só fica registrada no log.
+- As notificações de um usuário são apagadas junto com ele.
+
+**Tipos:** `INFO` (informação), `SUCCESS` (sucesso), `WARNING` (atenção) e `ERROR` (problema). Servem para o front-end escolher a cor e o ícone.
+
+**Resposta:** as rotas devolvem a notificação neste formato:
+
+| Campo       | Tipo    | Descrição                                 |
+| ----------- | ------- | ----------------------------------------- |
+| `id`        | UUID    | ID da notificação                         |
+| `type`      | string  | `INFO`, `SUCCESS`, `WARNING` ou `ERROR`   |
+| `title`     | string  | Título, até 120 caracteres                |
+| `message`   | string  | Mensagem, até 255 caracteres              |
+| `read`      | boolean | `true` depois de marcada como lida        |
+| `createdAt` | string  | Data e hora da criação (ISO 8601, em UTC) |
+
+#### `GET /notifications`
+
+Lista as notificações do usuário logado, das mais novas para as mais antigas, com paginação e filtros.
+
+**Parâmetros de query:**
+
+| Parâmetro | Tipo    | Padrão | Descrição                                                          |
+| --------- | ------- | ------ | ------------------------------------------------------------------ |
+| `read`    | boolean | —      | `false`: só as não lidas. `true`: só as lidas. Sem o filtro: todas |
+| `type`    | string  | —      | Só deste tipo                                                      |
+| `page`    | inteiro | `1`    | Página, a partir de 1                                              |
+| `limit`   | inteiro | `20`   | Itens por página, de 1 a 100                                       |
+
+```bash
+curl "http://localhost:3000/notifications?read=false" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "data": [
+    {
+      "id": "6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e",
+      "type": "INFO",
+      "title": "Novo agendamento",
+      "message": "Mariana Costa — Coloração completa, 20/11/2026 às 14:00.",
+      "read": false,
+      "createdAt": "2026-11-14T15:42:10.123Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                               |
+| ------ | ------------------------------------------------------------------------------------ |
+| `400`  | Filtros inválidos (ex.: `"O filtro read deve ser true ou false"`, `"Tipo inválido"`) |
+
+---
+
+#### `GET /notifications/unread-count`
+
+Quantas notificações o usuário logado ainda não leu. Feita para o contador do sino no front-end.
+
+```bash
+curl http://localhost:3000/notifications/unread-count \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{ "count": 3 }
+```
+
+---
+
+#### `PATCH /notifications/:id/read`
+
+Marca uma notificação como lida. Marcar de novo uma notificação já lida não dá erro.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição         |
+| --------- | ---- | ----------------- |
+| `id`      | UUID | ID da notificação |
+
+```bash
+curl -X PATCH http://localhost:3000/notifications/6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e/read \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** a notificação, no formato acima, com `"read": true`.
+
+**Erros:**
+
+| Status | Quando                                           |
+| ------ | ------------------------------------------------ |
+| `400`  | ID inválido                                      |
+| `404`  | Notificação não encontrada (ou de outro usuário) |
+
+---
+
+#### `PATCH /notifications/read-all`
+
+Marca como lidas todas as notificações não lidas do usuário logado.
+
+```bash
+curl -X PATCH http://localhost:3000/notifications/read-all \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** quantas foram marcadas.
+
+```json
+{ "updated": 3 }
+```
+
+---
+
+#### `DELETE /notifications/:id`
+
+Exclui uma notificação do usuário logado.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição         |
+| --------- | ---- | ----------------- |
+| `id`      | UUID | ID da notificação |
+
+```bash
+curl -X DELETE http://localhost:3000/notifications/6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo.
+
+**Erros:**
+
+| Status | Quando                                           |
+| ------ | ------------------------------------------------ |
+| `400`  | ID inválido                                      |
+| `404`  | Notificação não encontrada (ou de outro usuário) |
+
 ## Padrão de erros
 
 Todos os erros seguem o mesmo formato JSON:
@@ -1685,6 +1856,8 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 **Paginação e filtros:** `GET /customers`, `GET /categories`, `GET /specialties` e `GET /services` são paginados e aceitam busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers), [`GET /categories`](#get-categories), [`GET /specialties`](#get-specialties) e [`GET /services`](#get-services).
 
 `GET /services` também filtra por categoria (`categoryId`), especialidade (`specialtyId`) e status (`active=true` ou `active=false`). Os filtros podem ser combinados.
+
+`GET /notifications` é paginado e filtra por lidas (`read`) e por tipo (`type`), das mais novas para as mais antigas. Veja [`GET /notifications`](#get-notifications).
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 
