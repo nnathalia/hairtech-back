@@ -1,4 +1,5 @@
 export * from './access-token';
+export * from './appointment';
 export * from './category';
 export * from './customer';
 export * from './professional';

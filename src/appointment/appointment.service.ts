@@ -1,0 +1,439 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import type { SessionUser } from '../auth/types/jwt-payload';
+import { paginationMeta } from '../common/dto/pagination.dto';
+import { emptyToNull } from '../common/transforms';
+import { dayOfWeek, localDateTime } from '../common/validators/date-time';
+import { DRIZZLE } from '../db/database.constants';
+import type { DrizzleDB } from '../db/database.constants';
+import { isExclusionViolation, isForeignKeyViolation } from '../db/pg-errors';
+import {
+  appointments,
+  customers,
+  professionals,
+  professionalSpecialties,
+  professionalWorkDays,
+  services,
+  users,
+} from '../db/schema';
+import type { AppointmentStatus } from '../db/schema';
+import {
+  ACTIVE_STATUSES,
+  canChangeStatus,
+  EDITABLE_STATUSES,
+  PROFESSIONAL_STATUSES,
+  STATUS_LABELS,
+} from './appointment-status';
+import type { CreateAppointmentDto, UpdateAppointmentDto } from './dto/appointment-input.dto';
+import type {
+  AppointmentListResponseDto,
+  AppointmentResponseDto,
+} from './dto/appointment-response.dto';
+import type { ListAppointmentsQueryDto } from './dto/list-appointments-query.dto';
+
+const NOT_FOUND = 'Agendamento não encontrado';
+const TIME_TAKEN = 'O profissional já tem um agendamento nesse horário';
+
+/** Where and when an appointment happens: what the booking rules check. */
+interface Booking {
+  customerId: string;
+  serviceId: string;
+  professionalId: string;
+  date: string;
+  startTime: string;
+}
+
+/** "14:30:00" (Postgres time) -> "14:30"; "14:30" + 45 min -> "15:15" (wraps past midnight). */
+const toHHMM = (time: string) => time.slice(0, 5);
+function addMinutes(time: string, minutes: number): string {
+  const [hours, mins] = time.split(':').map(Number);
+  const total = (hours * 60 + mins + minutes) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Appointments (RF of scheduling). ADMIN and RECEPTIONIST manage every appointment; a
+ * PROFESSIONAL sees only their own and moves them to IN_PROGRESS, COMPLETED or NO_SHOW.
+ * Appointments are never deleted: they are canceled.
+ */
+@Injectable()
+export class AppointmentService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly config: ConfigService,
+  ) {}
+
+  async create(dto: CreateAppointmentDto): Promise<AppointmentResponseDto> {
+    const { durationMinutes, price } = await this.checkBooking(dto, { requireActiveService: true });
+
+    const [created] = await this.save(() =>
+      this.db
+        .insert(appointments)
+        .values({
+          customerId: dto.customerId,
+          serviceId: dto.serviceId,
+          professionalId: dto.professionalId,
+          date: dto.date,
+          startTime: dto.startTime,
+          durationMinutes,
+          price,
+          notes: emptyToNull(dto.notes) ?? null,
+        })
+        .returning({ id: appointments.id }),
+    );
+    return this.findById(created.id);
+  }
+
+  /** Paginated list ordered by date and time, with filters. Professionals see only their own. */
+  async findAll(
+    query: ListAppointmentsQueryDto,
+    user: SessionUser,
+  ): Promise<AppointmentListResponseDto> {
+    const { date, dateFrom, dateTo, customerId, serviceId, status, page, limit } = query;
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      throw new BadRequestException('dateFrom não pode ser depois de dateTo');
+    }
+
+    let professionalId = query.professionalId;
+    if (user.role === 'PROFESSIONAL') {
+      professionalId = await this.ownProfessionalId(user);
+      if (!professionalId) return { data: [], meta: paginationMeta(page, limit, 0) };
+    }
+
+    const where = and(
+      date ? eq(appointments.date, date) : undefined,
+      dateFrom ? gte(appointments.date, dateFrom) : undefined,
+      dateTo ? lte(appointments.date, dateTo) : undefined,
+      professionalId ? eq(appointments.professionalId, professionalId) : undefined,
+      customerId ? eq(appointments.customerId, customerId) : undefined,
+      serviceId ? eq(appointments.serviceId, serviceId) : undefined,
+      status ? eq(appointments.status, status) : undefined,
+    );
+
+    const [total, rows] = await Promise.all([
+      this.db.$count(appointments, where),
+      this.selectWithNames()
+        .where(where)
+        .orderBy(asc(appointments.date), asc(appointments.startTime), asc(appointments.id))
+        .limit(limit)
+        .offset((page - 1) * limit),
+    ]);
+    return {
+      data: rows.map((row) => this.toResponse(row)),
+      meta: paginationMeta(page, limit, total),
+    };
+  }
+
+  /** A professional only sees their own appointments (404 for the others). */
+  async findOne(id: string, user: SessionUser): Promise<AppointmentResponseDto> {
+    const appointment = await this.findById(id);
+    if (
+      user.role === 'PROFESSIONAL' &&
+      appointment.professional.id !== (await this.ownProfessionalId(user))
+    ) {
+      throw new NotFoundException(NOT_FOUND);
+    }
+    return appointment;
+  }
+
+  /** Edits a SCHEDULED or CONFIRMED appointment, checking the booking rules again. */
+  async update(id: string, dto: UpdateAppointmentDto): Promise<AppointmentResponseDto> {
+    const current = await this.findRaw(id);
+    if (!EDITABLE_STATUSES.includes(current.status)) {
+      throw new BadRequestException(
+        `Só é possível editar agendamentos com status Agendado ou Confirmado ` +
+          `(este está ${STATUS_LABELS[current.status]})`,
+      );
+    }
+
+    const changes: PgUpdateSetSource<typeof appointments> = {};
+    if (dto.customerId !== undefined) changes.customerId = dto.customerId;
+    if (dto.serviceId !== undefined) changes.serviceId = dto.serviceId;
+    if (dto.professionalId !== undefined) changes.professionalId = dto.professionalId;
+    if (dto.date !== undefined) changes.date = dto.date;
+    if (dto.startTime !== undefined) changes.startTime = dto.startTime;
+    if (dto.notes !== undefined) changes.notes = emptyToNull(dto.notes);
+    if (Object.keys(changes).length === 0) {
+      throw new BadRequestException('Informe ao menos um campo para atualizar');
+    }
+
+    const booking: Booking = {
+      customerId: dto.customerId ?? current.customerId,
+      serviceId: dto.serviceId ?? current.serviceId,
+      professionalId: dto.professionalId ?? current.professionalId,
+      date: dto.date ?? current.date,
+      startTime: dto.startTime ?? toHHMM(current.startTime),
+    };
+    const serviceChanged = dto.serviceId !== undefined && dto.serviceId !== current.serviceId;
+    const rescheduled = [dto.serviceId, dto.professionalId, dto.date, dto.startTime].some(
+      (value) => value !== undefined,
+    );
+
+    if (rescheduled) {
+      const fromService = await this.checkBooking(booking, {
+        excludeId: id,
+        requireActiveService: serviceChanged,
+        // Same service: keeps the duration copied when it was booked
+        durationMinutes: serviceChanged ? undefined : current.durationMinutes,
+      });
+      if (serviceChanged) {
+        changes.durationMinutes = fromService.durationMinutes;
+        changes.price = fromService.price;
+      }
+    } else if (dto.customerId !== undefined) {
+      await this.assertCustomerExists(dto.customerId);
+    }
+
+    const [updated] = await this.save(() =>
+      this.db
+        .update(appointments)
+        .set(changes)
+        .where(and(eq(appointments.id, id), inArray(appointments.status, EDITABLE_STATUSES)))
+        .returning({ id: appointments.id }),
+    );
+    if (!updated) {
+      throw new ConflictException(
+        'O agendamento mudou de status enquanto era editado. Tente de novo',
+      );
+    }
+    return this.findById(id);
+  }
+
+  /** Moves the appointment along its flow (see appointment-status.ts). */
+  async updateStatus(
+    id: string,
+    status: AppointmentStatus,
+    user: SessionUser,
+  ): Promise<AppointmentResponseDto> {
+    const current = await this.findRaw(id);
+
+    if (user.role === 'PROFESSIONAL') {
+      if (current.professionalId !== (await this.ownProfessionalId(user))) {
+        throw new NotFoundException(NOT_FOUND);
+      }
+      if (!PROFESSIONAL_STATUSES.includes(status)) {
+        throw new ForbiddenException(
+          'Profissionais só podem marcar os próprios agendamentos como Em andamento, Concluído ' +
+            'ou Não compareceu',
+        );
+      }
+    }
+    if (!canChangeStatus(current.status, status)) {
+      throw new BadRequestException(
+        `Não é possível mudar o status de ${STATUS_LABELS[current.status]} para ${STATUS_LABELS[status]}`,
+      );
+    }
+
+    // Only if nobody changed the status in between
+    const [updated] = await this.db
+      .update(appointments)
+      .set({ status })
+      .where(and(eq(appointments.id, id), eq(appointments.status, current.status)))
+      .returning({ id: appointments.id });
+    if (!updated) {
+      throw new ConflictException(
+        'O status do agendamento mudou enquanto era alterado. Tente de novo',
+      );
+    }
+    return this.findById(id);
+  }
+
+  /** The salon's current date and time (APP_TIME_ZONE). */
+  now(): { date: string; time: string } {
+    return localDateTime(this.config.getOrThrow<string>('APP_TIME_ZONE'));
+  }
+
+  /**
+   * Booking rules: the customer exists; the service exists (and is active, when chosen now);
+   * the professional exists, is active, has the service's specialty and works that weekday;
+   * the date and time aren't in the past; and the professional is free for the whole duration.
+   * Returns the service's duration and price, which the appointment copies.
+   */
+  private async checkBooking(
+    booking: Booking,
+    options: { excludeId?: string; requireActiveService: boolean; durationMinutes?: number },
+  ): Promise<{ durationMinutes: number; price: number }> {
+    const [customer, service, professional] = await Promise.all([
+      this.db
+        .select({ id: customers.id })
+        .from(customers)
+        .where(eq(customers.id, booking.customerId))
+        .limit(1),
+      this.db
+        .select({
+          active: services.active,
+          specialtyId: services.specialtyId,
+          durationMinutes: services.durationMinutes,
+          price: services.price,
+        })
+        .from(services)
+        .where(eq(services.id, booking.serviceId))
+        .limit(1),
+      this.db
+        .select({ active: users.active })
+        .from(professionals)
+        .innerJoin(users, eq(professionals.userId, users.id))
+        .where(eq(professionals.id, booking.professionalId))
+        .limit(1),
+    ]);
+
+    if (!customer.length) throw new BadRequestException('O cliente informado não existe');
+    if (!service.length) throw new BadRequestException('O serviço informado não existe');
+    if (options.requireActiveService && !service[0].active) {
+      throw new BadRequestException('O serviço informado está inativo');
+    }
+    if (!professional.length) throw new BadRequestException('O profissional informado não existe');
+    if (!professional[0].active)
+      throw new BadRequestException('O profissional informado está inativo');
+
+    const now = this.now();
+    if (`${booking.date} ${booking.startTime}` < `${now.date} ${now.time}`) {
+      throw new BadRequestException('Não é possível agendar em uma data ou horário que já passou');
+    }
+
+    const durationMinutes = options.durationMinutes ?? service[0].durationMinutes;
+    const [hasSpecialty, worksThatDay, conflict] = await Promise.all([
+      this.db
+        .select({ id: professionalSpecialties.specialtyId })
+        .from(professionalSpecialties)
+        .where(
+          and(
+            eq(professionalSpecialties.professionalId, booking.professionalId),
+            eq(professionalSpecialties.specialtyId, service[0].specialtyId),
+          ),
+        )
+        .limit(1),
+      this.db
+        .select({ id: professionalWorkDays.id })
+        .from(professionalWorkDays)
+        .where(
+          and(
+            eq(professionalWorkDays.professionalId, booking.professionalId),
+            eq(professionalWorkDays.dayOfWeek, dayOfWeek(booking.date)),
+          ),
+        )
+        .limit(1),
+      this.db
+        .select({ id: appointments.id })
+        .from(appointments)
+        .where(
+          and(
+            eq(appointments.professionalId, booking.professionalId),
+            inArray(appointments.status, ACTIVE_STATUSES),
+            options.excludeId ? ne(appointments.id, options.excludeId) : undefined,
+            // Same overlap test as the "appointments_no_overlap" constraint (migration 0011)
+            sql`tsrange(${appointments.date} + ${appointments.startTime}, ${appointments.date} + ${appointments.startTime} + make_interval(mins => ${appointments.durationMinutes}), '[)')
+              && tsrange(${booking.date}::date + ${booking.startTime}::time, ${booking.date}::date + ${booking.startTime}::time + make_interval(mins => ${durationMinutes}::int), '[)')`,
+          ),
+        )
+        .limit(1),
+    ]);
+
+    if (!hasSpecialty.length) {
+      throw new BadRequestException('O profissional não tem a especialidade exigida pelo serviço');
+    }
+    if (!worksThatDay.length) {
+      throw new BadRequestException('O profissional não atende neste dia da semana');
+    }
+    if (conflict.length) throw new ConflictException(TIME_TAKEN);
+
+    return { durationMinutes: service[0].durationMinutes, price: service[0].price };
+  }
+
+  private async assertCustomerExists(customerId: string): Promise<void> {
+    const [customer] = await this.db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(eq(customers.id, customerId))
+      .limit(1);
+    if (!customer) throw new BadRequestException('O cliente informado não existe');
+  }
+
+  /** The professional profile id of the logged-in user (null when they have none). */
+  private async ownProfessionalId(user: SessionUser): Promise<string | undefined> {
+    const [row] = await this.db
+      .select({ id: professionals.id })
+      .from(professionals)
+      .where(eq(professionals.userId, user.sub))
+      .limit(1);
+    return row?.id;
+  }
+
+  private async findRaw(id: string) {
+    const [appointment] = await this.db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, id))
+      .limit(1);
+    if (!appointment) throw new NotFoundException(NOT_FOUND);
+    return appointment;
+  }
+
+  private async findById(id: string): Promise<AppointmentResponseDto> {
+    const [row] = await this.selectWithNames().where(eq(appointments.id, id)).limit(1);
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return this.toResponse(row);
+  }
+
+  /** The appointment with the names of its customer, service and professional. */
+  private selectWithNames() {
+    return this.db
+      .select({
+        id: appointments.id,
+        customer: { id: customers.id, name: customers.name, phone: customers.phone },
+        service: { id: services.id, name: services.name },
+        professional: { id: professionals.id, name: users.name },
+        date: appointments.date,
+        startTime: appointments.startTime,
+        durationMinutes: appointments.durationMinutes,
+        price: appointments.price,
+        status: appointments.status,
+        notes: appointments.notes,
+      })
+      .from(appointments)
+      .innerJoin(customers, eq(appointments.customerId, customers.id))
+      .innerJoin(services, eq(appointments.serviceId, services.id))
+      .innerJoin(professionals, eq(appointments.professionalId, professionals.id))
+      .innerJoin(users, eq(professionals.userId, users.id))
+      .$dynamic();
+  }
+
+  private toResponse(
+    row: Omit<AppointmentResponseDto, 'endTime'> & { startTime: string },
+  ): AppointmentResponseDto {
+    const startTime = toHHMM(row.startTime);
+    return {
+      ...row,
+      startTime,
+      endTime: addMinutes(startTime, row.durationMinutes),
+    };
+  }
+
+  /**
+   * Runs an insert/update, translating what another request may have changed in between:
+   * the professional's time was taken (409) or the customer/service/professional was deleted
+   * (400).
+   */
+  private async save<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (isExclusionViolation(error)) throw new ConflictException(TIME_TAKEN);
+      if (isForeignKeyViolation(error)) {
+        throw new BadRequestException(
+          'O cliente, o serviço ou o profissional informado não existe',
+        );
+      }
+      throw error;
+    }
+  }
+}

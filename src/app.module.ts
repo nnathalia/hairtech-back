@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessTokenModule } from './access-token/access-token.module';
+import { AppointmentModule } from './appointment/appointment.module';
 import { AuthModule } from './auth/auth.module';
 import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
 import { validateEnv } from './config/env.validation';
@@ -31,6 +32,7 @@ import { UserModule } from './user/user.module';
     CategoryModule,
     SpecialtyModule,
     ServiceModule,
+    AppointmentModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
