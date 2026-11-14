@@ -15,6 +15,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                               |
 | [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                     |
 | [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                   |
+| [Agendamentos](#agendamentos)              | [`POST /appointments`](#post-appointments)<br>[`GET /appointments`](#get-appointments)<br>[`GET /appointments/:id`](#get-appointmentsid)<br>[`PATCH /appointments/:id`](#patch-appointmentsid)<br>[`PATCH /appointments/:id/status`](#patch-appointmentsidstatus)                                |
 
 Veja também: [padrão de erros](#padrão-de-erros) e [paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting).
 
@@ -1370,6 +1371,273 @@ curl -X DELETE http://localhost:3000/services/b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a
 
 > Categorias e especialidades que têm serviços vinculados também não podem ser excluídas: [`DELETE /categories/:id`](#delete-categoriesid) e [`DELETE /specialties/:id`](#delete-specialtiesid) respondem `409`.
 
+---
+
+### Agendamentos
+
+Agendamento de um [serviço](#serviços) para um [cliente](#clientes) com um profissional. Todas as rotas de `/appointments` exigem autenticação:
+
+- `ADMIN` e `RECEPTIONIST` criam, editam, mudam o status e veem todos os agendamentos.
+- `PROFESSIONAL` vê **só os próprios** agendamentos e muda o status deles para `IN_PROGRESS`, `COMPLETED` ou `NO_SHOW`. Agendamentos de outros profissionais respondem `404`.
+
+Agendamentos **não são excluídos**: guardam o histórico do salão. Para desistir de um, mude o status para `CANCELED`. Pelo mesmo motivo, cliente, serviço ou profissional com agendamentos não podem ser excluídos (`409`).
+
+Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74`), o serviço **Coloração completa** (id `b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04`, 120 minutos, R$ 250) e o profissional **Kenji Kishimoto** (perfil profissional `d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a`, especialidade Colorista, atende de segunda a sábado). O agendamento de exemplo tem id `1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f`.
+
+**Regras do agendamento** (conferidas ao criar e ao remarcar):
+
+| Regra                                                                                                        | Erro                                                                  |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Cliente, serviço e profissional existem                                                                      | `400` (`"O cliente informado não existe"` etc.)                       |
+| O serviço está ativo (ao escolher o serviço)                                                                 | `400` `"O serviço informado está inativo"`                            |
+| O usuário do profissional está ativo                                                                         | `400` `"O profissional informado está inativo"`                       |
+| O profissional tem a especialidade que o serviço exige                                                       | `400` `"O profissional não tem a especialidade exigida pelo serviço"` |
+| O profissional atende no dia da semana da data                                                               | `400` `"O profissional não atende neste dia da semana"`               |
+| A data e o horário não passaram (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) | `400` `"Não é possível agendar em uma data ou horário que já passou"` |
+| O profissional está livre durante toda a duração do serviço                                                  | `409` `"O profissional já tem um agendamento nesse horário"`          |
+
+> O conflito de horários é garantido também pelo banco de dados: mesmo com duas recepcionistas agendando ao mesmo tempo, só um agendamento fica. Agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda, e um atendimento pode começar exatamente quando o anterior termina.
+
+**Duração e valor** são copiados do serviço no momento do agendamento e não podem ser alterados. Se o preço do serviço mudar depois, os agendamentos já feitos mantêm o valor antigo.
+
+**Status:**
+
+| Status        | Significado               | Pode mudar para                                   |
+| ------------- | ------------------------- | ------------------------------------------------- |
+| `SCHEDULED`   | Agendado (status inicial) | `CONFIRMED`, `IN_PROGRESS`, `CANCELED`, `NO_SHOW` |
+| `CONFIRMED`   | Confirmado pelo cliente   | `IN_PROGRESS`, `CANCELED`, `NO_SHOW`              |
+| `IN_PROGRESS` | Em atendimento            | `COMPLETED`                                       |
+| `COMPLETED`   | Concluído                 | — (final)                                         |
+| `CANCELED`    | Cancelado                 | — (final)                                         |
+| `NO_SHOW`     | Cliente não compareceu    | — (final)                                         |
+
+**Resposta:** todas as rotas devolvem o agendamento neste formato:
+
+| Campo             | Tipo           | Descrição                                       |
+| ----------------- | -------------- | ----------------------------------------------- |
+| `id`              | UUID           | ID do agendamento                               |
+| `customer`        | objeto         | `id`, `name` e `phone` do cliente               |
+| `service`         | objeto         | `id` e `name` do serviço                        |
+| `professional`    | objeto         | `id` do perfil profissional e `name` do usuário |
+| `date`            | string         | `AAAA-MM-DD`                                    |
+| `startTime`       | string         | Início, `HH:MM`                                 |
+| `endTime`         | string         | Término, `HH:MM` (início + duração)             |
+| `durationMinutes` | inteiro        | Duração em minutos, copiada do serviço          |
+| `price`           | número         | Valor em reais, copiado do serviço              |
+| `status`          | string         | Um dos status da tabela acima                   |
+| `notes`           | string ou null | Observações                                     |
+
+#### `POST /appointments`
+
+Cria um agendamento com status `SCHEDULED`. Apenas `ADMIN` e `RECEPTIONIST`.
+
+**Body:**
+
+| Campo            | Tipo           | Obrigatório | Descrição                                                                                       |
+| ---------------- | -------------- | ----------- | ----------------------------------------------------------------------------------------------- |
+| `customerId`     | UUID           | Sim         | ID do cliente                                                                                   |
+| `serviceId`      | UUID           | Sim         | ID de um serviço ativo                                                                          |
+| `professionalId` | UUID           | Sim         | ID do **perfil profissional** (`professional.id` em [`GET /users`](#get-users)), não do usuário |
+| `date`           | string         | Sim         | `AAAA-MM-DD`                                                                                    |
+| `startTime`      | string         | Sim         | `HH:MM`, 24 horas                                                                               |
+| `notes`          | string ou null | Não         | Até 1000 caracteres                                                                             |
+
+Duração, valor e status não são aceitos no body.
+
+```bash
+curl -X POST http://localhost:3000/appointments \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"customerId": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74", "serviceId": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04", "professionalId": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a", "date": "2026-11-20", "startTime": "14:00", "notes": "Cliente prefere a franja mais curta."}'
+```
+
+**Resposta `201 Created`:**
+
+```json
+{
+  "id": "1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f",
+  "customer": {
+    "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+    "name": "Mariana Costa",
+    "phone": "11987654321"
+  },
+  "service": { "id": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04", "name": "Coloração completa" },
+  "professional": { "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a", "name": "Kenji Kishimoto" },
+  "date": "2026-11-20",
+  "startTime": "14:00",
+  "endTime": "16:00",
+  "durationMinutes": 120,
+  "price": 250,
+  "status": "SCHEDULED",
+  "notes": "Cliente prefere a franja mais curta."
+}
+```
+
+**Erros:**
+
+| Status | Quando                                                                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Campos inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`, `"Horário inválido. Use o formato HH:MM (24 horas)"`) ou uma das [regras do agendamento](#agendamentos) |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                                                                                      |
+| `409`  | O profissional já tem um agendamento nesse horário                                                                                                                          |
+
+---
+
+#### `GET /appointments`
+
+Lista os agendamentos por data e horário, com paginação e filtros. Para profissionais, só os próprios (o filtro `professionalId` é ignorado).
+
+**Parâmetros de query:**
+
+| Parâmetro        | Tipo    | Padrão | Descrição                      |
+| ---------------- | ------- | ------ | ------------------------------ |
+| `date`           | string  | —      | Só deste dia (`AAAA-MM-DD`)    |
+| `dateFrom`       | string  | —      | A partir deste dia (inclusive) |
+| `dateTo`         | string  | —      | Até este dia (inclusive)       |
+| `professionalId` | UUID    | —      | Só deste perfil profissional   |
+| `customerId`     | UUID    | —      | Só deste cliente               |
+| `serviceId`      | UUID    | —      | Só deste serviço               |
+| `status`         | string  | —      | Só com este status             |
+| `page`           | inteiro | `1`    | Página, a partir de 1          |
+| `limit`          | inteiro | `20`   | Itens por página, de 1 a 100   |
+
+```bash
+curl "http://localhost:3000/appointments?date=2026-11-20&professionalId=d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** os agendamentos em `data`, no formato da resposta de [`POST /appointments`](#post-appointments), e a paginação em `meta`:
+
+```json
+{
+  "data": [
+    {
+      "id": "1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f",
+      "customer": {
+        "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+        "name": "Mariana Costa",
+        "phone": "11987654321"
+      },
+      "service": { "id": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04", "name": "Coloração completa" },
+      "professional": { "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a", "name": "Kenji Kishimoto" },
+      "date": "2026-11-20",
+      "startTime": "14:00",
+      "endTime": "16:00",
+      "durationMinutes": 120,
+      "price": 250,
+      "status": "SCHEDULED",
+      "notes": "Cliente prefere a franja mais curta."
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+**Erros:**
+
+| Status | Quando                                              |
+| ------ | --------------------------------------------------- |
+| `400`  | Filtros inválidos, ou `dateFrom` depois de `dateTo` |
+
+---
+
+#### `GET /appointments/:id`
+
+Retorna um agendamento. Profissionais só veem os próprios.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição         |
+| --------- | ---- | ----------------- |
+| `id`      | UUID | ID do agendamento |
+
+```bash
+curl http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** mesmo formato da resposta de [`POST /appointments`](#post-appointments).
+
+**Erros:**
+
+| Status | Quando                                                                    |
+| ------ | ------------------------------------------------------------------------- |
+| `400`  | ID inválido                                                               |
+| `404`  | Agendamento não encontrado (ou de outro profissional, para profissionais) |
+
+---
+
+#### `PATCH /appointments/:id`
+
+Edita um agendamento com status `SCHEDULED` ou `CONFIRMED`. Envie só os campos que vão mudar; pelo menos um é obrigatório. Apenas `ADMIN` e `RECEPTIONIST`.
+
+- Ao mudar serviço, profissional, data ou horário, as [regras do agendamento](#agendamentos) são conferidas de novo.
+- Ao mudar o serviço, a duração e o valor passam a ser os do novo serviço.
+- `notes` aceita `null` para apagar.
+- O status muda pela rota [`PATCH /appointments/:id/status`](#patch-appointmentsidstatus).
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição         |
+| --------- | ---- | ----------------- |
+| `id`      | UUID | ID do agendamento |
+
+**Body:** qualquer um dos campos de [`POST /appointments`](#post-appointments), todos opcionais.
+
+```bash
+curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"startTime": "16:00", "notes": null}'
+```
+
+**Resposta `200 OK`:** o agendamento atualizado, no formato da resposta de [`POST /appointments`](#post-appointments) (neste exemplo, `"startTime": "16:00"`, `"endTime": "18:00"` e `"notes": null`).
+
+**Erros:**
+
+| Status | Quando                                                                                                                                                |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | ID ou campos inválidos, nenhum campo enviado, agendamento que não está `SCHEDULED` nem `CONFIRMED`, ou uma das [regras do agendamento](#agendamentos) |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                                                                |
+| `404`  | Agendamento não encontrado                                                                                                                            |
+| `409`  | O profissional já tem um agendamento nesse horário, ou o status mudou enquanto o agendamento era editado                                              |
+
+---
+
+#### `PATCH /appointments/:id/status`
+
+Muda o status seguindo o [fluxo](#agendamentos). Qualquer usuário logado, com estas restrições para `PROFESSIONAL`: só nos próprios agendamentos e só para `IN_PROGRESS`, `COMPLETED` ou `NO_SHOW`.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição         |
+| --------- | ---- | ----------------- |
+| `id`      | UUID | ID do agendamento |
+
+**Body:**
+
+| Campo    | Tipo   | Obrigatório | Descrição                             |
+| -------- | ------ | ----------- | ------------------------------------- |
+| `status` | string | Sim         | Novo status (veja a tabela de status) |
+
+```bash
+curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f/status \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"status": "CONFIRMED"}'
+```
+
+**Resposta `200 OK`:** o agendamento com o novo status, no formato da resposta de [`POST /appointments`](#post-appointments).
+
+**Erros:**
+
+| Status | Quando                                                                                                                                                 |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `400`  | ID ou status inválido, ou mudança fora do fluxo (ex.: `"Não é possível mudar o status de Em andamento para Cancelado"`)                                |
+| `403`  | Profissional usando um status que não pode (`"Profissionais só podem marcar os próprios agendamentos como Em andamento, Concluído ou Não compareceu"`) |
+| `404`  | Agendamento não encontrado (ou de outro profissional, para profissionais)                                                                              |
+| `409`  | O status mudou enquanto era alterado (outra pessoa mudou ao mesmo tempo): busque o agendamento e tente de novo                                         |
+
 ## Padrão de erros
 
 Todos os erros seguem o mesmo formato JSON:
@@ -1417,6 +1685,8 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 **Paginação e filtros:** `GET /customers`, `GET /categories`, `GET /specialties` e `GET /services` são paginados e aceitam busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers), [`GET /categories`](#get-categories), [`GET /specialties`](#get-specialties) e [`GET /services`](#get-services).
 
 `GET /services` também filtra por categoria (`categoryId`), especialidade (`specialtyId`) e status (`active=true` ou `active=false`). Os filtros podem ser combinados.
+
+`GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 
 `GET /users` não é paginado e retorna todos os usuários.
 

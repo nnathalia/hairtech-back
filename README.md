@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white" alt="NestJS 12">
 </p>
 
-API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais), do cadastro de clientes e das categorias de serviços. É consumida pelo front-end da aplicação.
+API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais), do cadastro de clientes, do catálogo de serviços e dos agendamentos. É consumida pelo front-end da aplicação.
 
 **Principais funcionalidades**
 
@@ -29,6 +29,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Cadastro de categorias de serviços, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de especialidades dos profissionais, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros
+- Agendamentos que conferem especialidade, dia de atendimento e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu)
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
@@ -101,7 +102,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
    npm run db:seed
    ```
 
-   As migrations ativam a extensão `unaccent` do PostgreSQL, usada nas buscas sem acentos e no nome único das categorias. O usuário do banco precisa ter permissão para criar extensões. No Docker Compose do projeto ele já tem; num banco gerenciado (em nuvem), confirme essa permissão ou peça para quem administra o banco ativar a extensão.
+   As migrations ativam as extensões `unaccent` (buscas sem acentos e nomes únicos) e `btree_gist` (impede agendamentos sobrepostos do mesmo profissional) do PostgreSQL. O usuário do banco precisa ter permissão para criar extensões. No Docker Compose do projeto ele já tem; num banco gerenciado (em nuvem), confirme essa permissão ou peça para quem administra o banco ativar as extensões.
 
 6. Inicie a API em modo de desenvolvimento:
 
