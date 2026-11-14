@@ -2,12 +2,8 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
-import { trimString } from '../../common/transforms';
+import { queryBoolean, trimString } from '../../common/transforms';
 import { IsCategoryId, IsSpecialtyId } from './create-service.dto';
-
-// Query strings arrive as text: "true"/"false" become booleans, anything else fails validation
-const toBoolean = ({ value }: { value: unknown }): unknown =>
-  value === 'true' ? true : value === 'false' ? false : value;
 
 export class ListServicesQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
@@ -36,7 +32,7 @@ export class ListServicesQueryDto extends PaginationQueryDto {
     description: 'true: só os ativos. false: só os inativos. Sem o filtro: todos.',
   })
   @IsOptional()
-  @Transform(toBoolean)
+  @Transform(queryBoolean)
   @IsBoolean({ message: 'O filtro active deve ser true ou false' })
   active?: boolean;
 }
