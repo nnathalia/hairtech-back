@@ -1,3 +1,5 @@
+import { isValidTimeZone } from '../common/validators/date-time';
+
 const NODE_ENVS = ['development', 'test', 'production'] as const;
 
 /** Validates the environment on startup so the app never boots with a missing or weak config. */
@@ -31,6 +33,12 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
     errors.push('JWT_REMEMBER_EXPIRES_IN deve ser maior ou igual a JWT_EXPIRES_IN');
   }
 
+  // Salon's time zone: decides what "today" and "already past" mean for appointments
+  const timeZone = env.APP_TIME_ZONE ?? 'America/Sao_Paulo';
+  if (typeof timeZone !== 'string' || !isValidTimeZone(timeZone)) {
+    errors.push('APP_TIME_ZONE deve ser um fuso horário válido, ex.: America/Sao_Paulo');
+  }
+
   if (errors.length) {
     throw new Error(`Configuração inválida no .env:\n- ${errors.join('\n- ')}`);
   }
@@ -41,5 +49,6 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
     NODE_ENV: nodeEnv,
     JWT_EXPIRES_IN: expiresIn,
     JWT_REMEMBER_EXPIRES_IN: rememberExpiresIn,
+    APP_TIME_ZONE: timeZone,
   };
 }

@@ -42,4 +42,14 @@ describe('validateEnv', () => {
       'JWT_SECRET é obrigatório e deve ter pelo menos 32 caracteres',
     );
   });
+
+  it('uses São Paulo as the default salon time zone', () => {
+    expect(validateEnv(BASE).APP_TIME_ZONE).toBe('America/Sao_Paulo');
+  });
+
+  it('rejects an invalid time zone', () => {
+    expect(() => validateEnv({ ...BASE, APP_TIME_ZONE: 'Brasil/Hora_Certa' })).toThrow(
+      'APP_TIME_ZONE deve ser um fuso horário válido',
+    );
+  });
 });
