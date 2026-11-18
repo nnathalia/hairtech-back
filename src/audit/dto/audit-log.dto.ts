@@ -1,0 +1,100 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { PaginationMetaDto, PaginationQueryDto } from '../../common/dto/pagination.dto';
+import { trimString } from '../../common/transforms';
+import { IsCalendarDate } from '../../common/validators/date-time';
+
+export class ListAuditLogsQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Só as ações deste usuário' })
+  @IsOptional()
+  @IsUUID('all', { message: 'O usuário deve ser um ID (UUID) válido' })
+  userId?: string;
+
+  @ApiPropertyOptional({ example: 'Clientes', description: 'Só deste módulo (nome exato)' })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString({ message: 'O módulo deve ser um texto' })
+  @MaxLength(40, { message: 'O módulo deve ter no máximo 40 caracteres' })
+  module?: string;
+
+  @ApiPropertyOptional({ example: 'Excluir', description: 'Só desta ação (nome exato)' })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString({ message: 'A ação deve ser um texto' })
+  @MaxLength(40, { message: 'A ação deve ter no máximo 40 caracteres' })
+  action?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-11-01',
+    description: 'A partir deste dia (inclusive), no fuso do salão',
+  })
+  @IsOptional()
+  @IsCalendarDate('Data inválida. Use o formato AAAA-MM-DD')
+  dateFrom?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-11-30',
+    description: 'Até este dia (inclusive), no fuso do salão',
+  })
+  @IsOptional()
+  @IsCalendarDate('Data inválida. Use o formato AAAA-MM-DD')
+  dateTo?: string;
+}
+
+class AuditUserDto {
+  @ApiProperty({
+    example: '3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f',
+    nullable: true,
+    type: String,
+    description:
+      'null se o usuário foi excluído ou não existia (ex.: login com e-mail não cadastrado)',
+  })
+  id: string | null;
+
+  @ApiProperty({
+    example: 'Administrador',
+    nullable: true,
+    type: String,
+    description: 'Nome no momento da ação',
+  })
+  name: string | null;
+
+  @ApiProperty({
+    example: 'admin@exemplo.com',
+    nullable: true,
+    type: String,
+    description: 'E-mail no momento da ação',
+  })
+  email: string | null;
+}
+
+export class AuditLogResponseDto {
+  @ApiProperty({ example: '0a8c6e4b-2d1f-4e3a-9b5c-7d9f1a3c5e7b' })
+  id: string;
+
+  @ApiProperty({ type: AuditUserDto })
+  user: AuditUserDto;
+
+  @ApiProperty({ example: 'Clientes' })
+  module: string;
+
+  @ApiProperty({ example: 'Editar' })
+  action: string;
+
+  @ApiProperty({
+    example: 'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações',
+  })
+  description: string;
+
+  @ApiProperty({ example: '2026-11-14T15:42:10.123Z', description: 'Data e hora (ISO 8601, UTC)' })
+  createdAt: Date;
+}
+
+export class AuditLogListResponseDto {
+  @ApiProperty({ type: [AuditLogResponseDto] })
+  data: AuditLogResponseDto[];
+
+  @ApiProperty({ type: PaginationMetaDto })
+  meta: PaginationMetaDto;
+}

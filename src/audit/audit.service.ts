@@ -1,0 +1,103 @@
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { paginationMeta } from '../common/dto/pagination.dto';
+import { DRIZZLE } from '../db/database.constants';
+import type { DrizzleDB } from '../db/database.constants';
+import { auditLogs, users } from '../db/schema';
+import type { AuditLogListResponseDto, ListAuditLogsQueryDto } from './dto/audit-log.dto';
+
+export interface AuditEntry {
+  /** Who did it; null when unknown (e.g. a login with an e-mail that isn't registered) */
+  userId: string | null;
+  /** Used when there is no user, e.g. the e-mail typed in a failed login */
+  userEmail?: string;
+  module: string;
+  action: string;
+  description: string;
+}
+
+/** Writes and reads the audit trail. Records are never edited or deleted. */
+@Injectable()
+export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly config: ConfigService,
+  ) {}
+
+  /**
+   * Records an entry, keeping the user's name and e-mail at the time (they stay if the user
+   * is later edited or deleted). A failure is logged and never breaks the audited operation.
+   */
+  async record(entry: AuditEntry): Promise<void> {
+    try {
+      let userName: string | null = null;
+      let userEmail = entry.userEmail ?? null;
+      if (entry.userId) {
+        const [user] = await this.db
+          .select({ name: users.name, email: users.email })
+          .from(users)
+          .where(eq(users.id, entry.userId))
+          .limit(1);
+        userName = user?.name ?? null;
+        userEmail = user?.email ?? userEmail;
+      }
+      await this.db.insert(auditLogs).values({
+        userId: entry.userId,
+        userName,
+        userEmail,
+        module: entry.module.slice(0, 40),
+        action: entry.action.slice(0, 40),
+        description: entry.description,
+      });
+    } catch (error) {
+      // Module and action only: the description may name customers
+      this.logger.error(
+        `Não foi possível registrar a auditoria (${entry.module} / ${entry.action})`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
+  /** Newest first. Dates are days in the salon's time zone (APP_TIME_ZONE). */
+  async findAll(query: ListAuditLogsQueryDto): Promise<AuditLogListResponseDto> {
+    const { userId, module, action, dateFrom, dateTo, page, limit } = query;
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      throw new BadRequestException('dateFrom não pode ser depois de dateTo');
+    }
+    const timeZone = this.config.getOrThrow<string>('APP_TIME_ZONE');
+    const localDay = sql`(${auditLogs.createdAt} at time zone ${timeZone})::date`;
+
+    const where = and(
+      userId ? eq(auditLogs.userId, userId) : undefined,
+      module ? eq(auditLogs.module, module) : undefined,
+      action ? eq(auditLogs.action, action) : undefined,
+      dateFrom ? sql`${localDay} >= ${dateFrom}::date` : undefined,
+      dateTo ? sql`${localDay} <= ${dateTo}::date` : undefined,
+    );
+    const [total, rows] = await Promise.all([
+      this.db.$count(auditLogs, where),
+      this.db
+        .select()
+        .from(auditLogs)
+        .where(where)
+        .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+        .limit(limit)
+        .offset((page - 1) * limit),
+    ]);
+
+    return {
+      data: rows.map((row) => ({
+        id: row.id,
+        user: { id: row.userId, name: row.userName, email: row.userEmail },
+        module: row.module,
+        action: row.action,
+        description: row.description,
+        createdAt: row.createdAt,
+      })),
+      meta: paginationMeta(page, limit, total),
+    };
+  }
+}

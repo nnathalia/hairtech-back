@@ -1,0 +1,179 @@
+import type { CallHandler, ExecutionContext } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { lastValueFrom, of, throwError } from 'rxjs';
+import type { DrizzleDB } from '../db/database.constants';
+import { changedFields, defaultTarget, describe as describeAudit } from './audit-description';
+import { AUDIT_KEY, type AuditOptions } from './audit.decorator';
+import { AuditInterceptor } from './audit.interceptor';
+import { AuditService } from './audit.service';
+
+const MARIANA = { id: '2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74', name: 'Mariana Costa' };
+const update: AuditOptions = { module: 'Clientes', action: 'Editar', kind: 'update' };
+
+describe('audit descriptions', () => {
+  it('names the record by name and id', () => {
+    expect(defaultTarget({ params: {}, response: MARIANA })).toBe(
+      'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74)',
+    );
+  });
+
+  it('uses the user inside a create-user response, never the first access token', () => {
+    const response = {
+      user: { id: 'u1', name: 'Kenji Kishimoto' },
+      firstAccessToken: 'segredo-do-token',
+    };
+    const text = describeAudit(
+      { module: 'Usuários', action: 'Criar', kind: 'create' },
+      { params: {}, response },
+      { name: 'Kenji Kishimoto', password: 'nunca' },
+    );
+    expect(text).toBe('Kenji Kishimoto (u1)');
+    expect(text).not.toContain('segredo-do-token');
+  });
+
+  it('falls back to the route id when there is no response (204 delete)', () => {
+    expect(defaultTarget({ params: { id: 'abc' }, response: undefined })).toBe('ID abc');
+  });
+
+  it('lists the names of the changed fields, never their values', () => {
+    const text = describeAudit(
+      update,
+      { params: {}, response: MARIANA },
+      { phone: '11999998888', notes: 'texto', password: 'Senha@123' },
+    );
+    expect(text).toBe(
+      'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações, Senha',
+    );
+    expect(text).not.toContain('11999998888');
+    expect(text).not.toContain('Senha@123');
+  });
+
+  it('ignores unknown fields, so text typed by the client stays out', () => {
+    expect(changedFields({ name: 'x', '<script>alert(1)</script>': 1, hacker: true })).toEqual([
+      'Nome',
+    ]);
+    expect(changedFields(null)).toEqual([]);
+    expect(changedFields(['name'])).toEqual([]);
+  });
+
+  it('shows the new status with its label', () => {
+    const text = describeAudit(
+      {
+        module: 'Agendamentos',
+        action: 'Alterar status',
+        kind: 'status',
+        statusLabel: (s) => (s === 'CANCELED' ? 'Cancelado' : s),
+      },
+      { params: {}, response: { id: 'a1', name: 'Agendamento', status: 'CANCELED' } },
+      { status: 'CANCELED' },
+    );
+    expect(text).toBe('Agendamento (a1) — novo status: Cancelado');
+  });
+
+  it('cuts very long descriptions', () => {
+    const text = describeAudit(
+      update,
+      { params: {}, response: { id: 'x', name: 'a'.repeat(2000) } },
+      {},
+    );
+    expect(text).toHaveLength(1000);
+  });
+});
+
+describe('AuditService.record', () => {
+  let inserted: Record<string, unknown> | undefined;
+  let failInsert: boolean;
+  const db = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          limit: () => Promise.resolve([{ name: 'Ana Souza', email: 'ana.souza@exemplo.com' }]),
+        }),
+      }),
+    }),
+    insert: () => ({
+      values: (row: Record<string, unknown>) => {
+        if (failInsert) return Promise.reject(new Error('banco fora do ar'));
+        inserted = row;
+        return Promise.resolve();
+      },
+    }),
+  } as unknown as DrizzleDB;
+  const service = new AuditService(db, new ConfigService({ APP_TIME_ZONE: 'America/Sao_Paulo' }));
+
+  beforeEach(() => {
+    inserted = undefined;
+    failInsert = false;
+  });
+
+  it("keeps the user's name and e-mail at the time of the action", async () => {
+    await service.record({ userId: 'u1', module: 'Clientes', action: 'Criar', description: 'x' });
+    expect(inserted).toMatchObject({
+      userId: 'u1',
+      userName: 'Ana Souza',
+      userEmail: 'ana.souza@exemplo.com',
+    });
+  });
+
+  it('records actions without a user (e.g. login with an unknown e-mail)', async () => {
+    await service.record({
+      userId: null,
+      userEmail: 'x@exemplo.com',
+      module: 'Autenticação',
+      action: 'Login falhou',
+      description: 'E-mail não cadastrado',
+    });
+    expect(inserted).toMatchObject({ userId: null, userName: null, userEmail: 'x@exemplo.com' });
+  });
+
+  it('logs a failure instead of throwing, without the description', async () => {
+    failInsert = true;
+    const logError = jest.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
+    await expect(
+      service.record({ userId: null, module: 'Clientes', action: 'Criar', description: 'Mariana' }),
+    ).resolves.toBeUndefined();
+    expect(logError).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logError.mock.calls)).not.toContain('Mariana');
+  });
+});
+
+describe('AuditInterceptor', () => {
+  const record = jest.fn().mockResolvedValue(undefined);
+  const contextFor = (options?: AuditOptions) => {
+    const handler = () => undefined;
+    if (options) Reflect.defineMetadata(AUDIT_KEY, options, handler);
+    return {
+      getHandler: () => handler,
+      switchToHttp: () => ({
+        getRequest: () => ({ user: { sub: 'u1' }, params: { id: 'abc' }, body: { phone: '1' } }),
+      }),
+    } as unknown as ExecutionContext;
+  };
+  const interceptor = new AuditInterceptor(new Reflector(), { record } as unknown as AuditService);
+
+  beforeEach(() => record.mockClear());
+
+  it('records a marked route after it succeeds', async () => {
+    const next: CallHandler = { handle: () => of(MARIANA) };
+    await lastValueFrom(interceptor.intercept(contextFor(update), next));
+    expect(record).toHaveBeenCalledWith({
+      userId: 'u1',
+      module: 'Clientes',
+      action: 'Editar',
+      description: 'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone',
+    });
+  });
+
+  it('does not record a failed request', async () => {
+    const next: CallHandler = { handle: () => throwError(() => new Error('409')) };
+    await expect(lastValueFrom(interceptor.intercept(contextFor(update), next))).rejects.toThrow();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('ignores routes without @Audit (e.g. reads)', async () => {
+    const next: CallHandler = { handle: () => of([MARIANA]) };
+    await lastValueFrom(interceptor.intercept(contextFor(), next));
+    expect(record).not.toHaveBeenCalled();
+  });
+});
