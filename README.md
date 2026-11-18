@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white" alt="NestJS 12">
 </p>
 
-API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais), do cadastro de clientes, do catálogo de serviços, dos agendamentos e das notificações. É consumida pelo front-end da aplicação.
+API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da autenticação, da gestão dos usuários do salão (administradores, recepcionistas e profissionais), do cadastro de clientes, do catálogo de serviços, dos agendamentos, das notificações e da auditoria. É consumida pelo front-end da aplicação.
 
 **Principais funcionalidades**
 
@@ -31,6 +31,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros
 - Agendamentos que conferem especialidade, dia de atendimento e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu)
 - Notificações para os profissionais quando seus agendamentos são criados, remarcados, transferidos, confirmados ou cancelados, com contador de não lidas
+- Auditoria de acessos e de todas as alterações (quem fez o quê e quando), consultada pelo administrador
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
 
