@@ -30,6 +30,7 @@ import { CreateCustomerDto } from './dto/create-customer.dto';
 import { CustomerListResponseDto, CustomerResponseDto } from './dto/customer-response.dto';
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
+import { Audit } from '../audit/audit.decorator';
 
 /**
  * Any logged-in user can read customers (professionals need to know who they'll serve).
@@ -43,6 +44,7 @@ export class CustomerController {
   constructor(private readonly customerService: CustomerService) {}
 
   @Post()
+  @Audit({ module: 'Clientes', action: 'Criar', kind: 'create' })
   @Roles('ADMIN', 'RECEPTIONIST')
   @ApiOperation({
     summary: 'Criar cliente',
@@ -83,6 +85,7 @@ export class CustomerController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'Clientes', action: 'Editar', kind: 'update' })
   @Roles('ADMIN', 'RECEPTIONIST')
   @ApiOperation({
     summary: 'Editar cliente',
@@ -102,6 +105,7 @@ export class CustomerController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'Clientes', action: 'Excluir', kind: 'delete' })
   @Roles('ADMIN', 'RECEPTIONIST')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

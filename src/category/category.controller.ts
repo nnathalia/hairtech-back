@@ -30,6 +30,7 @@ import { CategoryListResponseDto, CategoryResponseDto } from './dto/category-res
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { ListCategoriesQueryDto } from './dto/list-categories-query.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { Audit } from '../audit/audit.decorator';
 
 /** Any logged-in user can read categories. Only ADMIN can create, edit and delete. */
 @ApiTags('Categorias')
@@ -40,6 +41,7 @@ export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
   @Post()
+  @Audit({ module: 'Categorias', action: 'Criar', kind: 'create' })
   @Roles('ADMIN')
   @ApiOperation({
     summary: 'Criar categoria',
@@ -80,6 +82,7 @@ export class CategoryController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'Categorias', action: 'Editar', kind: 'update' })
   @Roles('ADMIN')
   @ApiOperation({
     summary: 'Editar categoria',
@@ -98,6 +101,7 @@ export class CategoryController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'Categorias', action: 'Excluir', kind: 'delete' })
   @Roles('ADMIN')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

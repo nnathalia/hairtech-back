@@ -24,6 +24,16 @@ import {
 } from './dto/appointment-input.dto';
 import { AppointmentListResponseDto, AppointmentResponseDto } from './dto/appointment-response.dto';
 import { ListAppointmentsQueryDto } from './dto/list-appointments-query.dto';
+import { Audit, type AuditContext } from '../audit/audit.decorator';
+import type { AppointmentStatus } from '../db/schema';
+import { STATUS_LABELS } from './appointment-status';
+
+/** "Mariana Costa — Coloração completa, 2026-11-20 14:00 (id)" */
+function appointmentTarget({ response }: AuditContext): string | undefined {
+  const a = response as AppointmentResponseDto | undefined;
+  if (!a?.id) return undefined;
+  return `${a.customer.name} — ${a.service.name}, ${a.date} ${a.startTime} (${a.id})`;
+}
 
 /**
  * ADMIN and RECEPTIONIST manage every appointment. A PROFESSIONAL sees only their own and moves
@@ -37,6 +47,7 @@ export class AppointmentController {
   constructor(private readonly appointmentService: AppointmentService) {}
 
   @Post()
+  @Audit({ module: 'Agendamentos', action: 'Criar', kind: 'create', target: appointmentTarget })
   @Roles('ADMIN', 'RECEPTIONIST')
   @ApiOperation({
     summary: 'Criar agendamento',
@@ -93,6 +104,7 @@ export class AppointmentController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'Agendamentos', action: 'Editar', kind: 'update', target: appointmentTarget })
   @Roles('ADMIN', 'RECEPTIONIST')
   @ApiOperation({
     summary: 'Editar agendamento',
@@ -120,6 +132,13 @@ export class AppointmentController {
   }
 
   @Patch(':id/status')
+  @Audit({
+    module: 'Agendamentos',
+    action: 'Alterar status',
+    kind: 'status',
+    target: appointmentTarget,
+    statusLabel: (status) => STATUS_LABELS[status as AppointmentStatus] ?? status,
+  })
   @ApiOperation({
     summary: 'Mudar status do agendamento',
     description:
