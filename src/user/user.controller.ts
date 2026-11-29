@@ -36,14 +36,15 @@ export class UserController {
     summary: 'Criar usuário',
     description:
       'Cria o usuário e gera o token de primeiro acesso para ele definir a senha. Para o ' +
-      'perfil PROFESSIONAL, envie também professional (especialidades e dias de atendimento): ' +
-      'tudo é salvo junto, ou nada é salvo.',
+      'perfil PROFESSIONAL, envie também professional (especialidades, dias de atendimento e ' +
+      'turno padrão): cada dia vira um dia da jornada de trabalho com o turno escolhido. Tudo é ' +
+      'salvo junto, ou nada é salvo.',
   })
   @ApiCreatedResponse({ type: CreateUserResponseDto })
   @ApiBadRequestResponse({
     description:
       'Campos inválidos, professional ausente no perfil PROFESSIONAL (ou enviado em outro ' +
-      'perfil), ou especialidade inexistente',
+      'perfil), dia da semana inválido, ou especialidade ou turno padrão inexistente',
   })
   @ApiConflictResponse({ description: 'E-mail já cadastrado' })
   create(@Body() dto: CreateUserDto): Promise<CreateUserResponseDto> {
@@ -62,8 +63,10 @@ export class UserController {
   @ApiOperation({
     summary: 'Editar usuário',
     description:
-      'Edita nome, e-mail, senha, status e, para profissionais, especialidades e dias de ' +
-      'atendimento (cada lista enviada substitui a atual). Envie só os campos que vão mudar ' +
+      'Edita nome, e-mail, senha, status e, para profissionais, especialidades, dias de ' +
+      'atendimento e turno padrão (cada lista enviada substitui a atual; dias que continuam ' +
+      'mantêm o horário, dias novos usam o turno padrão, e trocar o turno muda só os dias que ' +
+      'usam turno padrão). Envie só os campos que vão mudar ' +
       '(pelo menos um). Com "active": false o acesso é bloqueado na hora. Trocar a senha ou ' +
       'inativar encerra as sessões abertas do usuário (ele precisa fazer login de novo) e ' +
       'invalida os tokens pendentes de primeiro acesso e de recuperação de senha.',
@@ -73,10 +76,15 @@ export class UserController {
   @ApiBadRequestResponse({
     description:
       'ID ou campos inválidos, nenhum campo enviado, tentativa de inativar a própria conta, ' +
-      'professional enviado para quem não é PROFESSIONAL, ou especialidade inexistente',
+      'professional enviado para quem não é PROFESSIONAL, especialidade ou turno padrão ' +
+      'inexistente, ou dias novos sem turno padrão para usar',
   })
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
-  @ApiConflictResponse({ description: 'E-mail já cadastrado' })
+  @ApiConflictResponse({
+    description:
+      'E-mail já cadastrado, edição simultânea do mesmo usuário, ou a mudança na jornada ' +
+      'deixaria agendamentos futuros fora dela (dia retirado ou troca de turno)',
+  })
   update(
     @UuidParam() id: string,
     @Body() dto: UpdateUserDto,

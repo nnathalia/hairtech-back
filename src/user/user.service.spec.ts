@@ -5,6 +5,7 @@ import { SQL } from 'drizzle-orm';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { DrizzleDB } from '../db/database.constants';
 import type { User } from '../db/schema';
+import type { DefaultShiftService } from '../default-shift/default-shift.service';
 import type { ProfessionalResponseDto } from '../professional/dto/professional-response.dto';
 import type { ProfessionalService } from '../professional/professional.service';
 import { UserService } from './user.service';
@@ -29,8 +30,19 @@ const KENJI: User = {
 const KENJI_PROFILE: ProfessionalResponseDto = {
   id: 'd5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a',
   specialties: [{ id: '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f', name: 'Colorista' }],
-  workDays: [1, 2, 3],
+  workDays: ['MONDAY'],
+  workSchedule: [
+    {
+      dayOfWeek: 'MONDAY',
+      dayName: 'Segunda-feira',
+      dayShortName: 'Seg',
+      defaultShift: { id: '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c', name: 'Integral' },
+      startTime: '08:00',
+      endTime: '18:00',
+    },
+  ],
 };
+const SHIFT_ID = '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c';
 const SPECIALTY_ID = '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f';
 
 describe('UserService.update', () => {
@@ -40,6 +52,7 @@ describe('UserService.update', () => {
   const revokeAll = jest.fn();
   const updateProfessional = jest.fn();
   const assertSpecialtiesExist = jest.fn();
+  const assertShiftExists = jest.fn();
 
   beforeEach(() => {
     saved = undefined;
@@ -47,6 +60,7 @@ describe('UserService.update', () => {
     revokeAll.mockReset();
     updateProfessional.mockReset();
     assertSpecialtiesExist.mockReset().mockResolvedValue(undefined);
+    assertShiftExists.mockReset().mockResolvedValue(undefined);
 
     // db.update(users).set(changes).where(...).returning(), inside db.transaction(...)
     const db: Record<string, unknown> = {
@@ -73,6 +87,7 @@ describe('UserService.update', () => {
         assertSpecialtiesExist,
         findByUserIds: () => Promise.resolve(new Map([[KENJI.id, KENJI_PROFILE]])),
       } as unknown as ProfessionalService,
+      { assertExists: assertShiftExists } as unknown as DefaultShiftService,
     );
     jest.spyOn(service, 'findById').mockResolvedValue(ANA);
     jest.spyOn(service, 'findByEmail').mockResolvedValue(null);
@@ -160,9 +175,24 @@ describe('UserService.update', () => {
   });
 
   it('answers 409 when another request takes the e-mail first', async () => {
-    updateError = Object.assign(new Error('duplicate key'), { code: '23505' });
+    updateError = Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: 'users_email_unique',
+    });
     await expect(service.update(ANA.id, { email: 'novo@exemplo.com' }, ADMIN_ID)).rejects.toThrow(
       new ConflictException('E-mail já cadastrado'),
+    );
+  });
+
+  it('does not blame the e-mail for another duplicate (e.g. the same work day saved twice)', async () => {
+    updateError = Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: 'work_schedules_professional_day_unique',
+    });
+    await expect(service.update(ANA.id, { name: 'Ana Lima' }, ADMIN_ID)).rejects.toThrow(
+      new ConflictException(
+        'Os dados foram alterados por outra pessoa ao mesmo tempo. Tente de novo',
+      ),
     );
   });
 
@@ -185,12 +215,31 @@ describe('UserService.update', () => {
     it('rejects specialties and work days for a user that is not a professional', async () => {
       jest.spyOn(service, 'findById').mockResolvedValue(ANA);
       await expect(
-        service.update(ANA.id, { professional: { workDays: [1] } }, ADMIN_ID),
+        service.update(ANA.id, { professional: { workDays: ['MONDAY'] } }, ADMIN_ID),
       ).rejects.toThrow(
         new BadRequestException(
-          'Especialidades e dias de atendimento são só para usuários com perfil Profissional',
+          'Especialidades, dias de atendimento e turno padrão são só para usuários com perfil Profissional',
         ),
       );
+      expect(updateProfessional).not.toHaveBeenCalled();
+    });
+
+    it('accepts only a new default shift, after checking that it exists', async () => {
+      const professional = { defaultShiftId: SHIFT_ID };
+
+      await service.update(KENJI.id, { professional }, ADMIN_ID);
+
+      expect(assertShiftExists).toHaveBeenCalledWith(SHIFT_ID);
+      expect(updateProfessional).toHaveBeenCalledWith(expect.anything(), KENJI.id, professional);
+    });
+
+    it('does not save when the default shift does not exist', async () => {
+      assertShiftExists.mockRejectedValue(
+        new BadRequestException('O turno padrão informado não existe'),
+      );
+      await expect(
+        service.update(KENJI.id, { professional: { defaultShiftId: SHIFT_ID } }, ADMIN_ID),
+      ).rejects.toThrow('O turno padrão informado não existe');
       expect(updateProfessional).not.toHaveBeenCalled();
     });
 
@@ -205,7 +254,9 @@ describe('UserService.update', () => {
       await expect(
         service.update(KENJI.id, { professional: { specialtyIds: [SPECIALTY_ID] } }, ADMIN_ID),
       ).rejects.toThrow(
-        new BadRequestException('Uma ou mais especialidades informadas não existem'),
+        new BadRequestException(
+          'Uma ou mais especialidades ou o turno padrão informados não existem',
+        ),
       );
     });
   });

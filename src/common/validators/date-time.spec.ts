@@ -1,10 +1,4 @@
-import {
-  dayOfWeek,
-  isCalendarDate,
-  isTimeOfDay,
-  isValidTimeZone,
-  localDateTime,
-} from './date-time';
+import { isCalendarDate, isTimeOfDay, isValidTimeZone, localDateTime } from './date-time';
 
 describe('date-time helpers', () => {
   it.each(['2026-11-20', '2028-02-29', '1999-12-31'])('accepts the date %s', (date) => {
@@ -24,12 +18,6 @@ describe('date-time helpers', () => {
 
   it.each(['24:00', '9:05', '14:60', '14:30:00', '2pm'])('rejects the time "%s"', (time) => {
     expect(isTimeOfDay(time)).toBe(false);
-  });
-
-  it('gives the day of the week with 0 = Sunday', () => {
-    expect(dayOfWeek('2026-11-15')).toBe(0); // domingo
-    expect(dayOfWeek('2026-11-20')).toBe(5); // sexta-feira
-    expect(dayOfWeek('2026-11-21')).toBe(6); // sábado
   });
 
   it("uses the salon's time zone, not the server's", () => {

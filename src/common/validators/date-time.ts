@@ -12,11 +12,6 @@ export function isTimeOfDay(value: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
-/** Day of the week of a YYYY-MM-DD date: 0 = Sunday ... 6 = Saturday. */
-export function dayOfWeek(date: string): number {
-  return new Date(`${date}T00:00:00Z`).getUTCDay();
-}
-
 /** A date in YYYY-MM-DD. */
 export function IsCalendarDate(message: string): PropertyDecorator {
   return ValidateBy(
