@@ -55,6 +55,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `POST /categories`, `PATCH` e `DELETE /categories/:id`                          |         |                                   |                          |       ✓        |
 | `GET /specialties` e `GET /specialties/:id`                                     |         |                 ✓                 |                          |                |
 | `POST /specialties`, `PATCH` e `DELETE /specialties/:id`                        |         |                                   |                          |       ✓        |
+| `/default-shifts` (todas)                                                       |         |                                   |                          |       ✓        |
 | `GET /services` e `GET /services/:id`                                           |         |                 ✓                 |                          |                |
 | `POST /services`, `PATCH` e `DELETE /services/:id`                              |         |                                   |                          |       ✓        |
 | `POST /appointments` e `PATCH /appointments/:id`                                |         |                                   |            ✓             |                |
@@ -63,7 +64,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `/users` (todas)                                                                |         |                                   |                          |       ✓        |
 | `GET /audit-logs`                                                               |         |                                   |                          |       ✓        |
 
-Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. Todo profissional tem uma ou mais especialidades e um ou mais dias de atendimento, definidos pelo administrador no cadastro do usuário (veja [Usuários](endpoints.md#usuários)). Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia.
+Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. Todo profissional tem uma ou mais especialidades e uma jornada de trabalho com um ou mais dias de atendimento e um turno padrão, definidos pelo administrador no cadastro do usuário (veja [Usuários](endpoints.md#usuários)). Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia. Os [turnos padrão](endpoints.md#turnos-padrão) ficam nas configurações e só o administrador consulta e gerencia. Os demais veem apenas o turno de cada dia, dentro da jornada do profissional.
 
 Nos agendamentos, administradores e recepcionistas fazem tudo. Profissionais veem só os próprios agendamentos e mudam o status deles para Em andamento, Concluído ou Não compareceu; não criam, editam nem cancelam (veja [Agendamentos](endpoints.md#agendamentos)).
 
