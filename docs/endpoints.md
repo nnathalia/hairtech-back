@@ -17,6 +17,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                                  |
 | [Agendamentos](#agendamentos)              | [`POST /appointments`](#post-appointments)<br>[`GET /appointments`](#get-appointments)<br>[`GET /appointments/:id`](#get-appointmentsid)<br>[`PATCH /appointments/:id`](#patch-appointmentsid)<br>[`PATCH /appointments/:id/status`](#patch-appointmentsidstatus)                                               |
 | [Notificações](#notificações)              | [`GET /notifications`](#get-notifications)<br>[`GET /notifications/unread-count`](#get-notificationsunread-count)<br>[`PATCH /notifications/:id/read`](#patch-notificationsidread)<br>[`PATCH /notifications/read-all`](#patch-notificationsread-all)<br>[`DELETE /notifications/:id`](#delete-notificationsid) |
+| [Auditoria](#auditoria)                    | [`GET /audit-logs`](#get-audit-logs)                                                                                                                                                                                                                                                                            |
 
 Veja também: [padrão de erros](#padrão-de-erros) e [paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting).
 
@@ -1809,6 +1810,97 @@ curl -X DELETE http://localhost:3000/notifications/6e2c8a4f-1b3d-4f5a-9c7e-2d4f6
 | `400`  | ID inválido                                      |
 | `404`  | Notificação não encontrada (ou de outro usuário) |
 
+---
+
+### Auditoria
+
+Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN` consulta (os demais recebem `403`). Os registros **não podem ser criados, editados nem excluídos pela API**.
+
+**O que é registrado:**
+
+| Módulo         | Ações                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Autenticação   | `Login`, `Login falhou`, `Login recusado` (usuário inativo), `Logout`, `Primeiro acesso`, `Redefinir senha`, `Recuperar senha` |
+| Usuários       | `Criar`, `Editar`, `Excluir`                                                                                                   |
+| Clientes       | `Criar`, `Editar`, `Excluir`                                                                                                   |
+| Categorias     | `Criar`, `Editar`, `Excluir`                                                                                                   |
+| Especialidades | `Criar`, `Editar`, `Excluir`                                                                                                   |
+| Serviços       | `Criar`, `Editar`, `Excluir`                                                                                                   |
+| Agendamentos   | `Criar`, `Editar`, `Alterar status`                                                                                            |
+
+- Só alterações que **deram certo** são registradas: um pedido recusado (ex.: `409`) não muda nada e não entra na auditoria. Os acessos são registrados mesmo quando falham (ex.: senha incorreta).
+- A descrição traz o registro afetado (nome e id) e **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
+  - `"Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações"`
+  - `"Kenji Kishimoto (c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c) — campos: Senha"`
+  - `"Mariana Costa — Coloração completa, 2026-11-20 14:00 (1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f) — novo status: Cancelado"`
+  - Exclusões trazem só o id: `"ID 2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74"`.
+- Num login com e-mail não cadastrado, não há usuário: `user.id` vem `null` e `user.email` traz o e-mail digitado.
+- Cada registro guarda o nome e o e-mail do usuário **no momento da ação**. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
+- Marcar notificações como lidas e excluí-las não é auditado (é a caixa de entrada pessoal de cada usuário).
+- Se a gravação de um registro falhar, a operação não é desfeita: a falha fica registrada no log da API.
+
+Os exemplos usam a administradora `admin@exemplo.com` (id `3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f`).
+
+#### `GET /audit-logs`
+
+Lista os registros, dos mais novos para os mais antigos, com paginação e filtros. Apenas `ADMIN`.
+
+**Parâmetros de query:**
+
+| Parâmetro  | Tipo    | Padrão | Descrição                                                      |
+| ---------- | ------- | ------ | -------------------------------------------------------------- |
+| `userId`   | UUID    | —      | Só as ações deste usuário                                      |
+| `module`   | string  | —      | Só deste módulo (nome exato, ex.: `Clientes`)                  |
+| `action`   | string  | —      | Só desta ação (nome exato, ex.: `Login falhou`)                |
+| `dateFrom` | string  | —      | A partir deste dia (`AAAA-MM-DD`, inclusive), no fuso do salão |
+| `dateTo`   | string  | —      | Até este dia (`AAAA-MM-DD`, inclusive), no fuso do salão       |
+| `page`     | inteiro | `1`    | Página, a partir de 1                                          |
+| `limit`    | inteiro | `20`   | Itens por página, de 1 a 100                                   |
+
+Os dias são interpretados no fuso do salão ([`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)).
+
+```bash
+curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateTo=2026-11-30" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "data": [
+    {
+      "id": "0a8c6e4b-2d1f-4e3a-9b5c-7d9f1a3c5e7b",
+      "user": {
+        "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
+        "name": "Administrador",
+        "email": "admin@exemplo.com"
+      },
+      "module": "Clientes",
+      "action": "Editar",
+      "description": "Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações",
+      "createdAt": "2026-11-14T15:42:10.123Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+| Campo         | Descrição                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `user`        | `id`, `name` e `email` de quem fez a ação, no momento da ação. `id` é `null` se o usuário foi excluído ou não existia |
+| `module`      | Módulo afetado                                                                                                        |
+| `action`      | O que foi feito                                                                                                       |
+| `description` | Registro afetado e campos alterados (sem valores)                                                                     |
+| `createdAt`   | Data e hora (ISO 8601, em UTC)                                                                                        |
+
+**Erros:**
+
+| Status | Quando                                                                                                 |
+| ------ | ------------------------------------------------------------------------------------------------------ |
+| `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`), ou `dateFrom` depois de `dateTo` |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                               |
+
 ## Padrão de erros
 
 Todos os erros seguem o mesmo formato JSON:
@@ -1858,6 +1950,8 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 `GET /services` também filtra por categoria (`categoryId`), especialidade (`specialtyId`) e status (`active=true` ou `active=false`). Os filtros podem ser combinados.
 
 `GET /notifications` é paginado e filtra por lidas (`read`) e por tipo (`type`), das mais novas para as mais antigas. Veja [`GET /notifications`](#get-notifications).
+
+`GET /audit-logs` é paginado e filtra por usuário, módulo, ação e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 

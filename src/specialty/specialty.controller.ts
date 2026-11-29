@@ -30,6 +30,7 @@ import { ListSpecialtiesQueryDto } from './dto/list-specialties-query.dto';
 import { SpecialtyListResponseDto, SpecialtyResponseDto } from './dto/specialty-response.dto';
 import { UpdateSpecialtyDto } from './dto/update-specialty.dto';
 import { SpecialtyService } from './specialty.service';
+import { Audit } from '../audit/audit.decorator';
 
 /** Any logged-in user can read specialties. Only ADMIN can create, edit and delete. */
 @ApiTags('Especialidades')
@@ -40,6 +41,7 @@ export class SpecialtyController {
   constructor(private readonly specialtyService: SpecialtyService) {}
 
   @Post()
+  @Audit({ module: 'Especialidades', action: 'Criar', kind: 'create' })
   @Roles('ADMIN')
   @ApiOperation({
     summary: 'Criar especialidade',
@@ -80,6 +82,7 @@ export class SpecialtyController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'Especialidades', action: 'Editar', kind: 'update' })
   @Roles('ADMIN')
   @ApiOperation({
     summary: 'Editar especialidade',
@@ -98,6 +101,7 @@ export class SpecialtyController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'Especialidades', action: 'Excluir', kind: 'delete' })
   @Roles('ADMIN')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

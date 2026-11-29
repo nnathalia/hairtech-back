@@ -6,6 +6,7 @@ import type { AccessTokenService } from '../access-token/access-token.service';
 import type { User } from '../db/schema';
 import { toUserResponse } from '../user/dto/user-response.dto';
 import type { UserService } from '../user/user.service';
+import type { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
 import type { TokenRevocationService } from './token-revocation.service';
 import type { SessionUser } from './types/jwt-payload';
@@ -26,12 +27,14 @@ const ANA: User = {
 describe('AuthService', () => {
   const jwt = new JwtService({ secret: 'segredo-de-teste-com-pelo-menos-32-caracteres' });
   const revoke = jest.fn();
+  const record = jest.fn().mockResolvedValue(undefined);
   let currentUser: User | null;
   let service: AuthService;
 
   beforeEach(() => {
     currentUser = ANA;
     revoke.mockReset();
+    record.mockClear();
     service = new AuthService(
       {
         findByEmail: () => Promise.resolve(currentUser),
@@ -41,6 +44,7 @@ describe('AuthService', () => {
       jwt,
       new ConfigService({ JWT_EXPIRES_IN: DAY, JWT_REMEMBER_EXPIRES_IN: MONTH }),
       { revoke } as unknown as TokenRevocationService,
+      { record } as unknown as AuditService,
     );
   });
 
@@ -103,6 +107,71 @@ describe('AuthService', () => {
       const user = { sub: ANA.id, jti: 'id-do-token', exp: 1_900_000_000 } as SessionUser;
       await service.logout(user);
       expect(revoke).toHaveBeenCalledWith('id-do-token', ANA.id, new Date(1_900_000_000 * 1000));
+    });
+  });
+
+  describe('audit of access events', () => {
+    const audited = () => record.mock.calls.map(([entry]) => entry);
+
+    it('records a login, saying when "manter conectado" was used', async () => {
+      await service.login({ email: ANA.email, password: PASSWORD, rememberMe: true });
+      expect(audited()).toEqual([
+        {
+          module: 'Autenticação',
+          userId: ANA.id,
+          action: 'Login',
+          description: 'Login com "manter conectado"',
+        },
+      ]);
+    });
+
+    it('records a wrong password against the user', async () => {
+      await expect(service.login({ email: ANA.email, password: 'Errada@123' })).rejects.toThrow();
+      expect(audited()).toEqual([
+        expect.objectContaining({
+          userId: ANA.id,
+          action: 'Login falhou',
+          description: 'Senha incorreta',
+        }),
+      ]);
+    });
+
+    it('records an unknown e-mail without a user, keeping the e-mail typed', async () => {
+      currentUser = null;
+      await expect(service.login({ email: 'x@exemplo.com', password: PASSWORD })).rejects.toThrow();
+      expect(audited()).toEqual([
+        expect.objectContaining({
+          userId: null,
+          userEmail: 'x@exemplo.com',
+          action: 'Login falhou',
+          description: 'E-mail não cadastrado',
+        }),
+      ]);
+    });
+
+    it('records a refused login of an inactive user', async () => {
+      currentUser = { ...ANA, active: false };
+      await expect(service.login({ email: ANA.email, password: PASSWORD })).rejects.toThrow();
+      expect(audited()).toEqual([
+        expect.objectContaining({ action: 'Login recusado', description: 'Usuário inativo' }),
+      ]);
+    });
+
+    it('never records the password', async () => {
+      await service.login({ email: ANA.email, password: PASSWORD });
+      await expect(service.login({ email: ANA.email, password: 'Errada@123' })).rejects.toThrow();
+      expect(JSON.stringify(record.mock.calls)).not.toContain(PASSWORD);
+      expect(JSON.stringify(record.mock.calls)).not.toContain('Errada@123');
+    });
+
+    it('records a logout', async () => {
+      await service.logout({ sub: ANA.id, jti: 'id-do-token', exp: 1_900_000_000 } as SessionUser);
+      expect(audited()).toEqual([expect.objectContaining({ userId: ANA.id, action: 'Logout' })]);
+    });
+
+    it('does not let an audit failure block signing in', async () => {
+      record.mockRejectedValueOnce(new Error('banco fora do ar'));
+      await expect(service.login({ email: ANA.email, password: PASSWORD })).resolves.toBeDefined();
     });
   });
 });

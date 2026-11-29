@@ -20,6 +20,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserResponseDto, UserResponseDto } from './dto/user-response.dto';
 import { UserService } from './user.service';
+import { Audit } from '../audit/audit.decorator';
 
 @ApiTags('Usuários')
 @ApiBearerAuth()
@@ -30,6 +31,7 @@ export class UserController {
   constructor(private readonly userService: UserService) {}
 
   @Post()
+  @Audit({ module: 'Usuários', action: 'Criar', kind: 'create' })
   @ApiOperation({
     summary: 'Criar usuário',
     description:
@@ -56,6 +58,7 @@ export class UserController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'Usuários', action: 'Editar', kind: 'update' })
   @ApiOperation({
     summary: 'Editar usuário',
     description:
@@ -83,6 +86,7 @@ export class UserController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'Usuários', action: 'Excluir', kind: 'delete' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Excluir usuário',

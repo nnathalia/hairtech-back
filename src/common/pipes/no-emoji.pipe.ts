@@ -1,26 +1,6 @@
 import { ArgumentMetadata, BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
+import { fieldLabel } from '../field-labels';
 import { containsEmoji } from '../validators/emoji';
-
-// Field names shown to the user. Unknown fields fall back to "Campo \"<name>\""
-const FIELD_LABELS: Record<string, string> = {
-  name: 'Nome',
-  email: 'E-mail',
-  password: 'Senha',
-  token: 'Token',
-  role: 'Perfil',
-  active: 'Status',
-  phone: 'Telefone',
-  birthDate: 'Data de nascimento',
-  notes: 'Observações',
-  search: 'Busca',
-  rememberMe: 'Manter conectado',
-  description: 'Descrição',
-  status: 'Status',
-  date: 'Data',
-  startTime: 'Horário',
-  read: 'Lida',
-  type: 'Tipo',
-};
 
 /** Rejects emojis in any field of the body, query string or route params, at any depth. */
 @Injectable()
@@ -43,7 +23,7 @@ export class NoEmojiPipe implements PipeTransform {
   private label(path: string): string {
     const key = path.split(/[.[]/).filter(Boolean).at(-1)?.replace(/]$/, '') ?? '';
     if (!key) return 'Valor';
-    return FIELD_LABELS[key] ?? `Campo "${key}"`;
+    return fieldLabel(key);
   }
 
   private collect(value: unknown, path: string, fields: Set<string>): void {

@@ -5,6 +5,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessTokenModule } from './access-token/access-token.module';
 import { AppointmentModule } from './appointment/appointment.module';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
 import { validateEnv } from './config/env.validation';
@@ -28,6 +29,8 @@ import { UserModule } from './user/user.module';
     // Events inside the app (e.g. appointment changes that create notifications)
     EventEmitterModule.forRoot(),
     DatabaseModule,
+    // Global: the audit trail is written by AuthService and by the @Audit interceptor
+    AuditModule,
     HealthModule,
     AccessTokenModule,
     UserModule,

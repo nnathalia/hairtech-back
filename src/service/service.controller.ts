@@ -30,6 +30,7 @@ import { ListServicesQueryDto } from './dto/list-services-query.dto';
 import { ServiceListResponseDto, ServiceResponseDto } from './dto/service-response.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import { ServiceService } from './service.service';
+import { Audit } from '../audit/audit.decorator';
 
 /** Any logged-in user can read services. Only ADMIN can create, edit and delete. */
 @ApiTags('Serviços')
@@ -40,6 +41,7 @@ export class ServiceController {
   constructor(private readonly serviceService: ServiceService) {}
 
   @Post()
+  @Audit({ module: 'Serviços', action: 'Criar', kind: 'create' })
   @Roles('ADMIN')
   @ApiOperation({
     summary: 'Criar serviço',
@@ -83,6 +85,7 @@ export class ServiceController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'Serviços', action: 'Editar', kind: 'update' })
   @Roles('ADMIN')
   @ApiOperation({
     summary: 'Editar serviço',
@@ -104,6 +107,7 @@ export class ServiceController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'Serviços', action: 'Excluir', kind: 'delete' })
   @Roles('ADMIN')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

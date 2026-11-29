@@ -1,5 +1,6 @@
 export * from './access-token';
 export * from './appointment';
+export * from './audit-log';
 export * from './category';
 export * from './customer';
 export * from './notification';
