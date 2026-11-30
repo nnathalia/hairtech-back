@@ -37,7 +37,7 @@ function appointmentTarget({ response }: AuditContext): string | undefined {
 
 /**
  * ADMIN and RECEPTIONIST manage every appointment. A PROFESSIONAL sees only their own and moves
- * them to IN_PROGRESS, COMPLETED or NO_SHOW. There is no DELETE: appointments are canceled.
+ * them to COMPLETED or NO_SHOW. There is no DELETE: appointments are canceled.
  */
 @ApiTags('Agendamentos')
 @ApiBearerAuth()
@@ -144,9 +144,10 @@ export class AppointmentController {
   @ApiOperation({
     summary: 'Mudar status do agendamento',
     description:
-      'Agendado → Confirmado → Em andamento → Concluído. Cancelado e Não compareceu só antes do ' +
-      'atendimento começar. Concluído, Cancelado e Não compareceu são finais. Profissionais só ' +
-      'mudam os próprios agendamentos, para Em andamento, Concluído ou Não compareceu.',
+      'Agendado → Confirmado → Em andamento → Concluído. Em andamento e Não compareceu só a ' +
+      'partir de Confirmado; Cancelado só antes do atendimento começar. Concluído, Cancelado e ' +
+      'Não compareceu são finais. Profissionais só mudam os próprios agendamentos, para ' +
+      'Concluído ou Não compareceu.',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: AppointmentResponseDto })

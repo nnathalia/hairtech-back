@@ -7,12 +7,17 @@ import {
 } from '@nestjs/common';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import {
+  type DeletionBlocker,
+  deletionBlockedMessage,
+  NAMES_SHOWN,
+} from '../common/deletion-blockers';
 import { paginationMeta } from '../common/dto/pagination.dto';
 import { emptyToNull } from '../common/transforms';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
-import { specialties } from '../db/schema';
+import { professionals, professionalSpecialties, services, specialties, users } from '../db/schema';
 import { containsIgnoringAccents, sameNormalizedName } from '../db/sql-helpers';
 import { CreateSpecialtyDto } from './dto/create-specialty.dto';
 import { ListSpecialtiesQueryDto } from './dto/list-specialties-query.dto';
@@ -101,7 +106,7 @@ export class SpecialtyService {
   /**
    * Permanently deletes the specialty. Specialties in use can't be deleted: tables that
    * reference "specialties" without ON DELETE CASCADE make Postgres reject the delete,
-   * and we answer 409.
+   * and we answer 409 telling which services and professionals use it (RN34).
    */
   async remove(id: string): Promise<void> {
     let deleted: { id: string } | undefined;
@@ -112,13 +117,53 @@ export class SpecialtyService {
         .returning({ id: specialties.id });
     } catch (error) {
       if (isForeignKeyViolation(error)) {
-        throw new ConflictException('Esta especialidade está em uso e não pode ser excluída');
+        throw new ConflictException(
+          deletionBlockedMessage('esta especialidade', await this.blockers(id)),
+        );
       }
       throw error;
     }
     if (!deleted) {
       throw new NotFoundException(NOT_FOUND);
     }
+  }
+
+  /** The services that require the specialty and the professionals who have it. */
+  private async blockers(id: string): Promise<DeletionBlocker[]> {
+    const byService = eq(services.specialtyId, id);
+    const byProfessional = eq(professionalSpecialties.specialtyId, id);
+    const [serviceCount, serviceRows, professionalCount, professionalRows] = await Promise.all([
+      this.db.$count(services, byService),
+      this.db
+        .select({ name: services.name })
+        .from(services)
+        .where(byService)
+        .orderBy(asc(services.name))
+        .limit(NAMES_SHOWN),
+      this.db.$count(professionalSpecialties, byProfessional),
+      this.db
+        .select({ name: users.name })
+        .from(professionalSpecialties)
+        .innerJoin(professionals, eq(professionalSpecialties.professionalId, professionals.id))
+        .innerJoin(users, eq(professionals.userId, users.id))
+        .where(byProfessional)
+        .orderBy(asc(users.name))
+        .limit(NAMES_SHOWN),
+    ]);
+    return [
+      {
+        count: serviceCount,
+        singular: 'serviço',
+        plural: 'serviços',
+        names: serviceRows.map((row) => row.name),
+      },
+      {
+        count: professionalCount,
+        singular: 'profissional',
+        plural: 'profissionais',
+        names: professionalRows.map((row) => row.name),
+      },
+    ];
   }
 
   /** Same comparison as the unique index: ignoring case and accents. */

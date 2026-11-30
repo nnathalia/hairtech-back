@@ -5,14 +5,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { asc, eq, like, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, or, type SQL } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import type { SessionUser } from '../auth/types/jwt-payload';
+import { deletionBlockedMessage } from '../common/deletion-blockers';
 import { paginationMeta } from '../common/dto/pagination.dto';
 import { emptyToNull } from '../common/transforms';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
-import { customers } from '../db/schema';
+import { appointments, customers, professionals } from '../db/schema';
 import { containsIgnoringAccents } from '../db/sql-helpers';
 import type { Customer } from '../db/schema';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -49,9 +51,15 @@ export class CustomerService {
     return toCustomerResponse(created);
   }
 
-  /** Paginated list in alphabetical order, optionally filtered by part of the name or phone. */
-  async findAll({ search, page, limit }: ListCustomersQueryDto): Promise<CustomerListResponseDto> {
-    const where = this.searchCondition(search);
+  /**
+   * Paginated list in alphabetical order, optionally filtered by part of the name or phone.
+   * A professional sees only the customers of their own appointments (RN07).
+   */
+  async findAll(
+    { search, page, limit }: ListCustomersQueryDto,
+    user: SessionUser,
+  ): Promise<CustomerListResponseDto> {
+    const where = and(this.searchCondition(search), this.visibleTo(user));
 
     const [total, rows] = await Promise.all([
       this.db.$count(customers, where),
@@ -70,8 +78,13 @@ export class CustomerService {
     };
   }
 
-  async findOne(id: string): Promise<CustomerResponseDto> {
-    const [customer] = await this.db.select().from(customers).where(eq(customers.id, id)).limit(1);
+  /** A professional only sees the customers of their own appointments (404 for the others). */
+  async findOne(id: string, user: SessionUser): Promise<CustomerResponseDto> {
+    const [customer] = await this.db
+      .select()
+      .from(customers)
+      .where(and(eq(customers.id, id), this.visibleTo(user)))
+      .limit(1);
     if (!customer) {
       throw new NotFoundException('Cliente não encontrado');
     }
@@ -120,8 +133,12 @@ export class CustomerService {
         .returning({ id: customers.id });
     } catch (error) {
       if (isForeignKeyViolation(error)) {
+        // RN34: tell which records keep it from being deleted
+        const count = await this.db.$count(appointments, eq(appointments.customerId, id));
         throw new ConflictException(
-          'Este cliente possui histórico ou agendamentos e não pode ser excluído',
+          deletionBlockedMessage('este cliente', [
+            { count, singular: 'agendamento', plural: 'agendamentos' },
+          ]),
         );
       }
       throw error;
@@ -129,6 +146,22 @@ export class CustomerService {
     if (!deleted) {
       throw new NotFoundException('Cliente não encontrado');
     }
+  }
+
+  /**
+   * RN07: ADMIN and RECEPTIONIST see every customer; a PROFESSIONAL only those with at least
+   * one appointment (any status) with them.
+   */
+  private visibleTo(user: SessionUser): SQL | undefined {
+    if (user.role !== 'PROFESSIONAL') return undefined;
+    return inArray(
+      customers.id,
+      this.db
+        .select({ id: appointments.customerId })
+        .from(appointments)
+        .innerJoin(professionals, eq(appointments.professionalId, professionals.id))
+        .where(eq(professionals.userId, user.sub)),
+    );
   }
 
   private async findByPhone(phone: string): Promise<Customer | null> {

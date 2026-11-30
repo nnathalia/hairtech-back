@@ -562,10 +562,10 @@ curl http://localhost:3000/users \
 
 #### `PATCH /users/:id`
 
-Edita o nome, o e-mail, a senha, o status e, para profissionais, as especialidades, os dias de atendimento e o turno padrão. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) não é editável: se for enviado, é ignorado.
+Edita o nome, o e-mail, o status e, para profissionais, as especialidades, os dias de atendimento e o turno padrão. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) e a senha (`password`) não são editáveis: se forem enviados, são ignorados. O administrador nunca define a senha de ninguém (veja o [fluxo de senha](autenticacao.md#fluxo-de-senha)).
 
-- **Inativar** (`"active": false`) bloqueia o acesso na hora. Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
-- **Trocar a senha ou inativar** encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](autenticacao.md#sessões).
+- **Inativar** (`"active": false`) bloqueia o acesso na hora, encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](autenticacao.md#sessões). Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
+- **Profissionais com agendamentos futuros não podem ser inativados:** se houver agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou algum `IN_PROGRESS`, a resposta é `409`. Cancele ou transfira esses agendamentos para outro profissional antes.
 
 **Parâmetros de rota:**
 
@@ -579,7 +579,6 @@ Edita o nome, o e-mail, a senha, o status e, para profissionais, as especialidad
 | -------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`         | string  | Mesmas regras do cadastro (`POST /users`)                                                                                                                                                                 |
 | `email`        | string  | Mesmas regras do cadastro. Não pode pertencer a outro usuário.                                                                                                                                            |
-| `password`     | string  | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha)                                                                                                                                |
 | `active`       | boolean | `false` inativa e `true` reativa. Precisa ser booleano (`"false"` é recusado).                                                                                                                            |
 | `professional` | objeto  | Só para usuários `PROFESSIONAL`. Aceita `specialtyIds`, `workDays` e/ou `defaultShiftId`, com as mesmas regras do cadastro. **Cada lista enviada substitui a atual**: envie a seleção completa da tela, não só o que mudou. |
 
@@ -604,10 +603,6 @@ curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
 ```
 
 Outros exemplos de body:
-
-```json
-{ "password": "Tesoura#2027" }
-```
 
 ```json
 { "active": false }
@@ -723,9 +718,10 @@ Trocar o turno padrão do profissional:
 | `404`  | Usuário não encontrado                                                                                                                                           |
 | `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
 | `409`  | A mudança na jornada deixaria agendamentos futuros fora dela (dia retirado ou troca de turno), ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` |
+| `409`  | Profissional com agendamentos futuros sendo inativado, ex.: `"Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes."` |
 | `409`  | Outra pessoa salvou os mesmos dados ao mesmo tempo (`"Os dados foram alterados por outra pessoa ao mesmo tempo. Tente de novo"`) |
 
-> O administrador pode editar o próprio nome, e-mail e senha, mas não pode inativar a própria conta. Se trocar a própria senha, a sessão atual dele também é encerrada.
+> O administrador pode editar o próprio nome e e-mail, mas não pode inativar a própria conta.
 
 ---
 
@@ -760,7 +756,7 @@ curl -X DELETE http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 
 
 ### Clientes
 
-Todas as rotas de `/customers` exigem autenticação. Qualquer usuário logado pode consultar; cadastrar, editar e excluir é só para `ADMIN` e `RECEPTIONIST` (os demais recebem `403`). Veja [Perfis e permissões](autenticacao.md#perfis-e-permissões).
+Todas as rotas de `/customers` exigem autenticação. Qualquer usuário logado pode consultar, mas `PROFESSIONAL` só vê os clientes dos próprios agendamentos; cadastrar, editar e excluir é só para `ADMIN` e `RECEPTIONIST` (os demais recebem `403`). Veja [Perfis e permissões](autenticacao.md#perfis-e-permissões).
 
 Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74`, telefone `11987654321`).
 
@@ -812,7 +808,7 @@ curl -X POST http://localhost:3000/customers \
 
 #### `GET /customers`
 
-Lista os clientes em ordem alfabética, com paginação e busca opcional. Qualquer usuário logado.
+Lista os clientes em ordem alfabética, com paginação e busca opcional. Qualquer usuário logado; `PROFESSIONAL` recebe só os clientes que têm pelo menos um agendamento com ele (de qualquer status), e `meta.total` conta só esses.
 
 **Parâmetros de query:**
 
@@ -864,7 +860,7 @@ curl "http://localhost:3000/customers?search=mari&page=1&limit=20" \
 
 #### `GET /customers/:id`
 
-Retorna os dados de um cliente. Qualquer usuário logado.
+Retorna os dados de um cliente. Qualquer usuário logado; `PROFESSIONAL` só vê os clientes que têm agendamento com ele.
 
 **Parâmetros de rota:**
 
@@ -881,10 +877,10 @@ curl http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74 \
 
 **Erros:**
 
-| Status | Quando                 |
-| ------ | ---------------------- |
-| `400`  | ID inválido            |
-| `404`  | Cliente não encontrado |
+| Status | Quando                                                                                   |
+| ------ | ---------------------------------------------------------------------------------------- |
+| `400`  | ID inválido                                                                              |
+| `404`  | Cliente não encontrado, ou cliente sem agendamento com o profissional logado (`PROFESSIONAL`) |
 
 ---
 
@@ -932,7 +928,7 @@ curl -X PATCH http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a
 
 #### `DELETE /customers/:id`
 
-Exclui o cliente permanentemente. **Não pode ser desfeito.** Clientes com histórico ou agendamentos não podem ser excluídos. Apenas `ADMIN` e `RECEPTIONIST`.
+Exclui o cliente permanentemente. **Não pode ser desfeito.** Clientes com agendamentos (de qualquer status) não podem ser excluídos, e a mensagem do `409` diz quantos agendamentos impedem a exclusão. Apenas `ADMIN` e `RECEPTIONIST`.
 
 **Parâmetros de rota:**
 
@@ -949,12 +945,12 @@ curl -X DELETE http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8
 
 **Erros:**
 
-| Status | Quando                                     |
-| ------ | ------------------------------------------ |
-| `400`  | ID inválido                                |
-| `403`  | Usuário sem permissão (`PROFESSIONAL`)     |
-| `404`  | Cliente não encontrado                     |
-| `409`  | O cliente possui histórico ou agendamentos |
+| Status | Quando                                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `400`  | ID inválido                                                                                                                    |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                                         |
+| `404`  | Cliente não encontrado                                                                                                         |
+| `409`  | O cliente tem agendamentos (`"Não é possível excluir este cliente porque existem registros vinculados: 3 agendamentos."`) |
 
 ---
 
@@ -1121,7 +1117,7 @@ curl -X PATCH http://localhost:3000/categories/4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7
 
 #### `DELETE /categories/:id`
 
-Exclui a categoria permanentemente. **Não pode ser desfeito.** Categorias com serviços vinculados não podem ser excluídas. Apenas `ADMIN`.
+Exclui a categoria permanentemente. **Não pode ser desfeito.** Categorias com serviços vinculados não podem ser excluídas, e a mensagem do `409` diz quantos são e quais (até 5 nomes, em ordem alfabética, seguidos de "e mais N"). Apenas `ADMIN`.
 
 **Parâmetros de rota:**
 
@@ -1143,7 +1139,7 @@ curl -X DELETE http://localhost:3000/categories/4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a
 | `400`  | ID inválido                                              |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`) |
 | `404`  | Categoria não encontrada                                 |
-| `409`  | A categoria possui serviços vinculados                   |
+| `409`  | A categoria tem serviços vinculados (`"Não é possível excluir esta categoria porque existem registros vinculados: 2 serviços (Coloração completa, Corte feminino)."`) |
 
 ### Especialidades
 
@@ -1310,7 +1306,7 @@ curl -X PATCH http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b
 
 #### `DELETE /specialties/:id`
 
-Exclui a especialidade permanentemente. **Não pode ser desfeito.** Especialidades em uso (exigidas por algum serviço ou atribuídas a algum profissional) não podem ser excluídas. Apenas `ADMIN`.
+Exclui a especialidade permanentemente. **Não pode ser desfeito.** Especialidades em uso (exigidas por algum serviço ou atribuídas a algum profissional) não podem ser excluídas, e a mensagem do `409` diz quantos serviços e profissionais a usam e quais (até 5 nomes de cada, em ordem alfabética, seguidos de "e mais N"). Apenas `ADMIN`.
 
 **Parâmetros de rota:**
 
@@ -1332,7 +1328,7 @@ curl -X DELETE http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6
 | `400`  | ID inválido                                                                              |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                 |
 | `404`  | Especialidade não encontrada                                                             |
-| `409`  | A especialidade está em uso (`"Esta especialidade está em uso e não pode ser excluída"`) |
+| `409`  | A especialidade está em uso (`"Não é possível excluir esta especialidade porque existem registros vinculados: 1 serviço (Coloração completa) e 1 profissional (Kenji Kishimoto)."`) |
 
 ### Turnos padrão
 
@@ -1751,7 +1747,7 @@ curl -X DELETE http://localhost:3000/services/b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a
 | `400`  | ID inválido                                                                                             |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                |
 | `404`  | Serviço não encontrado                                                                                  |
-| `409`  | O serviço está em uso (`"Este serviço está em uso e não pode ser excluído. Inative-o (active: false)"`) |
+| `409`  | O serviço tem agendamentos (`"Não é possível excluir este serviço porque existem registros vinculados: 4 agendamentos. Inative-o (active: false)."`) |
 
 > Categorias e especialidades que têm serviços vinculados também não podem ser excluídas: [`DELETE /categories/:id`](#delete-categoriesid) e [`DELETE /specialties/:id`](#delete-specialtiesid) respondem `409`.
 
@@ -1762,7 +1758,7 @@ curl -X DELETE http://localhost:3000/services/b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a
 Agendamento de um [serviço](#serviços) para um [cliente](#clientes) com um profissional. Todas as rotas de `/appointments` exigem autenticação:
 
 - `ADMIN` e `RECEPTIONIST` criam, editam, mudam o status e veem todos os agendamentos.
-- `PROFESSIONAL` vê **só os próprios** agendamentos e muda o status deles para `IN_PROGRESS`, `COMPLETED` ou `NO_SHOW`. Agendamentos de outros profissionais respondem `404`.
+- `PROFESSIONAL` vê **só os próprios** agendamentos e muda o status deles para `COMPLETED` ou `NO_SHOW`. Não confirma, não inicia e não cancela. Agendamentos de outros profissionais respondem `404`.
 
 Agendamentos **não são excluídos**: guardam o histórico do salão. Para desistir de um, mude o status para `CANCELED`. Pelo mesmo motivo, cliente, serviço ou profissional com agendamentos não podem ser excluídos (`409`).
 
@@ -1793,12 +1789,17 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 
 | Status        | Significado               | Pode mudar para                                   |
 | ------------- | ------------------------- | ------------------------------------------------- |
-| `SCHEDULED`   | Agendado (status inicial) | `CONFIRMED`, `IN_PROGRESS`, `CANCELED`, `NO_SHOW` |
+| `SCHEDULED`   | Agendado (status inicial) | `CONFIRMED`, `CANCELED`                           |
 | `CONFIRMED`   | Confirmado pelo cliente   | `IN_PROGRESS`, `CANCELED`, `NO_SHOW`              |
 | `IN_PROGRESS` | Em atendimento            | `COMPLETED`                                       |
 | `COMPLETED`   | Concluído                 | — (final)                                         |
 | `CANCELED`    | Cancelado                 | — (final)                                         |
 | `NO_SHOW`     | Cliente não compareceu    | — (final)                                         |
+
+Em andamento e Não compareceu só valem a partir de `CONFIRMED`: um agendamento ainda `SCHEDULED` precisa ser confirmado antes.
+
+<!-- PENDENTE: a passagem de CONFIRMED para IN_PROGRESS deve ser automática quando o horário de início chegar (RN40). Até esse job existir, ADMIN e RECEPTIONIST fazem a mudança manualmente em PATCH /appointments/:id/status. -->
+> 🚧 **Em desenvolvimento:** a passagem de `CONFIRMED` para `IN_PROGRESS` vai ser automática, no horário de início do agendamento. Enquanto isso não fica pronto, `ADMIN` e `RECEPTIONIST` fazem essa mudança manualmente.
 
 **Resposta:** todas as rotas devolvem o agendamento neste formato:
 
@@ -1995,7 +1996,7 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 
 #### `PATCH /appointments/:id/status`
 
-Muda o status seguindo o [fluxo](#agendamentos). Qualquer usuário logado, com estas restrições para `PROFESSIONAL`: só nos próprios agendamentos e só para `IN_PROGRESS`, `COMPLETED` ou `NO_SHOW`.
+Muda o status seguindo o [fluxo](#agendamentos). Qualquer usuário logado, com estas restrições para `PROFESSIONAL`: só nos próprios agendamentos e só para `COMPLETED` ou `NO_SHOW`.
 
 **Parâmetros de rota:**
 
@@ -2022,8 +2023,8 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 
 | Status | Quando                                                                                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `400`  | ID ou status inválido, ou mudança fora do fluxo (ex.: `"Não é possível mudar o status de Em andamento para Cancelado"`)                                |
-| `403`  | Profissional usando um status que não pode (`"Profissionais só podem marcar os próprios agendamentos como Em andamento, Concluído ou Não compareceu"`) |
+| `400`  | ID ou status inválido, ou mudança fora do fluxo (ex.: `"Não é possível mudar o status de Agendado para Não compareceu"`)                               |
+| `403`  | Profissional usando um status que não pode (`"Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu"`)               |
 | `404`  | Agendamento não encontrado (ou de outro profissional, para profissionais)                                                                              |
 | `409`  | O status mudou enquanto era alterado (outra pessoa mudou ao mesmo tempo): busque o agendamento e tente de novo                                         |
 

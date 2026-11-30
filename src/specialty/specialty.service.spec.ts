@@ -20,6 +20,9 @@ describe('SpecialtyService', () => {
   let written: unknown[];
   let writeError: unknown;
   let saved: Record<string, unknown> | undefined;
+  // What blocks a deletion (RN34), in query order: services, then professionals
+  let counts: number[];
+  let names: { name: string }[][];
 
   beforeEach(() => {
     sameName = [];
@@ -27,12 +30,27 @@ describe('SpecialtyService', () => {
     writeError = undefined;
     saved = undefined;
 
+    counts = [];
+    names = [];
+
     const returning = () => (writeError ? Promise.reject(writeError) : Promise.resolve(written));
+    // Names of what blocks a deletion: select().from()[.innerJoin()...].where().orderBy().limit()
+    const namesQuery: Record<string, unknown> = {
+      innerJoin: () => namesQuery,
+      where: () => ({ orderBy: () => ({ limit: () => Promise.resolve(names.shift() ?? []) }) }),
+    };
     const db = {
-      // db.select().from().where().limit()
+      // db.select().from().where().limit() (name check), or the names query above
       select: () => ({
-        from: () => ({ where: () => ({ limit: () => Promise.resolve(sameName) }) }),
+        from: () => ({
+          ...namesQuery,
+          where: () => ({
+            limit: () => Promise.resolve(sameName),
+            orderBy: () => ({ limit: () => Promise.resolve(names.shift() ?? []) }),
+          }),
+        }),
       }),
+      $count: () => Promise.resolve(counts.shift() ?? 0),
       // db.insert().values(row).returning()
       insert: () => ({
         values: (row: Record<string, unknown>) => {
@@ -97,10 +115,18 @@ describe('SpecialtyService', () => {
       await expect(service.remove(COLORISTA.id)).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('answers 409 when the specialty is in use', async () => {
+    it('answers 409 telling which services and professionals use it (RN34)', async () => {
       writeError = pgError('23503');
+      counts = [1, 2];
+      names = [
+        [{ name: 'Coloração completa' }],
+        [{ name: 'Ana Souza' }, { name: 'Kenji Kishimoto' }],
+      ];
       await expect(service.remove(COLORISTA.id)).rejects.toThrow(
-        new ConflictException('Esta especialidade está em uso e não pode ser excluída'),
+        new ConflictException(
+          'Não é possível excluir esta especialidade porque existem registros vinculados: ' +
+            '1 serviço (Coloração completa) e 2 profissionais (Ana Souza, Kenji Kishimoto).',
+        ),
       );
     });
   });

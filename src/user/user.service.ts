@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { hash } from 'bcryptjs';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { randomBytes } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
@@ -15,7 +15,8 @@ import { BCRYPT_ROUNDS } from '../auth/password/password-policy';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation, pgConstraint } from '../db/pg-errors';
-import { users } from '../db/schema';
+import { localDateTime } from '../common/validators/date-time';
+import { appointments, professionals, users } from '../db/schema';
 import type { User } from '../db/schema';
 import { DefaultShiftService } from '../default-shift/default-shift.service';
 import { ProfessionalService } from '../professional/professional.service';
@@ -116,21 +117,19 @@ export class UserService {
   }
 
   /**
-   * Edits name, e-mail, password, status (active) and, for a PROFESSIONAL, their specialties
-   * and work days (each list sent replaces the current one). Changing the password or
-   * deactivating revokes the user's pending first-access and password-reset tokens.
-   * Deactivating blocks sign-in right away, since the JWT guard checks "active" on every request.
+   * Edits name, e-mail, status (active) and, for a PROFESSIONAL, their specialties and work
+   * days (each list sent replaces the current one). The password is never set here (RN03).
+   * Deactivating revokes the user's pending first-access and password-reset tokens and blocks
+   * sign-in right away, since the JWT guard checks "active" on every request. A professional
+   * with upcoming appointments can't be deactivated (RN38).
    */
   async update(id: string, dto: UpdateUserDto, currentUserId: string): Promise<UserResponseDto> {
-    const { name, email, password, active, professional } = dto;
+    const { name, email, active, professional } = dto;
     const professionalChanges =
       professional?.specialtyIds !== undefined ||
       professional?.workDays !== undefined ||
       professional?.defaultShiftId !== undefined;
-    if (
-      [name, email, password, active].every((value) => value === undefined) &&
-      !professionalChanges
-    ) {
+    if ([name, email, active].every((value) => value === undefined) && !professionalChanges) {
       throw new BadRequestException('Informe ao menos um campo para atualizar');
     }
     if (active === false) {
@@ -147,6 +146,9 @@ export class UserService {
     if (email !== undefined && email !== user.email && (await this.findByEmail(email))) {
       throw new ConflictException('E-mail já cadastrado');
     }
+    if (active === false && user.active && user.role === 'PROFESSIONAL') {
+      await this.assertNoUpcomingAppointments(id);
+    }
     if (professionalChanges) {
       await this.professionalService.assertSpecialtiesExist(professional?.specialtyIds);
       await this.defaultShiftService.assertExists(professional?.defaultShiftId);
@@ -156,9 +158,8 @@ export class UserService {
     if (name !== undefined) changes.name = name;
     if (email !== undefined) changes.email = email;
     if (active !== undefined) changes.active = active;
-    if (password !== undefined) changes.passwordHash = await hash(password, BCRYPT_ROUNDS);
-    // New password or deactivation: older login tokens stop working (also after reactivating)
-    if (password !== undefined || active === false) changes.sessionVersion = NEXT_SESSION_VERSION;
+    // Deactivation: older login tokens stop working (also after reactivating)
+    if (active === false) changes.sessionVersion = NEXT_SESSION_VERSION;
 
     // The user's fields and the professional lists are saved together, or not at all
     const updated = await this.saveOrConflict(() =>
@@ -177,10 +178,44 @@ export class UserService {
       throw new NotFoundException('Usuário não encontrado');
     }
 
-    if (password !== undefined || active === false) {
+    if (active === false) {
       await this.accessTokenService.revokeAll(id);
     }
     return this.toResponse(updated);
+  }
+
+  /**
+   * RN38: a professional can't be deactivated while they have upcoming appointments that are
+   * Scheduled or Confirmed, or one In progress right now (409 with how many there are).
+   */
+  private async assertNoUpcomingAppointments(userId: string): Promise<void> {
+    const now = localDateTime(this.config.getOrThrow<string>('APP_TIME_ZONE'));
+    const total = await this.db.$count(
+      appointments,
+      and(
+        inArray(
+          appointments.professionalId,
+          this.db
+            .select({ id: professionals.id })
+            .from(professionals)
+            .where(eq(professionals.userId, userId)),
+        ),
+        or(
+          eq(appointments.status, 'IN_PROGRESS'),
+          and(
+            inArray(appointments.status, ['SCHEDULED', 'CONFIRMED']),
+            sql`(${appointments.date} + ${appointments.startTime}) >= (${now.date}::date + ${now.time}::time)`,
+          ),
+        ),
+      ),
+    );
+    if (total > 0) {
+      throw new ConflictException(
+        `Este profissional tem ${total} ${total === 1 ? 'agendamento futuro' : 'agendamentos futuros'} ` +
+          '(Agendado, Confirmado ou Em andamento) e não pode ser inativado. ' +
+          'Cancele ou transfira esses agendamentos antes.',
+      );
+    }
   }
 
   /**

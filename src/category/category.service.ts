@@ -7,12 +7,13 @@ import {
 } from '@nestjs/common';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import { deletionBlockedMessage, NAMES_SHOWN } from '../common/deletion-blockers';
 import { paginationMeta } from '../common/dto/pagination.dto';
 import { emptyToNull } from '../common/transforms';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
-import { categories } from '../db/schema';
+import { categories, services } from '../db/schema';
 import { containsIgnoringAccents, sameNormalizedName } from '../db/sql-helpers';
 import {
   CategoryListResponseDto,
@@ -107,8 +108,21 @@ export class CategoryService {
         .returning({ id: categories.id });
     } catch (error) {
       if (isForeignKeyViolation(error)) {
+        // RN34: tell which services keep it from being deleted
+        const byCategory = eq(services.categoryId, id);
+        const [count, rows] = await Promise.all([
+          this.db.$count(services, byCategory),
+          this.db
+            .select({ name: services.name })
+            .from(services)
+            .where(byCategory)
+            .orderBy(asc(services.name))
+            .limit(NAMES_SHOWN),
+        ]);
         throw new ConflictException(
-          'Esta categoria possui serviços vinculados e não pode ser excluída',
+          deletionBlockedMessage('esta categoria', [
+            { count, singular: 'serviço', plural: 'serviços', names: rows.map((r) => r.name) },
+          ]),
         );
       }
       throw error;

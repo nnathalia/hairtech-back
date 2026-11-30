@@ -3,11 +3,6 @@ import { Type } from 'class-transformer';
 import { IsBoolean, IsOptional, ValidateNested } from 'class-validator';
 import { UpdateProfessionalDto } from '../../professional/dto/professional-input.dto';
 import {
-  IsValidPassword,
-  PASSWORD_DESCRIPTION,
-} from '../../auth/password/is-valid-password.decorator';
-import { PASSWORD_MIN_LENGTH } from '../../auth/password/password-policy';
-import {
   IsPersonName,
   NAME_MAX_LENGTH,
   NAME_MIN_LENGTH,
@@ -32,20 +27,15 @@ export class UpdateUserDto {
   @IsValidEmail()
   email?: string;
 
-  @ApiPropertyOptional({
-    example: 'Tesoura#2027',
-    minLength: PASSWORD_MIN_LENGTH,
-    description: `${PASSWORD_DESCRIPTION} Invalida os tokens pendentes de primeiro acesso e de recuperação de senha.`,
-  })
-  @IsOptional()
-  @IsValidPassword()
-  password?: string;
+  // No password: the admin never sets nor knows a user's password (RN03). Users set their own
+  // through first access, password reset or (soon) the password change route.
 
   @ApiPropertyOptional({
     example: false,
     description:
       'false inativa o usuário: bloqueia o acesso na hora e invalida os tokens pendentes. ' +
-      'true reativa.',
+      'Profissionais com agendamentos futuros (Agendado, Confirmado ou Em andamento) não podem ' +
+      'ser inativados. true reativa.',
   })
   @IsOptional()
   @IsBoolean({ message: 'Status inválido' })

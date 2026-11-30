@@ -72,7 +72,7 @@ function addMinutes(time: string, minutes: number): string {
 
 /**
  * Appointments (RF of scheduling). ADMIN and RECEPTIONIST manage every appointment; a
- * PROFESSIONAL sees only their own and moves them to IN_PROGRESS, COMPLETED or NO_SHOW.
+ * PROFESSIONAL sees only their own and moves them to COMPLETED or NO_SHOW.
  * Appointments are never deleted: they are canceled.
  */
 @Injectable()
@@ -249,8 +249,7 @@ export class AppointmentService {
       }
       if (!PROFESSIONAL_STATUSES.includes(status)) {
         throw new ForbiddenException(
-          'Profissionais só podem marcar os próprios agendamentos como Em andamento, Concluído ' +
-            'ou Não compareceu',
+          'Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu',
         );
       }
     }

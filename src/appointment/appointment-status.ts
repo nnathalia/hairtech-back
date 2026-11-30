@@ -10,11 +10,15 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
 };
 
 /**
- * Allowed status changes. SCHEDULED -> CONFIRMED -> IN_PROGRESS -> COMPLETED; CANCELED and
- * NO_SHOW only before the service starts. COMPLETED, CANCELED and NO_SHOW are final.
+ * Allowed status changes. SCHEDULED -> CONFIRMED -> IN_PROGRESS -> COMPLETED. IN_PROGRESS only
+ * from CONFIRMED (RN40) and NO_SHOW only from CONFIRMED (RN47); CANCELED before the service
+ * starts. COMPLETED, CANCELED and NO_SHOW are final.
+ *
+ * TODO(RN40): CONFIRMED -> IN_PROGRESS must happen automatically when the start time is
+ * reached. Until that job exists, ADMIN and RECEPTIONIST still make it by hand.
  */
 export const STATUS_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {
-  SCHEDULED: ['CONFIRMED', 'IN_PROGRESS', 'CANCELED', 'NO_SHOW'],
+  SCHEDULED: ['CONFIRMED', 'CANCELED'],
   CONFIRMED: ['IN_PROGRESS', 'CANCELED', 'NO_SHOW'],
   IN_PROGRESS: ['COMPLETED'],
   COMPLETED: [],
@@ -22,8 +26,11 @@ export const STATUS_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> 
   NO_SHOW: [],
 };
 
-/** Statuses a professional may set on their own appointments (they run the service). */
-export const PROFESSIONAL_STATUSES: AppointmentStatus[] = ['IN_PROGRESS', 'COMPLETED', 'NO_SHOW'];
+/**
+ * Statuses a professional may set on their own appointments (RN14): they complete the service
+ * or record the no-show. They never confirm, cancel or start it (the start is automatic, RN40).
+ */
+export const PROFESSIONAL_STATUSES: AppointmentStatus[] = ['COMPLETED', 'NO_SHOW'];
 
 /** Appointments that can still be edited (date, time, service...). */
 export const EDITABLE_STATUSES: AppointmentStatus[] = ['SCHEDULED', 'CONFIRMED'];

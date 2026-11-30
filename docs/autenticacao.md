@@ -18,7 +18,7 @@ curl http://localhost:3000/auth/me \
 ```
 
 - O token vale por `JWT_EXPIRES_IN` segundos (padrão: 24 horas). Com **"manter conectado"** (`"rememberMe": true` no login), vale por `JWT_REMEMBER_EXPIRES_IN` (padrão: 30 dias). A resposta do login informa a validade em `expiresIn`.
-- Mesmo com "manter conectado", o token deixa de valer na hora no logout, na troca de senha ou na inativação do usuário (veja [Sessões](#sessões)).
+- Mesmo com "manter conectado", o token deixa de valer na hora no logout, na definição ou redefinição da senha ou na inativação do usuário (veja [Sessões](#sessões)).
 - A cada requisição, a API confere no banco se o usuário segue ativo e qual é o perfil atual. Um usuário inativado perde o acesso na hora, mesmo com o token ainda válido.
 - Rotas sem token, ou com token inválido ou expirado, respondem `401`.
 - Rotas que exigem outro perfil respondem `403`.
@@ -30,7 +30,7 @@ Cada login gera um token próprio, então o mesmo usuário pode estar logado em 
 | Situação                                                                                                            | Sessões encerradas             |
 | ------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | O usuário faz [logout](endpoints.md#post-authlogout) (`POST /auth/logout`)                                          | Só a do dispositivo que saiu   |
-| O administrador troca a senha ou inativa o usuário (`PATCH /users/:id`)                                             | Todas, em qualquer dispositivo |
+| O administrador inativa o usuário (`PATCH /users/:id`)                                                              | Todas, em qualquer dispositivo |
 | O usuário define a senha no primeiro acesso ou a redefine (`POST /auth/first-access` e `POST /auth/reset-password`) | Todas, em qualquer dispositivo |
 | O token expira (24 horas, ou 30 dias com "manter conectado")                                                        | Só a daquele token             |
 
@@ -49,7 +49,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `POST /auth/reset-password`                                                     |    ✓    |                                   |                          |                |
 | `GET /auth/me`                                                                  |         |                 ✓                 |                          |                |
 | `POST /auth/logout`                                                             |         |                 ✓                 |                          |                |
-| `GET /customers` e `GET /customers/:id`                                         |         |                 ✓                 |                          |                |
+| `GET /customers` e `GET /customers/:id`                                         |         | ✓ (profissionais: só os próprios) |                          |                |
 | `POST /customers`, `PATCH` e `DELETE /customers/:id`                            |         |                                   |            ✓             |                |
 | `GET /categories` e `GET /categories/:id`                                       |         |                 ✓                 |                          |                |
 | `POST /categories`, `PATCH` e `DELETE /categories/:id`                          |         |                                   |                          |       ✓        |
@@ -64,9 +64,9 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `/users` (todas)                                                                |         |                                   |                          |       ✓        |
 | `GET /audit-logs`                                                               |         |                                   |                          |       ✓        |
 
-Profissionais (`PROFESSIONAL`) podem consultar os clientes, para saber quem vão atender, mas não podem cadastrar, editar nem excluir. Todo profissional tem uma ou mais especialidades e uma jornada de trabalho com um ou mais dias de atendimento e um turno padrão, definidos pelo administrador no cadastro do usuário (veja [Usuários](endpoints.md#usuários)). Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia. Os [turnos padrão](endpoints.md#turnos-padrão) ficam nas configurações e só o administrador consulta e gerencia. Os demais veem apenas o turno de cada dia, dentro da jornada do profissional.
+Profissionais (`PROFESSIONAL`) consultam só os clientes dos próprios agendamentos (de qualquer status), para saber quem vão atender, e não podem cadastrar, editar nem excluir. Os demais clientes não aparecem na listagem e respondem `404` em `GET /customers/:id`. Todo profissional tem uma ou mais especialidades e uma jornada de trabalho com um ou mais dias de atendimento e um turno padrão, definidos pelo administrador no cadastro do usuário (veja [Usuários](endpoints.md#usuários)). Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia. Os [turnos padrão](endpoints.md#turnos-padrão) ficam nas configurações e só o administrador consulta e gerencia. Os demais veem apenas o turno de cada dia, dentro da jornada do profissional.
 
-Nos agendamentos, administradores e recepcionistas fazem tudo. Profissionais veem só os próprios agendamentos e mudam o status deles para Em andamento, Concluído ou Não compareceu; não criam, editam nem cancelam (veja [Agendamentos](endpoints.md#agendamentos)).
+Nos agendamentos, administradores e recepcionistas fazem tudo. Profissionais veem só os próprios agendamentos e mudam o status deles para Concluído ou Não compareceu; não criam, editam, confirmam, iniciam nem cancelam (veja [Agendamentos](endpoints.md#agendamentos)).
 
 Nas notificações, cada usuário, de qualquer perfil, vê, marca como lida e exclui só as próprias. Ninguém cria notificações pela API: elas são geradas pelo sistema (veja [Notificações](endpoints.md#notificações)).
 
@@ -82,7 +82,7 @@ Um usuário novo não recebe senha. O fluxo é:
 
 Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
 
-O administrador também pode definir uma nova senha para o usuário em `PATCH /users/:id`.
+O administrador **não define nem conhece** a senha de ninguém: `PATCH /users/:id` não aceita o campo `password`.
 
 > 🚧 **Em desenvolvimento:** o envio dos tokens por e-mail ainda não foi implementado.
 >
@@ -93,8 +93,8 @@ O administrador também pode definir uma nova senha para o usuário em `PATCH /u
 
 - Mínimo de **8 caracteres** (máximo de 72 bytes)
 - Pelo menos **uma letra maiúscula**
+- Pelo menos **uma letra minúscula**
 - Pelo menos **um número**
-- Pelo menos **um caractere especial** (ex.: `! @ # $ %`)
 - **Sem emojis**
 
-Exemplos válidos: `Cabelo@2026`, `Ação#2026`, `Minha Senha 1!`.
+Caracteres especiais e espaços são permitidos, mas não obrigatórios. Exemplos válidos: `Cabelo2026`, `Cabelo@2026`, `Ação#2026`, `Minha Senha 1`.
