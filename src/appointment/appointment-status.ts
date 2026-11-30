@@ -14,6 +14,11 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
  * from CONFIRMED (RN40); CANCELED before the service starts. COMPLETED, CANCELED and NO_SHOW
  * are final.
  *
+ * RN48 (corrections before a final state) is met by the flow itself: until a final status,
+ * each profile moves the appointment within what it may do (RN15/RN16). NO_SHOW is final too:
+ * decided by the product owner on 2026-11-30, while the RN48 text lists only Completed and
+ * Canceled.
+ *
  * NO_SHOW comes from CONFIRMED or IN_PROGRESS, but only once the start time has come
  * (AppointmentService.updateStatus checks the time): since the start is automatic, the
  * appointment is usually In progress when the salon finds out the customer didn't come, and

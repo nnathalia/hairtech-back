@@ -11,7 +11,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Saúde](#saúde)                            | [`GET /health`](#get-health)                                                                                                                                                                                                                                                                                    |
 | [Autenticação](#endpoints-de-autenticação) | [`POST /auth/login`](#post-authlogin)<br>[`GET /auth/me`](#get-authme)<br>[`POST /auth/logout`](#post-authlogout)<br>[`POST /auth/change-password`](#post-authchange-password)<br>[`POST /auth/first-access`](#post-authfirst-access)<br>[`POST /auth/forgot-password`](#post-authforgot-password)<br>[`POST /auth/reset-password`](#post-authreset-password)                |
 | [Usuários](#usuários)                      | [`POST /users`](#post-users)<br>[`GET /users`](#get-users)<br>[`PATCH /users/:id`](#patch-usersid)<br>[`DELETE /users/:id`](#delete-usersid)                                                                                                                                                                    |
-| [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                                        |
+| [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`GET /customers/:id/history`](#get-customersidhistory)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                                        |
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                                              |
 | [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                                    |
 | [Turnos padrão](#turnos-padrão)            | [`POST /default-shifts`](#post-default-shifts)<br>[`GET /default-shifts`](#get-default-shifts)<br>[`GET /default-shifts/:id`](#get-default-shiftsid)<br>[`PATCH /default-shifts/:id`](#patch-default-shiftsid)<br>[`DELETE /default-shifts/:id`](#delete-default-shiftsid) |
@@ -942,6 +942,64 @@ curl http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74 \
 
 ---
 
+#### `GET /customers/:id/history`
+
+Histórico do cliente: os atendimentos **concluídos** (`COMPLETED`), do mais recente para o mais antigo, com paginação. Agendamentos em qualquer outro status (agendado, confirmado, em andamento, cancelado, não compareceu) não fazem parte do histórico.
+
+Qualquer usuário logado. `PROFESSIONAL` só consulta clientes que têm agendamento com ele (os outros respondem `404`, como em [`GET /customers/:id`](#get-customersid)), mas vê o **histórico completo** desses clientes, com os atendimentos de todos os profissionais.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do cliente |
+
+**Parâmetros de query:**
+
+| Parâmetro | Tipo    | Padrão | Descrição                    |
+| --------- | ------- | ------ | ---------------------------- |
+| `page`    | inteiro | `1`    | Página, a partir de 1        |
+| `limit`   | inteiro | `20`   | Itens por página, de 1 a 100 |
+
+```bash
+curl "http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74/history?page=1&limit=20" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** os agendamentos no mesmo formato de [`GET /appointments`](#get-appointments), todos com `"status": "COMPLETED"`:
+
+```json
+{
+  "data": [
+    {
+      "id": "1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f",
+      "customer": { "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74", "name": "Mariana Costa", "phone": "11987654321" },
+      "service": { "id": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04", "name": "Coloração completa" },
+      "professional": { "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a", "name": "Kenji Kishimoto" },
+      "date": "2026-11-20",
+      "startTime": "14:00",
+      "endTime": "16:00",
+      "durationMinutes": 120,
+      "price": 250,
+      "status": "COMPLETED",
+      "notes": null
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+Cliente sem atendimentos concluídos: `"data": []` e `"total": 0`.
+
+**Erros:**
+
+| Status | Quando                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| `400`  | ID inválido, ou paginação inválida (ex.: `"O limite deve ser no máximo 100"`)                  |
+| `404`  | Cliente não encontrado, ou cliente sem agendamento com o profissional logado (`PROFESSIONAL`) |
+
+---
+
 #### `PATCH /customers/:id`
 
 Edita os dados do cliente. Envie só os campos que vão mudar; pelo menos um é obrigatório. `birthDate` e `notes` aceitam `null` para apagar o valor. Apenas `ADMIN` e `RECEPTIONIST`.
@@ -1820,7 +1878,9 @@ Agendamento de um [serviço](#serviços) para um [cliente](#clientes) com um pro
 
 Agendamentos **não são excluídos**: guardam o histórico do salão. Para desistir de um, mude o status para `CANCELED`. Pelo mesmo motivo, cliente, serviço ou profissional com agendamentos não podem ser excluídos (`409`).
 
-Criar, remarcar, transferir, confirmar e cancelar um agendamento, e marcar que o cliente não compareceu, geram [notificações](#notificações) para o profissional.
+Criar, remarcar, transferir, confirmar e cancelar um agendamento, e marcar que o cliente não compareceu, geram [notificações](#notificações) para o profissional. Quando é o profissional quem conclui o atendimento ou marca que o cliente não compareceu, administradores e recepcionistas são notificados.
+
+Os atendimentos concluídos formam o [histórico do cliente](#get-customersidhistory).
 
 Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74`), o serviço **Coloração completa** (id `b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04`, 120 minutos, R$ 250) e o profissional **Kenji Kishimoto** (perfil profissional `d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a`, especialidade Colorista, atende de segunda a sábado no turno Integral, das 08:00 às 18:00). O agendamento de exemplo tem id `1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f`.
 
@@ -1855,6 +1915,8 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | `NO_SHOW`     | Cliente não compareceu    | — (final)                                         |
 
 Em andamento e Não compareceu exigem que o agendamento tenha sido confirmado: um agendamento ainda `SCHEDULED` precisa ser confirmado antes.
+
+**Estados finais:** `COMPLETED`, `CANCELED` e `NO_SHOW` não aceitam nenhuma mudança, nem para correção. Antes de chegar a um deles, cada perfil pode mudar o status dentro do que lhe é permitido.
 
 **Início automático:** `IN_PROGRESS` é atribuído **só pelo sistema**. A cada minuto, todo agendamento `CONFIRMED` cujo horário de início já chegou (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) passa para `IN_PROGRESS`, sem ação de ninguém. Ninguém consegue escolher `IN_PROGRESS` em [`PATCH /appointments/:id/status`](#patch-appointmentsidstatus) (`400`). A mudança entra na [auditoria](#auditoria) como `Alterar status`, sem usuário e com "(automático)" na descrição. Agendamentos ainda `SCHEDULED` no horário de início continuam `SCHEDULED`.
 
@@ -2095,9 +2157,11 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 
 Avisos para o usuário logado, criados **pela própria API** quando algo acontece. Não há rota para criar notificações. Todas as rotas de `/notifications` exigem autenticação e valem para qualquer perfil, mas cada usuário só vê, marca e exclui **as próprias**: notificações de outra pessoa respondem `404`.
 
+Cada usuário recebe só as notificações ligadas ao seu perfil e às suas atividades: o profissional, as dos próprios agendamentos; administradores e recepcionistas, as ações dos profissionais.
+
 Os exemplos usam o profissional **Kenji Kishimoto** e a notificação de id `6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e`, sobre o [agendamento de exemplo](#agendamentos).
 
-**Quando são criadas** (sempre para o profissional do agendamento):
+**Para o profissional do agendamento:**
 
 | Evento                                                   | Tipo      | Título                  |
 | -------------------------------------------------------- | --------- | ----------------------- |
@@ -2110,8 +2174,17 @@ Os exemplos usam o profissional **Kenji Kishimoto** e a notificação de id `6e2
 | Agendamento cancelado                                    | `ERROR`   | Agendamento cancelado   |
 | Cliente não compareceu                                   | `WARNING` | Cliente não compareceu  |
 
+**Para administradores e recepcionistas** (todos os ativos), quando a mudança é feita por um **profissional**:
+
+| Evento                                              | Tipo      | Título                 |
+| --------------------------------------------------- | --------- | ---------------------- |
+| O profissional concluiu o atendimento               | `SUCCESS` | Atendimento concluído  |
+| O profissional marcou que o cliente não compareceu  | `WARNING` | Cliente não compareceu |
+
+A mensagem inclui o profissional, ex.: `"Mariana Costa — Coloração completa, 20/11/2026 às 14:00, com Kenji Kishimoto."`. Essas mesmas mudanças feitas por administradores ou recepcionistas não notificam a equipe.
+
 - Quem fez a mudança não é notificado sobre a própria ação (ex.: o profissional que marca "não compareceu").
-- Mudar só as observações, iniciar ou concluir um atendimento não gera notificação.
+- Mudar só as observações ou o início automático do atendimento não geram notificação. Concluir o atendimento só notifica a equipe, e só quando é o profissional quem conclui.
 - A mensagem traz o cliente, o serviço, a data e o horário, ex.: `"Mariana Costa — Coloração completa, 20/11/2026 às 14:00."`. Na remarcação, inclui também o que era antes.
 - Se a criação de uma notificação falhar, o agendamento não é afetado: a falha só fica registrada no log.
 - As notificações de um usuário são apagadas junto com ele.
@@ -2401,6 +2474,8 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 `GET /audit-logs` é paginado e filtra por usuário, módulo, ação e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
+
+`GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo. Veja [`GET /customers/:id/history`](#get-customersidhistory).
 
 `GET /users` não é paginado e retorna todos os usuários.
 
