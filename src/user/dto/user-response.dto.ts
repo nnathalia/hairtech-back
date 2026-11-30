@@ -25,7 +25,7 @@ export class UserResponseDto {
     // The example user is a receptionist (role example above), so the example here is null
     example: null,
     description:
-      'Especialidades e dias de atendimento. null para quem não é PROFESSIONAL ' +
+      'Especialidades, dias de atendimento e jornada de trabalho. null para quem não é PROFESSIONAL ' +
       '(formato completo em ProfessionalResponseDto).',
   })
   professional: ProfessionalResponseDto | null;

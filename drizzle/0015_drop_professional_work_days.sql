@@ -1,0 +1,1 @@
+DROP TABLE "professional_work_days" CASCADE;

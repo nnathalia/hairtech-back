@@ -4,12 +4,11 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
-  IsInt,
+  IsIn,
   IsOptional,
   IsUUID,
-  Max,
-  Min,
 } from 'class-validator';
+import { WEEK_DAYS, type WeekDay } from '../../common/week-days';
 
 export const MAX_SPECIALTIES = 50;
 
@@ -21,11 +20,18 @@ const SPECIALTY_IDS_DOC: ApiPropertyOptions = {
 };
 
 const WORK_DAYS_DOC: ApiPropertyOptions = {
-  type: [Number],
-  example: [1, 2, 3, 4, 5, 6],
+  enum: WEEK_DAYS,
+  isArray: true,
+  example: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'],
   description:
-    'Dias da semana em que o profissional pode atender (pelo menos um, sem repetir): ' +
-    '0 = domingo, 1 = segunda ... 6 = sábado',
+    'Dias da semana em que o profissional atende (pelo menos um, sem repetir). Cada dia ' +
+    'vira um dia da jornada de trabalho, com o horário do turno padrão.',
+};
+
+const DEFAULT_SHIFT_ID_DOC: ApiPropertyOptions = {
+  format: 'uuid',
+  example: '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c',
+  description: 'ID do turno padrão usado nos dias da jornada (veja GET /default-shifts)',
 };
 
 /** Rules shared by create (both lists required) and update (each list optional). */
@@ -49,11 +55,15 @@ function IsWorkDays(): PropertyDecorator {
     IsArray({ message: 'Os dias de atendimento devem ser uma lista' })(target, key);
     ArrayMinSize(1, { message: 'Selecione ao menos um dia de atendimento' })(target, key);
     ArrayUnique({ message: 'Há dias de atendimento repetidos' })(target, key);
-    const dayMessage = 'Cada dia de atendimento deve ser um número de 0 (domingo) a 6 (sábado)';
-    IsInt({ each: true, message: dayMessage })(target, key);
-    Min(0, { each: true, message: dayMessage })(target, key);
-    Max(6, { each: true, message: dayMessage })(target, key);
+    IsIn(WEEK_DAYS, {
+      each: true,
+      message: `Cada dia de atendimento deve ser um destes: ${WEEK_DAYS.join(', ')}`,
+    })(target, key);
   };
+}
+
+function IsDefaultShiftId(): PropertyDecorator {
+  return IsUUID('all', { message: 'O turno padrão deve ser um ID (UUID) válido' });
 }
 
 /** Professional data sent with POST /users when role is PROFESSIONAL. */
@@ -64,12 +74,16 @@ export class CreateProfessionalDto {
 
   @ApiProperty(WORK_DAYS_DOC)
   @IsWorkDays()
-  workDays: number[];
+  workDays: WeekDay[];
+
+  @ApiProperty(DEFAULT_SHIFT_ID_DOC)
+  @IsDefaultShiftId()
+  defaultShiftId: string;
 }
 
 /**
  * Professional data sent with PATCH /users/:id. Each list sent replaces the current one;
- * at least one of them must be sent (checked in UserService.update).
+ * at least one field must be sent (checked in UserService.update).
  */
 export class UpdateProfessionalDto {
   @ApiPropertyOptional({
@@ -82,9 +96,22 @@ export class UpdateProfessionalDto {
 
   @ApiPropertyOptional({
     ...WORK_DAYS_DOC,
-    description: `${WORK_DAYS_DOC.description}. Substitui a lista atual.`,
+    description:
+      'Substitui a lista atual (pelo menos um dia, sem repetir). Dias novos entram com o turno ' +
+      'padrão; dias que continuam mantêm o horário que já tinham; dias retirados saem da jornada.',
   })
   @IsOptional()
   @IsWorkDays()
-  workDays?: number[];
+  workDays?: WeekDay[];
+
+  @ApiPropertyOptional({
+    ...DEFAULT_SHIFT_ID_DOC,
+    description:
+      'Troca o turno padrão de todos os dias que usam turno padrão (dias com horário próprio ' +
+      'não mudam). Obrigatório quando workDays traz um dia novo e o profissional não tem ' +
+      'nenhum dia usando turno padrão.',
+  })
+  @IsOptional()
+  @IsDefaultShiftId()
+  defaultShiftId?: string;
 }

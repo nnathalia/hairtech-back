@@ -13,6 +13,7 @@ import { ObserveModule, observeOptions } from './config/observe';
 import { CategoryModule } from './category/category.module';
 import { CustomerModule } from './customer/customer.module';
 import { DatabaseModule } from './db/database.module';
+import { DefaultShiftModule } from './default-shift/default-shift.module';
 import { HealthModule } from './health/health.module';
 import { NotificationModule } from './notification/notification.module';
 import { ServiceModule } from './service/service.module';
@@ -38,6 +39,7 @@ import { UserModule } from './user/user.module';
     CustomerModule,
     CategoryModule,
     SpecialtyModule,
+    DefaultShiftModule,
     ServiceModule,
     AppointmentModule,
     NotificationModule,

@@ -54,13 +54,15 @@ export class AppointmentController {
     description:
       'Agenda um serviço para um cliente com um profissional. A duração e o valor são copiados ' +
       'do serviço. O profissional precisa estar ativo, ter a especialidade do serviço, atender ' +
-      'no dia da semana e estar livre no horário. Administradores e recepcionistas.',
+      'no dia da semana, ter o atendimento inteiro dentro do horário da jornada do dia e estar ' +
+      'livre no horário. Administradores e recepcionistas.',
   })
   @ApiCreatedResponse({ type: AppointmentResponseDto })
   @ApiBadRequestResponse({
     description:
       'Campos inválidos, cliente/serviço/profissional inexistente ou inativo, profissional sem a ' +
-      'especialidade ou que não atende no dia, ou data/horário no passado',
+      'especialidade ou que não atende no dia, horário fora da jornada do profissional, ou ' +
+      'data/horário no passado',
   })
   @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
   @ApiConflictResponse({ description: 'O profissional já tem um agendamento nesse horário' })
@@ -118,7 +120,7 @@ export class AppointmentController {
   @ApiBadRequestResponse({
     description:
       'ID ou campos inválidos, nenhum campo enviado, agendamento que não pode mais ser editado ' +
-      'ou regra de agendamento violada',
+      'ou regra de agendamento violada (inclusive horário fora da jornada do profissional)',
   })
   @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
   @ApiNotFoundResponse({ description: 'Agendamento não encontrado' })

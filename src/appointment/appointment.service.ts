@@ -13,7 +13,8 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { SessionUser } from '../auth/types/jwt-payload';
 import { paginationMeta } from '../common/dto/pagination.dto';
 import { emptyToNull } from '../common/transforms';
-import { dayOfWeek, localDateTime } from '../common/validators/date-time';
+import { localDateTime } from '../common/validators/date-time';
+import { isoDayOfWeek } from '../common/week-days';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isExclusionViolation, isForeignKeyViolation } from '../db/pg-errors';
@@ -22,9 +23,10 @@ import {
   customers,
   professionals,
   professionalSpecialties,
-  professionalWorkDays,
+  defaultShifts,
   services,
   users,
+  workSchedules,
 } from '../db/schema';
 import type { AppointmentStatus } from '../db/schema';
 import {
@@ -46,6 +48,7 @@ import type {
   AppointmentResponseDto,
 } from './dto/appointment-response.dto';
 import type { ListAppointmentsQueryDto } from './dto/list-appointments-query.dto';
+import { fitsWorkHours } from './work-hours';
 
 const NOT_FOUND = 'Agendamento não encontrado';
 const TIME_TAKEN = 'O profissional já tem um agendamento nesse horário';
@@ -285,7 +288,8 @@ export class AppointmentService {
 
   /**
    * Booking rules: the customer exists; the service exists (and is active, when chosen now);
-   * the professional exists, is active, has the service's specialty and works that weekday;
+   * the professional exists, is active, has the service's specialty, works that weekday and the
+   * whole appointment fits in their hours for the day (own hours or the default shift's);
    * the date and time aren't in the past; and the professional is free for the whole duration.
    * Returns the service's duration and price, which the appointment copies.
    */
@@ -343,13 +347,18 @@ export class AppointmentService {
           ),
         )
         .limit(1),
+      // The day's hours: its own, or else those of the default shift it uses
       this.db
-        .select({ id: professionalWorkDays.id })
-        .from(professionalWorkDays)
+        .select({
+          start: sql<string>`coalesce(${workSchedules.startTime}, ${defaultShifts.startTime})`,
+          end: sql<string>`coalesce(${workSchedules.endTime}, ${defaultShifts.endTime})`,
+        })
+        .from(workSchedules)
+        .leftJoin(defaultShifts, eq(workSchedules.defaultShiftId, defaultShifts.id))
         .where(
           and(
-            eq(professionalWorkDays.professionalId, booking.professionalId),
-            eq(professionalWorkDays.dayOfWeek, dayOfWeek(booking.date)),
+            eq(workSchedules.professionalId, booking.professionalId),
+            eq(workSchedules.dayOfWeek, isoDayOfWeek(booking.date)),
           ),
         )
         .limit(1),
@@ -374,6 +383,13 @@ export class AppointmentService {
     }
     if (!worksThatDay.length) {
       throw new BadRequestException('O profissional não atende neste dia da semana');
+    }
+    const { start, end } = worksThatDay[0];
+    if (!fitsWorkHours(booking.startTime, durationMinutes, start, end)) {
+      throw new BadRequestException(
+        `O horário fica fora da jornada do profissional neste dia ` +
+          `(${toHHMM(start)} às ${toHHMM(end)})`,
+      );
     }
     if (conflict.length) throw new ConflictException(TIME_TAKEN);
 
