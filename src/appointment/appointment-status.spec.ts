@@ -11,9 +11,7 @@ import {
 describe('appointment status rules', () => {
   it.each<[AppointmentStatus, AppointmentStatus]>([
     ['SCHEDULED', 'CONFIRMED'],
-    ['SCHEDULED', 'IN_PROGRESS'],
     ['SCHEDULED', 'CANCELED'],
-    ['SCHEDULED', 'NO_SHOW'],
     ['CONFIRMED', 'IN_PROGRESS'],
     ['CONFIRMED', 'CANCELED'],
     ['CONFIRMED', 'NO_SHOW'],
@@ -24,6 +22,10 @@ describe('appointment status rules', () => {
 
   it.each<[AppointmentStatus, AppointmentStatus]>([
     ['CONFIRMED', 'SCHEDULED'],
+    // RN40: the service only starts from CONFIRMED
+    ['SCHEDULED', 'IN_PROGRESS'],
+    // RN47: no-show only from CONFIRMED
+    ['SCHEDULED', 'NO_SHOW'],
     ['IN_PROGRESS', 'CANCELED'],
     ['IN_PROGRESS', 'NO_SHOW'],
     ['SCHEDULED', 'COMPLETED'],
@@ -38,8 +40,8 @@ describe('appointment status rules', () => {
     }
   });
 
-  it('lets professionals set only the statuses of the service itself', () => {
-    expect(PROFESSIONAL_STATUSES).toEqual(['IN_PROGRESS', 'COMPLETED', 'NO_SHOW']);
+  it('lets professionals only complete or record a no-show (RN14)', () => {
+    expect(PROFESSIONAL_STATUSES).toEqual(['COMPLETED', 'NO_SHOW']);
   });
 
   it('lets only scheduled and confirmed appointments be edited', () => {
