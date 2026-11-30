@@ -127,7 +127,9 @@ export class CustomerController {
   @ApiBadRequestResponse({ description: 'ID inválido' })
   @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
   @ApiNotFoundResponse({ description: 'Cliente não encontrado' })
-  @ApiConflictResponse({ description: 'Cliente possui histórico ou agendamentos' })
+  @ApiConflictResponse({
+    description: 'Cliente com agendamentos. A mensagem diz quantos agendamentos impedem a exclusão',
+  })
   remove(@UuidParam() id: string): Promise<void> {
     return this.customerService.remove(id);
   }

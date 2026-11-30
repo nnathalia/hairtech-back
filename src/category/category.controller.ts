@@ -115,7 +115,10 @@ export class CategoryController {
   @ApiBadRequestResponse({ description: 'ID inválido' })
   @ApiForbiddenResponse({ description: 'Apenas administradores' })
   @ApiNotFoundResponse({ description: 'Categoria não encontrada' })
-  @ApiConflictResponse({ description: 'Categoria possui serviços vinculados' })
+  @ApiConflictResponse({
+    description:
+      'Categoria com serviços vinculados. A mensagem diz quantos são e quais (até 5 nomes)',
+  })
   remove(@UuidParam() id: string): Promise<void> {
     return this.categoryService.remove(id);
   }
