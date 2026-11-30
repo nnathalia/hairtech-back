@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { compare } from 'bcryptjs';
 import { SQL } from 'drizzle-orm';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { DrizzleDB } from '../db/database.constants';
@@ -8,6 +7,7 @@ import type { User } from '../db/schema';
 import type { DefaultShiftService } from '../default-shift/default-shift.service';
 import type { ProfessionalResponseDto } from '../professional/dto/professional-response.dto';
 import type { ProfessionalService } from '../professional/professional.service';
+import type { UpdateUserDto } from './dto/update-user.dto';
 import { UserService } from './user.service';
 
 const ADMIN_ID = '3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f';
@@ -53,11 +53,13 @@ describe('UserService.update', () => {
   const updateProfessional = jest.fn();
   const assertSpecialtiesExist = jest.fn();
   const assertShiftExists = jest.fn();
+  const countAppointments = jest.fn();
 
   beforeEach(() => {
     saved = undefined;
     updateError = undefined;
     revokeAll.mockReset();
+    countAppointments.mockReset().mockResolvedValue(0);
     updateProfessional.mockReset();
     assertSpecialtiesExist.mockReset().mockResolvedValue(undefined);
     assertShiftExists.mockReset().mockResolvedValue(undefined);
@@ -65,6 +67,10 @@ describe('UserService.update', () => {
     // db.update(users).set(changes).where(...).returning(), inside db.transaction(...)
     const db: Record<string, unknown> = {
       transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
+      // Upcoming appointments of a professional (RN38)
+      $count: countAppointments,
+      // Subquery with the professional profile id (only built, never awaited)
+      select: () => ({ from: () => ({ where: () => ({}) }) }),
       update: () => ({
         set: (changes: Record<string, unknown>) => ({
           where: () => ({
@@ -81,7 +87,7 @@ describe('UserService.update', () => {
     service = new UserService(
       db as unknown as DrizzleDB,
       { revokeAll } as unknown as AccessTokenService,
-      new ConfigService(),
+      new ConfigService({ APP_TIME_ZONE: 'America/Sao_Paulo' }),
       {
         update: updateProfessional,
         assertSpecialtiesExist,
@@ -109,26 +115,26 @@ describe('UserService.update', () => {
   });
 
   it('never returns the password hash', async () => {
-    const result = await service.update(ANA.id, { password: 'Tesoura#2027' }, ADMIN_ID);
+    const result = await service.update(ANA.id, { name: 'Ana Souza Lima' }, ADMIN_ID);
     expect(result).not.toHaveProperty('passwordHash');
   });
 
-  it('hashes the new password, signs the user out and revokes pending tokens', async () => {
-    await service.update(ANA.id, { password: 'Tesoura#2027' }, ADMIN_ID);
-
-    expect(saved?.passwordHash).not.toBe('Tesoura#2027');
-    expect(await compare('Tesoura#2027', String(saved?.passwordHash))).toBe(true);
-    // session_version + 1: login tokens issued before stop working
-    expect(saved?.sessionVersion).toBeInstanceOf(SQL);
-    expect(revokeAll).toHaveBeenCalledWith(ANA.id);
+  it('never changes the password, even if one slips through (RN03)', async () => {
+    const dto = { name: 'Ana Souza Lima', password: 'Tesoura2027' } as UpdateUserDto;
+    await service.update(ANA.id, dto, ADMIN_ID);
+    expect(saved).toEqual({ name: 'Ana Souza Lima' });
+    expect(revokeAll).not.toHaveBeenCalled();
   });
 
-  it('deactivates the user and revokes pending tokens', async () => {
+  it('deactivates the user, signs them out and revokes pending tokens', async () => {
     const result = await service.update(ANA.id, { active: false }, ADMIN_ID);
 
     expect(result.active).toBe(false);
+    // session_version + 1: login tokens issued before stop working
     expect(saved?.sessionVersion).toBeInstanceOf(SQL);
     expect(revokeAll).toHaveBeenCalledWith(ANA.id);
+    // Only professionals have appointments to check
+    expect(countAppointments).not.toHaveBeenCalled();
   });
 
   it('reactivates the user without revoking tokens', async () => {
@@ -149,9 +155,9 @@ describe('UserService.update', () => {
     );
   });
 
-  it('lets an admin edit their own name, e-mail and password', async () => {
+  it('lets an admin edit their own name and e-mail', async () => {
     await expect(
-      service.update(ADMIN_ID, { name: 'Administrador', password: 'Tesoura#2027' }, ADMIN_ID),
+      service.update(ADMIN_ID, { name: 'Administrador', email: 'admin@exemplo.com' }, ADMIN_ID),
     ).resolves.toBeDefined();
   });
 
@@ -247,6 +253,31 @@ describe('UserService.update', () => {
       await expect(service.update(KENJI.id, { professional: {} }, ADMIN_ID)).rejects.toThrow(
         new BadRequestException('Informe ao menos um campo para atualizar'),
       );
+    });
+
+    it('does not deactivate a professional with upcoming appointments (RN38)', async () => {
+      countAppointments.mockResolvedValue(2);
+      await expect(service.update(KENJI.id, { active: false }, ADMIN_ID)).rejects.toThrow(
+        new ConflictException(
+          'Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) ' +
+            'e não pode ser inativado. Cancele ou transfira esses agendamentos antes.',
+        ),
+      );
+      expect(saved).toBeUndefined();
+      expect(revokeAll).not.toHaveBeenCalled();
+    });
+
+    it('deactivates a professional without upcoming appointments', async () => {
+      countAppointments.mockResolvedValue(0);
+      await service.update(KENJI.id, { active: false }, ADMIN_ID);
+      expect(countAppointments).toHaveBeenCalled();
+      expect(saved?.active).toBe(false);
+    });
+
+    it('does not check appointments when the professional is already inactive', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue({ ...KENJI, active: false });
+      await service.update(KENJI.id, { active: false }, ADMIN_ID);
+      expect(countAppointments).not.toHaveBeenCalled();
     });
 
     it('answers 400 when a specialty is deleted while saving', async () => {

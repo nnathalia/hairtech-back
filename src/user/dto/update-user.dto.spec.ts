@@ -15,7 +15,6 @@ describe('UpdateUserDto', () => {
   it('accepts any subset of the editable fields', () => {
     expect(validate({ name: 'Ana Souza Lima' }).messages).toEqual([]);
     expect(validate({ email: 'Ana.Lima@Exemplo.com' }).messages).toEqual([]);
-    expect(validate({ password: 'Tesoura#2027' }).messages).toEqual([]);
     expect(validate({ active: false }).messages).toEqual([]);
     expect(validate({}).messages).toEqual([]);
   });
@@ -26,18 +25,17 @@ describe('UpdateUserDto', () => {
     expect(dto.email).toBe('ana.lima@exemplo.com');
   });
 
-  it('applies the same rules as create user and password', () => {
+  it('applies the same rules as create user', () => {
     expect(validate({ name: 'Ana 2' }).messages).toContain('Nome com caracteres inválidos');
     expect(validate({ email: 'joão@exemplo.com' }).messages).toContain(
       'E-mail com caracteres inválidos',
     );
-    expect(validate({ password: 'fraca' }).messages).toEqual(
-      expect.arrayContaining([
-        'A senha deve ter pelo menos 8 caracteres',
-        'A senha deve ter pelo menos uma letra maiúscula',
-        'A senha deve ter pelo menos um número',
-      ]),
-    );
+  });
+
+  it('does not accept a password: the admin never sets it (RN03)', () => {
+    const { dto, messages } = validate({ name: 'Ana Souza', password: 'Tesoura2027' });
+    expect(messages).toEqual([]);
+    expect(dto).not.toHaveProperty('password');
   });
 
   it('only accepts a boolean status', () => {

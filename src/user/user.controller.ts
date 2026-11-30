@@ -63,13 +63,14 @@ export class UserController {
   @ApiOperation({
     summary: 'Editar usuário',
     description:
-      'Edita nome, e-mail, senha, status e, para profissionais, especialidades, dias de ' +
+      'Edita nome, e-mail, status e, para profissionais, especialidades, dias de ' +
       'atendimento e turno padrão (cada lista enviada substitui a atual; dias que continuam ' +
       'mantêm o horário, dias novos usam o turno padrão, e trocar o turno muda só os dias que ' +
       'usam turno padrão). Envie só os campos que vão mudar ' +
-      '(pelo menos um). Com "active": false o acesso é bloqueado na hora. Trocar a senha ou ' +
-      'inativar encerra as sessões abertas do usuário (ele precisa fazer login de novo) e ' +
-      'invalida os tokens pendentes de primeiro acesso e de recuperação de senha.',
+      '(pelo menos um). A senha não é editável aqui: só o próprio usuário a define. Com ' +
+      '"active": false o acesso é bloqueado na hora, as sessões abertas do usuário são ' +
+      'encerradas e os tokens pendentes de primeiro acesso e de recuperação de senha são ' +
+      'invalidados. Profissionais com agendamentos futuros não podem ser inativados.',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponseDto })
@@ -82,8 +83,9 @@ export class UserController {
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
   @ApiConflictResponse({
     description:
-      'E-mail já cadastrado, edição simultânea do mesmo usuário, ou a mudança na jornada ' +
-      'deixaria agendamentos futuros fora dela (dia retirado ou troca de turno)',
+      'E-mail já cadastrado, edição simultânea do mesmo usuário, a mudança na jornada ' +
+      'deixaria agendamentos futuros fora dela (dia retirado ou troca de turno), ou ' +
+      'profissional com agendamentos futuros sendo inativado',
   })
   update(
     @UuidParam() id: string,
