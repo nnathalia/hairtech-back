@@ -11,16 +11,23 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
 
 /**
  * Allowed status changes. SCHEDULED -> CONFIRMED -> IN_PROGRESS -> COMPLETED. IN_PROGRESS only
- * from CONFIRMED (RN40) and NO_SHOW only from CONFIRMED (RN47); CANCELED before the service
- * starts. COMPLETED, CANCELED and NO_SHOW are final.
+ * from CONFIRMED (RN40); CANCELED before the service starts. COMPLETED, CANCELED and NO_SHOW
+ * are final.
  *
- * TODO(RN40): CONFIRMED -> IN_PROGRESS must happen automatically when the start time is
- * reached. Until that job exists, ADMIN and RECEPTIONIST still make it by hand.
+ * NO_SHOW comes from CONFIRMED or IN_PROGRESS, but only once the start time has come
+ * (AppointmentService.updateStatus checks the time): since the start is automatic, the
+ * appointment is usually In progress when the salon finds out the customer didn't come, and
+ * before the start time a customer who won't come is a cancellation. Decided by the product
+ * owner on 2026-11-30, replacing the RN47 text "uma vez iniciado o atendimento, o não
+ * comparecimento deixa de ser possível".
+ *
+ * CONFIRMED -> IN_PROGRESS is made only by the system, when the start time is reached
+ * (AppointmentScheduler, RN40): see AUTOMATIC_STATUSES.
  */
 export const STATUS_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {
   SCHEDULED: ['CONFIRMED', 'CANCELED'],
   CONFIRMED: ['IN_PROGRESS', 'CANCELED', 'NO_SHOW'],
-  IN_PROGRESS: ['COMPLETED'],
+  IN_PROGRESS: ['COMPLETED', 'NO_SHOW'],
   COMPLETED: [],
   CANCELED: [],
   NO_SHOW: [],
@@ -31,6 +38,9 @@ export const STATUS_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> 
  * or record the no-show. They never confirm, cancel or start it (the start is automatic, RN40).
  */
 export const PROFESSIONAL_STATUSES: AppointmentStatus[] = ['COMPLETED', 'NO_SHOW'];
+
+/** Statuses only the system sets (RN40): nobody can choose them in PATCH /appointments/:id/status. */
+export const AUTOMATIC_STATUSES: AppointmentStatus[] = ['IN_PROGRESS'];
 
 /** Appointments that can still be edited (date, time, service...). */
 export const EDITABLE_STATUSES: AppointmentStatus[] = ['SCHEDULED', 'CONFIRMED'];

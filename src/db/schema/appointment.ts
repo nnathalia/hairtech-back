@@ -16,8 +16,9 @@ import { professionals } from './professional';
 import { services } from './service';
 
 /**
- * SCHEDULED -> CONFIRMED -> IN_PROGRESS -> COMPLETED. CANCELED and NO_SHOW come from SCHEDULED
- * or CONFIRMED. COMPLETED, CANCELED and NO_SHOW are final (see appointment-status.ts).
+ * SCHEDULED -> CONFIRMED -> IN_PROGRESS -> COMPLETED. CANCELED comes from SCHEDULED or
+ * CONFIRMED; NO_SHOW from CONFIRMED or IN_PROGRESS. COMPLETED, CANCELED and NO_SHOW are final
+ * (see appointment-status.ts).
  */
 export const appointmentStatusEnum = pgEnum('appointment_status', [
   'SCHEDULED',

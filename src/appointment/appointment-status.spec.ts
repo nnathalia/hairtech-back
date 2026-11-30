@@ -16,6 +16,8 @@ describe('appointment status rules', () => {
     ['CONFIRMED', 'CANCELED'],
     ['CONFIRMED', 'NO_SHOW'],
     ['IN_PROGRESS', 'COMPLETED'],
+    // The start is automatic, so the no-show is usually found out after it
+    ['IN_PROGRESS', 'NO_SHOW'],
   ])('allows %s -> %s', (from, to) => {
     expect(canChangeStatus(from, to)).toBe(true);
   });
@@ -24,10 +26,9 @@ describe('appointment status rules', () => {
     ['CONFIRMED', 'SCHEDULED'],
     // RN40: the service only starts from CONFIRMED
     ['SCHEDULED', 'IN_PROGRESS'],
-    // RN47: no-show only from CONFIRMED
+    // RN47: no-show only once confirmed
     ['SCHEDULED', 'NO_SHOW'],
     ['IN_PROGRESS', 'CANCELED'],
-    ['IN_PROGRESS', 'NO_SHOW'],
     ['SCHEDULED', 'COMPLETED'],
     ['SCHEDULED', 'SCHEDULED'],
   ])('rejects %s -> %s', (from, to) => {

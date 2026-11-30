@@ -46,7 +46,7 @@ export class NotificationListener {
   private async notify(
     eventName: string,
     drafts: NotificationDraft[],
-    actorUserId: string,
+    actorUserId: string | null,
   ): Promise<void> {
     try {
       await this.notificationService.notifyProfessionals(drafts, actorUserId);

@@ -29,9 +29,13 @@ export class NotificationService {
 
   /**
    * Creates the drafts for the users behind the professional profiles, skipping whoever made
-   * the change (nobody is notified about their own action).
+   * the change (nobody is notified about their own action). actorUserId is null for changes
+   * the system makes by itself.
    */
-  async notifyProfessionals(drafts: NotificationDraft[], actorUserId: string): Promise<void> {
+  async notifyProfessionals(
+    drafts: NotificationDraft[],
+    actorUserId: string | null,
+  ): Promise<void> {
     if (!drafts.length) return;
     const owners = await this.db
       .select({ id: professionals.id, userId: professionals.userId })

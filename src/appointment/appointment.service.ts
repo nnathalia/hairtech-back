@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -29,8 +30,10 @@ import {
   workSchedules,
 } from '../db/schema';
 import type { AppointmentStatus } from '../db/schema';
+import { AuditService } from '../audit/audit.service';
 import {
   ACTIVE_STATUSES,
+  AUTOMATIC_STATUSES,
   canChangeStatus,
   EDITABLE_STATUSES,
   PROFESSIONAL_STATUSES,
@@ -77,10 +80,13 @@ function addMinutes(time: string, minutes: number): string {
  */
 @Injectable()
 export class AppointmentService {
+  private readonly logger = new Logger(AppointmentService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly config: ConfigService,
     private readonly events: EventEmitter2,
+    private readonly audit: AuditService,
   ) {}
 
   async create(dto: CreateAppointmentDto, user: SessionUser): Promise<AppointmentResponseDto> {
@@ -243,19 +249,35 @@ export class AppointmentService {
   ): Promise<AppointmentResponseDto> {
     const current = await this.findRaw(id);
 
-    if (user.role === 'PROFESSIONAL') {
-      if (current.professionalId !== (await this.ownProfessionalId(user))) {
-        throw new NotFoundException(NOT_FOUND);
-      }
-      if (!PROFESSIONAL_STATUSES.includes(status)) {
-        throw new ForbiddenException(
-          'Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu',
-        );
-      }
+    // Someone else's appointment doesn't exist for a professional (404 before anything else)
+    if (
+      user.role === 'PROFESSIONAL' &&
+      current.professionalId !== (await this.ownProfessionalId(user))
+    ) {
+      throw new NotFoundException(NOT_FOUND);
+    }
+    // Same answer for every profile: nobody chooses In progress (RN40)
+    if (AUTOMATIC_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        'O status Em andamento é atribuído automaticamente no horário de início do agendamento',
+      );
+    }
+    if (user.role === 'PROFESSIONAL' && !PROFESSIONAL_STATUSES.includes(status)) {
+      throw new ForbiddenException(
+        'Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu',
+      );
     }
     if (!canChangeStatus(current.status, status)) {
       throw new BadRequestException(
         `Não é possível mudar o status de ${STATUS_LABELS[current.status]} para ${STATUS_LABELS[status]}`,
+      );
+    }
+    // No-show only once the start time has come; before it, a customer who won't come is a
+    // cancellation (so a professional can't free their agenda in advance, RN14)
+    if (status === 'NO_SHOW' && !this.hasStarted(current.date, current.startTime)) {
+      throw new BadRequestException(
+        'Não compareceu só pode ser marcado a partir do horário de início do agendamento. ' +
+          'Antes disso, cancele o agendamento',
       );
     }
 
@@ -278,6 +300,65 @@ export class AppointmentService {
       actorUserId: user.sub,
     } satisfies AppointmentStatusChangedEvent);
     return appointment;
+  }
+
+  /**
+   * RN40: moves every CONFIRMED appointment whose start time has been reached (in the salon's
+   * time zone) to IN_PROGRESS, and returns how many. Run every minute by AppointmentScheduler.
+   *
+   * A single UPDATE ... WHERE status = 'CONFIRMED' changes each appointment once, even with
+   * several instances of the API running the job at the same time: only the instance whose
+   * UPDATE changed the row gets it back, so events and audit entries are not duplicated.
+   */
+  async startDue(): Promise<number> {
+    const now = this.now();
+    const started = await this.db
+      .update(appointments)
+      .set({ status: 'IN_PROGRESS' })
+      .where(
+        and(
+          eq(appointments.status, 'CONFIRMED'),
+          sql`(${appointments.date} + ${appointments.startTime}) <= (${now.date}::date + ${now.time}::time)`,
+        ),
+      )
+      .returning({ id: appointments.id });
+
+    // The UPDATE is already saved: one appointment failing here must not cost the others
+    // their event and audit entry
+    for (const { id } of started) {
+      try {
+        const appointment = await this.findById(id);
+        this.events.emit(AppointmentEvents.STATUS_CHANGED, {
+          appointment,
+          from: 'CONFIRMED',
+          to: 'IN_PROGRESS',
+          actorUserId: null,
+        } satisfies AppointmentStatusChangedEvent);
+        // Same description as the manual status change, marked as made by the system
+        await this.audit.record({
+          userId: null,
+          module: 'Agendamentos',
+          action: 'Alterar status',
+          description:
+            `${appointment.customer.name} — ${appointment.service.name}, ` +
+            `${appointment.date} ${appointment.startTime} (${appointment.id}) — ` +
+            `novo status: ${STATUS_LABELS.IN_PROGRESS} (automático)`,
+        });
+      } catch (error) {
+        // Only the id: the appointment carries customer names, which stay out of the logs
+        this.logger.error(
+          `Agendamento ${id} iniciado, mas o evento ou a auditoria falhou`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+    return started.length;
+  }
+
+  /** Whether the appointment's start time has come, in the salon's time zone. */
+  private hasStarted(date: string, startTime: string): boolean {
+    const now = this.now();
+    return `${date} ${toHHMM(startTime)}` <= `${now.date} ${now.time}`;
   }
 
   /** The salon's current date and time (APP_TIME_ZONE). */

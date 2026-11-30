@@ -4,7 +4,8 @@ import type { AppointmentResponseDto } from './dto/appointment-response.dto';
 /**
  * Events the appointment module emits (with @nestjs/event-emitter) after a change is saved.
  * Other modules react to them (e.g. notifications) without the appointment module knowing.
- * actorUserId is who made the change, so nobody is notified about their own action.
+ * actorUserId is who made the change, so nobody is notified about their own action. It is null
+ * for status changes the system makes by itself (e.g. the automatic start, RN40).
  */
 export const AppointmentEvents = {
   CREATED: 'appointment.created',
@@ -27,5 +28,5 @@ export interface AppointmentStatusChangedEvent {
   appointment: AppointmentResponseDto;
   from: AppointmentStatus;
   to: AppointmentStatus;
-  actorUserId: string;
+  actorUserId: string | null;
 }
