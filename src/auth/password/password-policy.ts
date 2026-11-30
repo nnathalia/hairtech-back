@@ -1,7 +1,8 @@
 import { containsEmoji } from '../../common/validators/emoji';
 
 /**
- * Password rules: at least 8 characters, one uppercase letter, one number and one special character.
+ * Password rules (RN36): at least 8 characters, one uppercase letter, one lowercase letter and
+ * one number.
  */
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_BYTES = 72; // bcrypt ignores anything past 72 bytes
@@ -15,12 +16,12 @@ export const PASSWORD_RULES: { name: string; pattern: RegExp; message: string }[
     pattern: /\p{Lu}/u,
     message: 'A senha deve ter pelo menos uma letra maiúscula',
   },
-  { name: 'passwordNumber', pattern: /\d/, message: 'A senha deve ter pelo menos um número' },
   {
-    name: 'passwordSpecial',
-    pattern: /[^\p{L}\p{N}\s]/u,
-    message: 'A senha deve ter pelo menos um caractere especial (ex.: ! @ # $ %)',
+    name: 'passwordLowercase',
+    pattern: /\p{Ll}/u,
+    message: 'A senha deve ter pelo menos uma letra minúscula',
   },
+  { name: 'passwordNumber', pattern: /\d/, message: 'A senha deve ter pelo menos um número' },
 ];
 
 /** Returns the list of problems with the password (empty when it follows every rule). */

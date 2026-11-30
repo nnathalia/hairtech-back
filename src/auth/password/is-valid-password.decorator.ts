@@ -5,7 +5,7 @@ import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, PASSWORD_RULES } from './passw
 
 export const PASSWORD_DESCRIPTION =
   `Mínimo de ${PASSWORD_MIN_LENGTH} caracteres, com pelo menos uma letra maiúscula, ` +
-  'um número e um caractere especial. Emojis não são permitidos.';
+  'uma letra minúscula e um número. Emojis não são permitidos.';
 
 /**
  * Password that follows the password policy. Each rule is its own validator (with its own
