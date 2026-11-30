@@ -23,7 +23,9 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+import type { SessionUser } from '../auth/types/jwt-payload';
 import { UuidParam } from '../common/decorators/uuid-param.decorator';
 import { CustomerService } from './customer.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -33,8 +35,8 @@ import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { Audit } from '../audit/audit.decorator';
 
 /**
- * Any logged-in user can read customers (professionals need to know who they'll serve).
- * Only ADMIN and RECEPTIONIST can create, edit and delete.
+ * Any logged-in user can read customers, but a professional only sees those of their own
+ * appointments (RN07). Only ADMIN and RECEPTIONIST can create, edit and delete.
  */
 @ApiTags('Clientes')
 @ApiBearerAuth()
@@ -63,25 +65,31 @@ export class CustomerController {
     summary: 'Listar clientes',
     description:
       'Lista os clientes em ordem alfabética, com paginação e busca opcional por nome ou ' +
-      'telefone. Disponível para qualquer usuário logado.',
+      'telefone. Qualquer usuário logado; profissionais veem só os clientes dos próprios ' +
+      'agendamentos.',
   })
   @ApiOkResponse({ type: CustomerListResponseDto })
   @ApiBadRequestResponse({ description: 'Parâmetros de busca ou paginação inválidos' })
-  findAll(@Query() query: ListCustomersQueryDto): Promise<CustomerListResponseDto> {
-    return this.customerService.findAll(query);
+  findAll(
+    @Query() query: ListCustomersQueryDto,
+    @CurrentUser() user: SessionUser,
+  ): Promise<CustomerListResponseDto> {
+    return this.customerService.findAll(query, user);
   }
 
   @Get(':id')
   @ApiOperation({
     summary: 'Ver cliente',
-    description: 'Retorna os dados de um cliente. Disponível para qualquer usuário logado.',
+    description:
+      'Retorna os dados de um cliente. Qualquer usuário logado; profissionais só veem os ' +
+      'clientes dos próprios agendamentos (os demais respondem 404).',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: CustomerResponseDto })
   @ApiBadRequestResponse({ description: 'ID inválido' })
   @ApiNotFoundResponse({ description: 'Cliente não encontrado' })
-  findOne(@UuidParam() id: string): Promise<CustomerResponseDto> {
-    return this.customerService.findOne(id);
+  findOne(@UuidParam() id: string, @CurrentUser() user: SessionUser): Promise<CustomerResponseDto> {
+    return this.customerService.findOne(id, user);
   }
 
   @Patch(':id')
