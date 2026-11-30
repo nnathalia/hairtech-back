@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessTokenModule } from './access-token/access-token.module';
 import { AppointmentModule } from './appointment/appointment.module';
@@ -29,6 +30,8 @@ import { UserModule } from './user/user.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     // Events inside the app (e.g. appointment changes that create notifications)
     EventEmitterModule.forRoot(),
+    // Scheduled jobs (e.g. the automatic start of confirmed appointments, RN40)
+    ScheduleModule.forRoot(),
     DatabaseModule,
     // Global: the audit trail is written by AuthService and by the @Audit interceptor
     AuditModule,

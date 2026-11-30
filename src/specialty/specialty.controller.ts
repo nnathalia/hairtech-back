@@ -115,7 +115,11 @@ export class SpecialtyController {
   @ApiBadRequestResponse({ description: 'ID inválido' })
   @ApiForbiddenResponse({ description: 'Apenas administradores' })
   @ApiNotFoundResponse({ description: 'Especialidade não encontrada' })
-  @ApiConflictResponse({ description: 'Especialidade em uso' })
+  @ApiConflictResponse({
+    description:
+      'Especialidade em uso. A mensagem diz quantos serviços e profissionais a usam e quais ' +
+      '(até 5 nomes de cada)',
+  })
   remove(@UuidParam() id: string): Promise<void> {
     return this.specialtyService.remove(id);
   }

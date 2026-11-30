@@ -121,7 +121,10 @@ export class ServiceController {
   @ApiBadRequestResponse({ description: 'ID inválido' })
   @ApiForbiddenResponse({ description: 'Apenas administradores' })
   @ApiNotFoundResponse({ description: 'Serviço não encontrado' })
-  @ApiConflictResponse({ description: 'Serviço em uso' })
+  @ApiConflictResponse({
+    description:
+      'Serviço com agendamentos. A mensagem diz quantos impedem a exclusão; inative o serviço',
+  })
   remove(@UuidParam() id: string): Promise<void> {
     return this.serviceService.remove(id);
   }

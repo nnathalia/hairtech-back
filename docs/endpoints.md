@@ -9,7 +9,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | Recurso                                    | Rotas                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Saúde](#saúde)                            | [`GET /health`](#get-health)                                                                                                                                                                                                                                                                                    |
-| [Autenticação](#endpoints-de-autenticação) | [`POST /auth/login`](#post-authlogin)<br>[`GET /auth/me`](#get-authme)<br>[`POST /auth/logout`](#post-authlogout)<br>[`POST /auth/first-access`](#post-authfirst-access)<br>[`POST /auth/forgot-password`](#post-authforgot-password)<br>[`POST /auth/reset-password`](#post-authreset-password)                |
+| [Autenticação](#endpoints-de-autenticação) | [`POST /auth/login`](#post-authlogin)<br>[`GET /auth/me`](#get-authme)<br>[`POST /auth/logout`](#post-authlogout)<br>[`POST /auth/change-password`](#post-authchange-password)<br>[`POST /auth/first-access`](#post-authfirst-access)<br>[`POST /auth/forgot-password`](#post-authforgot-password)<br>[`POST /auth/reset-password`](#post-authreset-password)                |
 | [Usuários](#usuários)                      | [`POST /users`](#post-users)<br>[`GET /users`](#get-users)<br>[`PATCH /users/:id`](#patch-usersid)<br>[`DELETE /users/:id`](#delete-usersid)                                                                                                                                                                    |
 | [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                                        |
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                                              |
@@ -120,7 +120,15 @@ curl -X POST http://localhost:3000/auth/login \
 | `400`  | E-mail ou senha em formato inválido, ou `rememberMe` que não seja booleano (`"Manter conectado inválido"`) |
 | `401`  | E-mail ou senha incorretos (`"E-mail ou senha inválidos"`)                                                 |
 | `403`  | Usuário inativo                                                                                            |
-| `429`  | Mais de 5 tentativas por minuto                                                                            |
+| `429`  | Mais de 5 tentativas por minuto do mesmo IP                                                                |
+| `429`  | E-mail bloqueado após 5 falhas em 15 minutos (`"Muitas tentativas de login com este e-mail. Tente novamente em 15 minutos."`) |
+
+**Bloqueio por e-mail:** após **5 tentativas malsucedidas** para o mesmo e-mail em **15 minutos**, novas tentativas com esse e-mail são recusadas com `429` por **15 minutos**, mesmo com a senha certa. A mensagem diz quantos minutos faltam, e o bloqueio termina sozinho. A 5ª falha ainda recebe `401`; o bloqueio vale a partir da tentativa seguinte.
+
+- Contam como falha a senha errada e o e-mail não cadastrado (o bloqueio funciona igual para e-mails que não existem, para não revelar quais estão cadastrados). A senha certa de um usuário inativo não conta.
+- Um login com sucesso zera a contagem. Definir a senha pelo link de [primeiro acesso](#post-authfirst-access) ou de [recuperação](#post-authreset-password) também encerra o bloqueio.
+- O bloqueio é por e-mail, de qualquer IP, e se soma ao limite de 5 requisições por minuto por IP.
+- A janela de 15 minutos começa na primeira falha e recomeça depois que vence (não é deslizante). Tentativas feitas durante o bloqueio não o prolongam.
 
 ---
 
@@ -176,6 +184,56 @@ curl -X POST http://localhost:3000/auth/logout \
 | Status | Quando                                                                                                      |
 | ------ | ----------------------------------------------------------------------------------------------------------- |
 | `401`  | Token ausente, inválido ou expirado, ou sessão já encerrada (inclusive um segundo logout com o mesmo token) |
+
+---
+
+#### `POST /auth/change-password`
+
+O usuário logado troca a **própria** senha, informando a atual. Qualquer usuário logado, de qualquer perfil.
+
+Ao trocar a senha, **a sessão atual continua**, mas com um **token novo**: a resposta traz o novo `accessToken`, e o token antigo deixa de valer na hora. O front-end deve **substituir o token guardado pelo novo** (no mesmo lugar onde guardava o antigo); se continuar usando o antigo, recebe `401` (`"Sessão encerrada. Faça login novamente"`). O token novo expira quando o antigo expiraria, então o "manter conectado" continua valendo.
+
+As **outras sessões** do usuário (outros dispositivos) são encerradas, e os tokens pendentes de primeiro acesso e de recuperação de senha deixam de valer.
+
+A [auditoria](#auditoria) registra que a senha foi alterada (ação `Alterar senha`), ou que a tentativa falhou por senha atual incorreta (`Alterar senha falhou`), mas **nunca guarda a senha antiga nem a nova**.
+
+**Body:**
+
+| Campo             | Tipo   | Obrigatório | Descrição                                                                                                |
+| ----------------- | ------ | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `currentPassword` | string | Sim         | Senha atual                                                                                              |
+| `newPassword`     | string | Sim         | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha). Precisa ser diferente da atual |
+
+```bash
+curl -X POST http://localhost:3000/auth/change-password \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"currentPassword": "Cabelo2026", "newPassword": "Tesoura2027"}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "expiresIn": 86100
+}
+```
+
+| Campo         | Descrição                                                                                     |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `accessToken` | Novo token desta sessão. Substitui o antigo, que deixa de valer                               |
+| `expiresIn`   | Validade do novo token em segundos: o tempo que faltava para o token antigo expirar          |
+
+**Erros:**
+
+| Status | Quando                                                                                                                                       |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Campos ausentes ou inválidos, ou nova senha fora das regras (ex.: `"A senha deve ter pelo menos uma letra minúscula"`)                       |
+| `400`  | Senha atual incorreta (`"Senha atual incorreta"`). É `400`, e não `401`, para o front-end não confundir com sessão encerrada e deslogar o usuário |
+| `400`  | Nova senha igual à atual (`"A nova senha deve ser diferente da atual"`)                                                                      |
+| `401`  | Token ausente, inválido ou expirado, sessão encerrada, ou usuário inativo                                                                    |
+| `429`  | Mais de 5 tentativas por minuto                                                                                                              |
 
 ---
 
@@ -565,7 +623,7 @@ curl http://localhost:3000/users \
 Edita o nome, o e-mail, o status e, para profissionais, as especialidades, os dias de atendimento e o turno padrão. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) e a senha (`password`) não são editáveis: se forem enviados, são ignorados. O administrador nunca define a senha de ninguém (veja o [fluxo de senha](autenticacao.md#fluxo-de-senha)).
 
 - **Inativar** (`"active": false`) bloqueia o acesso na hora, encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](autenticacao.md#sessões). Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
-- **Profissionais com agendamentos futuros não podem ser inativados:** se houver agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou algum `IN_PROGRESS`, a resposta é `409`. Cancele ou transfira esses agendamentos para outro profissional antes.
+- **Profissionais com agendamentos futuros não podem ser inativados:** se houver agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou algum `IN_PROGRESS` cujo horário ainda não terminou, a resposta é `409`. Um `IN_PROGRESS` antigo, que já passou do fim e ninguém concluiu, não impede a inativação. Cancele ou transfira esses agendamentos para outro profissional antes.
 
 **Parâmetros de rota:**
 
@@ -1791,15 +1849,16 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | ------------- | ------------------------- | ------------------------------------------------- |
 | `SCHEDULED`   | Agendado (status inicial) | `CONFIRMED`, `CANCELED`                           |
 | `CONFIRMED`   | Confirmado pelo cliente   | `IN_PROGRESS`, `CANCELED`, `NO_SHOW`              |
-| `IN_PROGRESS` | Em atendimento            | `COMPLETED`                                       |
+| `IN_PROGRESS` | Em atendimento            | `COMPLETED`, `NO_SHOW`                            |
 | `COMPLETED`   | Concluído                 | — (final)                                         |
 | `CANCELED`    | Cancelado                 | — (final)                                         |
 | `NO_SHOW`     | Cliente não compareceu    | — (final)                                         |
 
-Em andamento e Não compareceu só valem a partir de `CONFIRMED`: um agendamento ainda `SCHEDULED` precisa ser confirmado antes.
+Em andamento e Não compareceu exigem que o agendamento tenha sido confirmado: um agendamento ainda `SCHEDULED` precisa ser confirmado antes.
 
-<!-- PENDENTE: a passagem de CONFIRMED para IN_PROGRESS deve ser automática quando o horário de início chegar (RN40). Até esse job existir, ADMIN e RECEPTIONIST fazem a mudança manualmente em PATCH /appointments/:id/status. -->
-> 🚧 **Em desenvolvimento:** a passagem de `CONFIRMED` para `IN_PROGRESS` vai ser automática, no horário de início do agendamento. Enquanto isso não fica pronto, `ADMIN` e `RECEPTIONIST` fazem essa mudança manualmente.
+**Início automático:** `IN_PROGRESS` é atribuído **só pelo sistema**. A cada minuto, todo agendamento `CONFIRMED` cujo horário de início já chegou (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) passa para `IN_PROGRESS`, sem ação de ninguém. Ninguém consegue escolher `IN_PROGRESS` em [`PATCH /appointments/:id/status`](#patch-appointmentsidstatus) (`400`). A mudança entra na [auditoria](#auditoria) como `Alterar status`, sem usuário e com "(automático)" na descrição. Agendamentos ainda `SCHEDULED` no horário de início continuam `SCHEDULED`.
+
+> **Não compareceu só depois do horário de início:** `NO_SHOW` vale a partir de `IN_PROGRESS` ou de `CONFIRMED`, mas **só quando o horário de início já chegou** (no fuso do salão). Como o início é automático, na prática o agendamento já está `IN_PROGRESS` quando o salão percebe que o cliente não veio. Antes do horário, se o cliente avisa que não vem, o caminho é **cancelar** (`CANCELED`, só `ADMIN` e `RECEPTIONIST`); marcar `NO_SHOW` antes do horário responde `400`. Marcar `NO_SHOW` libera o horário do profissional na agenda.
 
 **Resposta:** todas as rotas devolvem o agendamento neste formato:
 
@@ -2024,6 +2083,8 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 | Status | Quando                                                                                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `400`  | ID ou status inválido, ou mudança fora do fluxo (ex.: `"Não é possível mudar o status de Agendado para Não compareceu"`)                               |
+| `400`  | `IN_PROGRESS` pedido manualmente, por qualquer perfil (`"O status Em andamento é atribuído automaticamente no horário de início do agendamento"`)      |
+| `400`  | `NO_SHOW` antes do horário de início (`"Não compareceu só pode ser marcado a partir do horário de início do agendamento. Antes disso, cancele o agendamento"`) |
 | `403`  | Profissional usando um status que não pode (`"Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu"`)               |
 | `404`  | Agendamento não encontrado (ou de outro profissional, para profissionais)                                                                              |
 | `409`  | O status mudou enquanto era alterado (outra pessoa mudou ao mesmo tempo): busque o agendamento e tente de novo                                         |
@@ -2206,18 +2267,18 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 
 | Módulo         | Ações                                                                                                                          |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Autenticação   | `Login`, `Login falhou`, `Login recusado` (usuário inativo), `Logout`, `Primeiro acesso`, `Redefinir senha`, `Recuperar senha` |
+| Autenticação   | `Login`, `Login falhou`, `Login recusado` (usuário inativo), `Login bloqueado` (bloqueio por e-mail), `Logout`, `Alterar senha`, `Alterar senha falhou`, `Primeiro acesso`, `Redefinir senha`, `Recuperar senha` |
 | Usuários       | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Clientes       | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Categorias     | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Especialidades | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Serviços       | `Criar`, `Editar`, `Excluir`                                                                                                   |
-| Agendamentos   | `Criar`, `Editar`, `Alterar status`                                                                                            |
+| Agendamentos   | `Criar`, `Editar`, `Alterar status` (inclusive o início automático, sem usuário)                                               |
 
 - Só alterações que **deram certo** são registradas: um pedido recusado (ex.: `409`) não muda nada e não entra na auditoria. Os acessos são registrados mesmo quando falham (ex.: senha incorreta).
 - A descrição traz o registro afetado (nome e id) e **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
   - `"Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações"`
-  - `"Kenji Kishimoto (c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c) — campos: Senha"`
+  - `"Kenji Kishimoto (c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c) — campos: E-mail"`
   - `"Mariana Costa — Coloração completa, 2026-11-20 14:00 (1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f) — novo status: Cancelado"`
   - Exclusões trazem só o id: `"ID 2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74"`.
 - Num login com e-mail não cadastrado, não há usuário: `user.id` vem `null` e `user.email` traz o e-mail digitado.
@@ -2345,13 +2406,16 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 **Rate limiting:** os limites são contados por IP, a cada minuto.
 
-| Rota                         | Limite                 |
-| ---------------------------- | ---------------------- |
-| `POST /auth/login`           | 5 requisições/minuto   |
-| `POST /auth/first-access`    | 5 requisições/minuto   |
-| `POST /auth/reset-password`  | 5 requisições/minuto   |
-| `POST /auth/forgot-password` | 3 requisições/minuto   |
-| Demais rotas                 | 100 requisições/minuto |
+| Rota                          | Limite                 |
+| ----------------------------- | ---------------------- |
+| `POST /auth/login`            | 5 requisições/minuto   |
+| `POST /auth/change-password`  | 5 requisições/minuto   |
+| `POST /auth/first-access`     | 5 requisições/minuto   |
+| `POST /auth/reset-password`   | 5 requisições/minuto   |
+| `POST /auth/forgot-password`  | 3 requisições/minuto   |
+| Demais rotas                  | 100 requisições/minuto |
+
+Além do limite por IP, o login tem um **bloqueio por e-mail**: após 5 falhas para o mesmo e-mail em 15 minutos, novas tentativas com ele são recusadas com `429` por 15 minutos, de qualquer IP. Esse `429` não traz `Retry-After`; a mensagem diz quantos minutos faltam. Veja [`POST /auth/login`](#post-authlogin).
 
 Ao passar do limite, a API responde `429` com o cabeçalho `Retry-After` (em segundos):
 

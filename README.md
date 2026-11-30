@@ -20,8 +20,9 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 **Principais funcionalidades**
 
 - Login com JWT e controle de acesso por perfil (`ADMIN`, `RECEPTIONIST`, `PROFESSIONAL`)
-- Primeiro acesso e recuperação de senha com token de uso único
-- Cadastro, listagem, edição (nome, e-mail, senha e status) e exclusão de usuários
+- Bloqueio do login por 15 minutos após 5 tentativas malsucedidas para o mesmo e-mail
+- Primeiro acesso e recuperação de senha com token de uso único, e troca da própria senha informando a atual
+- Cadastro, listagem, edição (nome, e-mail e status) e exclusão de usuários; a senha é definida só pelo próprio usuário
 - Profissionais com uma ou mais especialidades e uma jornada de trabalho (dias de atendimento e turno padrão), definidas no cadastro do usuário
 - Turnos padrão configuráveis: editar o horário de um turno atualiza a jornada de todos os profissionais que o usam
 - Opção "manter conectado" no login (token de 30 dias em vez de 24 horas)
@@ -30,7 +31,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Cadastro de categorias de serviços, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de especialidades dos profissionais, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros
-- Agendamentos que conferem especialidade, dia de atendimento e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu)
+- Agendamentos que conferem especialidade, dia de atendimento e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu) e início automático no horário marcado
 - Notificações para os profissionais quando seus agendamentos são criados, remarcados, transferidos, confirmados ou cancelados, com contador de não lidas
 - Auditoria de acessos e de todas as alterações (quem fez o quê e quando), consultada pelo administrador
 - Verificação de saúde da API e do banco de dados
@@ -62,6 +63,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | CI               | GitHub Actions                                            |
 | Monitoramento    | NestJS Observe (`@nestjs/observe`)                        |
 | Eventos internos | `@nestjs/event-emitter` (agendamentos geram notificações) |
+| Jobs agendados   | `@nestjs/schedule` (início automático dos agendamentos)   |
 
 ## Pré-requisitos
 

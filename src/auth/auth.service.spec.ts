@@ -1,13 +1,20 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { hashSync } from 'bcryptjs';
+import { compare, hashSync } from 'bcryptjs';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { User } from '../db/schema';
 import { toUserResponse } from '../user/dto/user-response.dto';
 import type { UserService } from '../user/user.service';
 import type { AuditService } from '../audit/audit.service';
-import { AuthService } from './auth.service';
+import { AuthService, lockedError } from './auth.service';
+import type { LoginAttemptService } from './login-attempt.service';
 import type { TokenRevocationService } from './token-revocation.service';
 import type { SessionUser } from './types/jwt-payload';
 
@@ -28,25 +35,48 @@ describe('AuthService', () => {
   const jwt = new JwtService({ secret: 'segredo-de-teste-com-pelo-menos-32-caracteres' });
   const revoke = jest.fn();
   const record = jest.fn().mockResolvedValue(undefined);
+  const updatePassword = jest.fn();
+  const revokeAll = jest.fn();
+  const consume = jest.fn();
+  // Login lock per e-mail (RN43)
+  const blockedUntil = jest.fn();
+  const recordFailure = jest.fn();
+  const clear = jest.fn();
   let currentUser: User | null;
   let service: AuthService;
 
-  beforeEach(() => {
-    currentUser = ANA;
-    revoke.mockReset();
-    record.mockClear();
+  // Built once: the constructor hashes a dummy password with the real bcrypt cost, which is
+  // slow; building it before every test made the suite time out under load
+  beforeAll(() => {
     service = new AuthService(
       {
         findByEmail: () => Promise.resolve(currentUser),
+        findById: () => Promise.resolve(currentUser),
+        updatePassword,
         toResponse: (user: User) => Promise.resolve(toUserResponse(user)),
       } as unknown as UserService,
-      {} as AccessTokenService,
+      { revokeAll, consume } as unknown as AccessTokenService,
       jwt,
       new ConfigService({ JWT_EXPIRES_IN: DAY, JWT_REMEMBER_EXPIRES_IN: MONTH }),
       { revoke } as unknown as TokenRevocationService,
       { record } as unknown as AuditService,
+      { blockedUntil, recordFailure, clear } as unknown as LoginAttemptService,
     );
   });
+
+  beforeEach(() => {
+    currentUser = ANA;
+    revoke.mockReset();
+    record.mockReset().mockResolvedValue(undefined);
+    updatePassword.mockReset();
+    revokeAll.mockReset();
+    consume.mockReset().mockResolvedValue(ANA.id);
+    blockedUntil.mockReset().mockResolvedValue(null);
+    recordFailure.mockReset().mockResolvedValue(null);
+    clear.mockReset();
+  });
+
+  const audited = () => record.mock.calls.map(([entry]) => entry as Record<string, unknown>);
 
   const lifetime = (token: string) => {
     const { iat, exp } = jwt.decode<{ iat: number; exp: number }>(token);
@@ -102,6 +132,162 @@ describe('AuthService', () => {
     });
   });
 
+  describe('login lock per e-mail (RN43)', () => {
+    const inTenMinutes = () => new Date(Date.now() + 10 * 60_000);
+
+    it('refuses a locked e-mail with 429, without checking the password', async () => {
+      blockedUntil.mockResolvedValue(inTenMinutes());
+      const attempt = service.login({ email: ANA.email, password: PASSWORD });
+      await expect(attempt).rejects.toBeInstanceOf(HttpException);
+      await expect(attempt).rejects.toMatchObject({
+        status: HttpStatus.TOO_MANY_REQUESTS,
+        message: 'Muitas tentativas de login com este e-mail. Tente novamente em 10 minutos.',
+      });
+      expect(recordFailure).not.toHaveBeenCalled();
+      expect(audited()).toEqual([expect.objectContaining({ action: 'Login bloqueado' })]);
+    });
+
+    it('locks unknown e-mails the same way, so the lock reveals nothing', async () => {
+      currentUser = null;
+      blockedUntil.mockResolvedValue(inTenMinutes());
+      await expect(
+        service.login({ email: 'x@exemplo.com', password: PASSWORD }),
+      ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+    });
+
+    it('counts a wrong password and an unknown e-mail as failures', async () => {
+      await expect(service.login({ email: ANA.email, password: 'Errada@123' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      currentUser = null;
+      await expect(service.login({ email: 'x@exemplo.com', password: PASSWORD })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(recordFailure.mock.calls).toEqual([[ANA.email], ['x@exemplo.com']]);
+    });
+
+    it('still answers 401 to the failure that locks the e-mail, and audits the lock', async () => {
+      recordFailure.mockResolvedValue(inTenMinutes());
+      await expect(service.login({ email: ANA.email, password: 'Errada@123' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(audited()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: 'Login bloqueado',
+            description: 'E-mail bloqueado por 15 minutos após 5 falhas',
+          }),
+        ]),
+      );
+    });
+
+    it('forgets the failures after a successful login', async () => {
+      await service.login({ email: ANA.email, password: PASSWORD });
+      expect(clear).toHaveBeenCalledWith(ANA.email);
+      expect(recordFailure).not.toHaveBeenCalled();
+    });
+
+    it('does not count the right password of an inactive user as a failure', async () => {
+      currentUser = { ...ANA, active: false };
+      await expect(service.login({ email: ANA.email, password: PASSWORD })).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(recordFailure).not.toHaveBeenCalled();
+    });
+
+    it('ends the lock when the password is reset through the e-mail link', async () => {
+      await service.setPassword(
+        { token: 'a'.repeat(64), password: 'Tesoura2027' },
+        'PASSWORD_RESET',
+      );
+      expect(clear).toHaveBeenCalledWith(ANA.email);
+    });
+
+    it('rounds the wait up to whole minutes, at least 1', () => {
+      const now = new Date('2026-12-07T14:00:00Z');
+      expect(lockedError(new Date('2026-12-07T14:00:20Z'), now).message).toContain('em 1 minuto.');
+      expect(lockedError(new Date('2026-12-07T14:14:01Z'), now).message).toContain(
+        'em 15 minutos.',
+      );
+    });
+  });
+
+  describe('changePassword (RN32 and RN33)', () => {
+    const session = { sub: ANA.id, jti: 'id-do-token', exp: 1_900_000_000 } as SessionUser;
+
+    it('saves the new password, ends the other sessions and revokes pending tokens', async () => {
+      await service.changePassword(session, {
+        currentPassword: PASSWORD,
+        newPassword: 'Tesoura2027',
+      });
+
+      // updatePassword bumps session_version: tokens issued before stop working
+      expect(updatePassword).toHaveBeenCalledWith(ANA.id, expect.any(String));
+      const [, savedHash] = updatePassword.mock.calls[0] as [string, string];
+      expect(await compare('Tesoura2027', savedHash)).toBe(true);
+      expect(revokeAll).toHaveBeenCalledWith(ANA.id);
+      expect(audited()).toEqual([
+        {
+          module: 'Autenticação',
+          userId: ANA.id,
+          action: 'Alterar senha',
+          description: 'Senha alterada pelo próprio usuário',
+        },
+      ]);
+    });
+
+    it('keeps this session: a new token with the new session version, expiring with the old one', async () => {
+      // What findById returns after updatePassword bumped the version
+      currentUser = { ...ANA, sessionVersion: 1 };
+      const inOneHour = Math.floor(Date.now() / 1000) + 3600;
+
+      const result = await service.changePassword(
+        { ...session, exp: inOneHour },
+        { currentPassword: PASSWORD, newPassword: 'Tesoura2027' },
+      );
+
+      const claims = jwt.decode<{ sub: string; sessionVersion: number; jti: string; exp: number }>(
+        result.accessToken,
+      );
+      expect(claims.sub).toBe(ANA.id);
+      expect(claims.sessionVersion).toBe(1);
+      // A new session id, not the old token's
+      expect(claims.jti).toEqual(expect.any(String));
+      expect(claims.jti).not.toBe(session.jti);
+      // Same expiry as the old token (give or take the second the test took)
+      expect(Math.abs(claims.exp - inOneHour)).toBeLessThanOrEqual(1);
+      expect(Math.abs(result.expiresIn - 3600)).toBeLessThanOrEqual(1);
+    });
+
+    it('answers 400 (not 401) when the current password is wrong, and audits the attempt', async () => {
+      await expect(
+        service.changePassword(session, {
+          currentPassword: 'Errada123',
+          newPassword: 'Tesoura2027',
+        }),
+      ).rejects.toThrow(new BadRequestException('Senha atual incorreta'));
+      expect(updatePassword).not.toHaveBeenCalled();
+      expect(audited()).toEqual([expect.objectContaining({ action: 'Alterar senha falhou' })]);
+    });
+
+    it('requires a new password different from the current one', async () => {
+      await expect(
+        service.changePassword(session, { currentPassword: PASSWORD, newPassword: PASSWORD }),
+      ).rejects.toThrow(new BadRequestException('A nova senha deve ser diferente da atual'));
+      expect(updatePassword).not.toHaveBeenCalled();
+    });
+
+    it('never records the old or the new password (RN33)', async () => {
+      await service.changePassword(session, {
+        currentPassword: PASSWORD,
+        newPassword: 'Tesoura2027',
+      });
+      const calls = JSON.stringify(record.mock.calls);
+      expect(calls).not.toContain(PASSWORD);
+      expect(calls).not.toContain('Tesoura2027');
+    });
+  });
+
   describe('logout', () => {
     it('revokes only this token, until the moment it would expire', async () => {
       const user = { sub: ANA.id, jti: 'id-do-token', exp: 1_900_000_000 } as SessionUser;
@@ -111,8 +297,6 @@ describe('AuthService', () => {
   });
 
   describe('audit of access events', () => {
-    const audited = () => record.mock.calls.map(([entry]) => entry);
-
     it('records a login, saying when "manter conectado" was used', async () => {
       await service.login({ email: ANA.email, password: PASSWORD, rememberMe: true });
       expect(audited()).toEqual([

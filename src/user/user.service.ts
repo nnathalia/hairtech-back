@@ -186,7 +186,8 @@ export class UserService {
 
   /**
    * RN38: a professional can't be deactivated while they have upcoming appointments that are
-   * Scheduled or Confirmed, or one In progress right now (409 with how many there are).
+   * Scheduled or Confirmed, or one In progress that hasn't ended yet (409 with how many there
+   * are). An In progress appointment whose time is over (nobody closed it) doesn't count.
    */
   private async assertNoUpcomingAppointments(userId: string): Promise<void> {
     const now = localDateTime(this.config.getOrThrow<string>('APP_TIME_ZONE'));
@@ -201,7 +202,11 @@ export class UserService {
             .where(eq(professionals.userId, userId)),
         ),
         or(
-          eq(appointments.status, 'IN_PROGRESS'),
+          // In progress and not over yet: an old one nobody closed doesn't block forever
+          and(
+            eq(appointments.status, 'IN_PROGRESS'),
+            sql`(${appointments.date} + ${appointments.startTime} + make_interval(mins => ${appointments.durationMinutes})) > (${now.date}::date + ${now.time}::time)`,
+          ),
           and(
             inArray(appointments.status, ['SCHEDULED', 'CONFIRMED']),
             sql`(${appointments.date} + ${appointments.startTime}) >= (${now.date}::date + ${now.time}::time)`,

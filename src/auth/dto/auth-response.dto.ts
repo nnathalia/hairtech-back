@@ -15,6 +15,22 @@ export class LoginResponseDto {
   user: UserResponseDto;
 }
 
+/** The new token of this device after changing the password (the old one stops working). */
+export class ChangePasswordResponseDto {
+  @ApiProperty({
+    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+    description: 'Novo token desta sessão. Substitui o token antigo, que deixa de valer',
+  })
+  accessToken: string;
+
+  @ApiProperty({
+    example: 86100,
+    description:
+      'Validade do novo token em segundos: o tempo que faltava para o token antigo expirar',
+  })
+  expiresIn: number;
+}
+
 export class ForgotPasswordResponseDto {
   @ApiProperty({
     example: 'Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha.',
