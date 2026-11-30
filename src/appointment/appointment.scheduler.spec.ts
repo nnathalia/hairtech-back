@@ -106,8 +106,9 @@ describe('automatic start of confirmed appointments (RN40)', () => {
       appointment: APPOINTMENT,
       from: 'CONFIRMED',
       to: 'IN_PROGRESS',
-      // Made by the system: nobody is skipped in the notifications
+      // Made by the system: nobody is skipped in the notifications, and staff isn't told
       actorUserId: null,
+      actorRole: null,
     });
     expect(record).toHaveBeenCalledWith({
       userId: null,

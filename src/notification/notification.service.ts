@@ -1,9 +1,9 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import { paginationMeta } from '../common/dto/pagination.dto';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
-import { notifications, professionals } from '../db/schema';
+import { notifications, professionals, users } from '../db/schema';
 import {
   type NotificationListResponseDto,
   type NotificationResponseDto,
@@ -14,6 +14,7 @@ import {
   fit,
   MESSAGE_MAX_LENGTH,
   type NotificationDraft,
+  type StaffNotificationDraft,
   TITLE_MAX_LENGTH,
 } from './notification-messages';
 
@@ -54,6 +55,33 @@ export class NotificationService {
         title: fit(draft.title, TITLE_MAX_LENGTH),
         message: fit(draft.message, MESSAGE_MAX_LENGTH),
       }));
+    if (rows.length) await this.db.insert(notifications).values(rows);
+  }
+
+  /**
+   * RN19: creates each draft for every active ADMIN and RECEPTIONIST, skipping whoever made
+   * the change. Inactive users get nothing (they can't sign in to read it).
+   */
+  async notifyStaff(drafts: StaffNotificationDraft[], actorUserId: string | null): Promise<void> {
+    if (!drafts.length) return;
+    const staff = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          inArray(users.role, ['ADMIN', 'RECEPTIONIST']),
+          eq(users.active, true),
+          actorUserId ? ne(users.id, actorUserId) : undefined,
+        ),
+      );
+    const rows = staff.flatMap(({ id }) =>
+      drafts.map((draft) => ({
+        userId: id,
+        type: draft.type,
+        title: fit(draft.title, TITLE_MAX_LENGTH),
+        message: fit(draft.message, MESSAGE_MAX_LENGTH),
+      })),
+    );
     if (rows.length) await this.db.insert(notifications).values(rows);
   }
 

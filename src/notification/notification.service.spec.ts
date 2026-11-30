@@ -15,33 +15,36 @@ const draft = (changes: Partial<NotificationDraft> = {}): NotificationDraft => (
   ...changes,
 });
 
-describe('NotificationService.notifyProfessionals', () => {
-  let inserted: unknown[] | undefined;
-  let lookups: number;
+let inserted: unknown[] | undefined;
+let lookups: number;
+// What the lookup (professional profiles or staff users) finds
+let found: unknown[];
 
-  const db = {
-    select: () => ({
-      from: () => ({
-        where: () => {
-          lookups++;
-          return Promise.resolve([{ id: KENJI_PROFILE, userId: KENJI_USER }]);
-        },
-      }),
-    }),
-    insert: () => ({
-      values: (rows: unknown[]) => {
-        inserted = rows;
-        return Promise.resolve();
+const db = {
+  select: () => ({
+    from: () => ({
+      where: () => {
+        lookups++;
+        return Promise.resolve(found);
       },
     }),
-  } as unknown as DrizzleDB;
-  const service = new NotificationService(db);
+  }),
+  insert: () => ({
+    values: (rows: unknown[]) => {
+      inserted = rows;
+      return Promise.resolve();
+    },
+  }),
+} as unknown as DrizzleDB;
+const service = new NotificationService(db);
 
-  beforeEach(() => {
-    inserted = undefined;
-    lookups = 0;
-  });
+beforeEach(() => {
+  inserted = undefined;
+  lookups = 0;
+  found = [{ id: KENJI_PROFILE, userId: KENJI_USER }];
+});
 
+describe('NotificationService.notifyProfessionals', () => {
   it("creates the notification for the professional's user", async () => {
     await service.notifyProfessionals([draft()], RECEPTIONIST);
     expect(inserted).toEqual([
@@ -75,30 +78,86 @@ describe('NotificationService.notifyProfessionals', () => {
   });
 });
 
+describe('NotificationService.notifyStaff (RN19)', () => {
+  const ADMIN = '3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f';
+  const staffDraft = {
+    type: 'SUCCESS' as const,
+    title: 'Atendimento concluído',
+    message: 'Mariana Costa — Coloração completa, 20/11/2026 às 14:00, com Kenji Kishimoto.',
+  };
+
+  it('creates the notification for every active admin and receptionist found', async () => {
+    found = [{ id: ADMIN }, { id: RECEPTIONIST }];
+    await service.notifyStaff([staffDraft], KENJI_USER);
+    expect(inserted).toEqual([
+      { userId: ADMIN, ...staffDraft },
+      { userId: RECEPTIONIST, ...staffDraft },
+    ]);
+  });
+
+  it('creates nothing when there is no staff to tell', async () => {
+    found = [];
+    await service.notifyStaff([staffDraft], KENJI_USER);
+    expect(inserted).toBeUndefined();
+  });
+
+  it('does not touch the database when there is nothing to notify', async () => {
+    await service.notifyStaff([], KENJI_USER);
+    expect(lookups).toBe(0);
+  });
+});
+
 describe('NotificationListener', () => {
+  const event = (changes: Record<string, unknown> = {}) =>
+    ({
+      appointment: {
+        professional: { id: KENJI_PROFILE, name: 'Kenji Kishimoto' },
+        customer: { id: 'c1', name: 'Mariana Costa', phone: '11987654321' },
+        service: { id: 's1', name: 'Coloração completa' },
+        date: '2026-11-20',
+        startTime: '14:00',
+      },
+      from: 'SCHEDULED',
+      to: 'CANCELED',
+      actorUserId: RECEPTIONIST,
+      actorRole: 'RECEPTIONIST',
+      ...changes,
+    }) as never;
+
   it('logs a failure instead of breaking the appointment flow', async () => {
     const listener = new NotificationListener({
       notifyProfessionals: () => Promise.reject(new Error('banco fora do ar')),
+      notifyStaff: () => Promise.resolve(),
     } as unknown as NotificationService);
     const logError = jest.spyOn(listener['logger'], 'error').mockImplementation(() => undefined);
 
-    await expect(
-      listener.onStatusChanged({
-        appointment: {
-          professional: { id: KENJI_PROFILE, name: 'Kenji Kishimoto' },
-          customer: { id: 'c1', name: 'Mariana Costa', phone: '11987654321' },
-          service: { id: 's1', name: 'Coloração completa' },
-          date: '2026-11-20',
-          startTime: '14:00',
-        } as never,
-        from: 'SCHEDULED',
-        to: 'CANCELED',
-        actorUserId: RECEPTIONIST,
-      }),
-    ).resolves.toBeUndefined();
+    await expect(listener.onStatusChanged(event())).resolves.toBeUndefined();
 
     expect(logError).toHaveBeenCalledTimes(1);
     // The log carries only the event name, never customer data
     expect(JSON.stringify(logError.mock.calls)).not.toContain('Mariana');
+  });
+
+  it('tells staff when a professional completes, even if the professional part fails', async () => {
+    const notifyStaff = jest.fn().mockResolvedValue(undefined);
+    const listener = new NotificationListener({
+      notifyProfessionals: () => Promise.reject(new Error('banco fora do ar')),
+      notifyStaff,
+    } as unknown as NotificationService);
+    jest.spyOn(listener['logger'], 'error').mockImplementation(() => undefined);
+
+    await listener.onStatusChanged(
+      event({
+        from: 'IN_PROGRESS',
+        to: 'COMPLETED',
+        actorUserId: KENJI_USER,
+        actorRole: 'PROFESSIONAL',
+      }),
+    );
+
+    expect(notifyStaff).toHaveBeenCalledWith(
+      [expect.objectContaining({ title: 'Atendimento concluído' })],
+      KENJI_USER,
+    );
   });
 });

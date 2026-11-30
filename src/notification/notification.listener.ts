@@ -9,6 +9,7 @@ import {
 import {
   createdMessages,
   type NotificationDraft,
+  staffStatusMessages,
   statusChangedMessages,
   updatedMessages,
 } from './notification-messages';
@@ -34,22 +35,34 @@ export class NotificationListener {
     return this.notify(AppointmentEvents.UPDATED, updatedMessages(event), event.actorUserId);
   }
 
+  /** The professional hears about the change, and staff about what professionals do (RN19). */
   @OnEvent(AppointmentEvents.STATUS_CHANGED)
-  onStatusChanged(event: AppointmentStatusChangedEvent): Promise<void> {
-    return this.notify(
+  async onStatusChanged(event: AppointmentStatusChangedEvent): Promise<void> {
+    await this.notify(
       AppointmentEvents.STATUS_CHANGED,
       statusChangedMessages(event),
       event.actorUserId,
     );
+    // Separate try: a failure here doesn't cost the professional their notification, nor the
+    // other way around
+    await this.run(AppointmentEvents.STATUS_CHANGED, () =>
+      this.notificationService.notifyStaff(staffStatusMessages(event), event.actorUserId),
+    );
   }
 
-  private async notify(
+  private notify(
     eventName: string,
     drafts: NotificationDraft[],
     actorUserId: string | null,
   ): Promise<void> {
+    return this.run(eventName, () =>
+      this.notificationService.notifyProfessionals(drafts, actorUserId),
+    );
+  }
+
+  private async run(eventName: string, work: () => Promise<void>): Promise<void> {
     try {
-      await this.notificationService.notifyProfessionals(drafts, actorUserId);
+      await work();
     } catch (error) {
       // Only the event name: the drafts carry customer names, which stay out of the logs
       this.logger.error(

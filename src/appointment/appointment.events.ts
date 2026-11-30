@@ -1,4 +1,4 @@
-import type { AppointmentStatus } from '../db/schema';
+import type { AppointmentStatus, UserRole } from '../db/schema';
 import type { AppointmentResponseDto } from './dto/appointment-response.dto';
 
 /**
@@ -29,4 +29,6 @@ export interface AppointmentStatusChangedEvent {
   from: AppointmentStatus;
   to: AppointmentStatus;
   actorUserId: string | null;
+  /** Profile of who made the change; null for the system (RN19: staff hear about professionals) */
+  actorRole: UserRole | null;
 }
