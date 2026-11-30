@@ -13,6 +13,7 @@ import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { SessionUser } from '../auth/types/jwt-payload';
 import { paginationMeta } from '../common/dto/pagination.dto';
+import { addMinutes, toHHMM } from '../common/time';
 import { emptyToNull } from '../common/transforms';
 import { localDateTime } from '../common/validators/date-time';
 import { isoDayOfWeek } from '../common/week-days';
@@ -63,14 +64,6 @@ interface Booking {
   professionalId: string;
   date: string;
   startTime: string;
-}
-
-/** "14:30:00" (Postgres time) -> "14:30"; "14:30" + 45 min -> "15:15" (wraps past midnight). */
-const toHHMM = (time: string) => time.slice(0, 5);
-function addMinutes(time: string, minutes: number): string {
-  const [hours, mins] = time.split(':').map(Number);
-  const total = (hours * 60 + mins + minutes) % (24 * 60);
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
 /**
@@ -298,6 +291,7 @@ export class AppointmentService {
       from: current.status,
       to: status,
       actorUserId: user.sub,
+      actorRole: user.role,
     } satisfies AppointmentStatusChangedEvent);
     return appointment;
   }
@@ -333,6 +327,7 @@ export class AppointmentService {
           from: 'CONFIRMED',
           to: 'IN_PROGRESS',
           actorUserId: null,
+          actorRole: null,
         } satisfies AppointmentStatusChangedEvent);
         // Same description as the manual status change, marked as made by the system
         await this.audit.record({

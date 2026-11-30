@@ -2,6 +2,7 @@ import type { AppointmentResponseDto } from '../appointment/dto/appointment-resp
 import {
   createdMessages,
   fit,
+  staffStatusMessages,
   statusChangedMessages,
   updatedMessages,
 } from './notification-messages';
@@ -95,6 +96,7 @@ describe('notification messages', () => {
           from: 'SCHEDULED',
           to,
           actorUserId: ACTOR,
+          actorRole: 'RECEPTIONIST',
         }),
       ).toEqual([{ professionalId: KENJI, type, title, message: expect.any(String) }]);
     });
@@ -106,8 +108,46 @@ describe('notification messages', () => {
           from: 'CONFIRMED',
           to,
           actorUserId: ACTOR,
+          actorRole: 'RECEPTIONIST',
         }),
       ).toEqual([]);
+    });
+  });
+
+  describe('staff notifications (RN19)', () => {
+    const byProfessional = (to: 'COMPLETED' | 'NO_SHOW' | 'CANCELED') => ({
+      appointment: APPOINTMENT,
+      from: 'IN_PROGRESS' as const,
+      to,
+      actorUserId: ACTOR,
+      actorRole: 'PROFESSIONAL' as const,
+    });
+
+    it('tells staff when a professional completes a service', () => {
+      expect(staffStatusMessages(byProfessional('COMPLETED'))).toEqual([
+        {
+          type: 'SUCCESS',
+          title: 'Atendimento concluído',
+          message: 'Mariana Costa — Coloração completa, 20/11/2026 às 14:00, com Kenji Kishimoto.',
+        },
+      ]);
+    });
+
+    it('tells staff when a professional records a no-show', () => {
+      expect(staffStatusMessages(byProfessional('NO_SHOW'))).toEqual([
+        expect.objectContaining({ type: 'WARNING', title: 'Cliente não compareceu' }),
+      ]);
+    });
+
+    it.each(['ADMIN', 'RECEPTIONIST', null] as const)(
+      'says nothing to staff when the change is made by %s',
+      (actorRole) => {
+        expect(staffStatusMessages({ ...byProfessional('COMPLETED'), actorRole })).toEqual([]);
+      },
+    );
+
+    it('says nothing to staff about other statuses', () => {
+      expect(staffStatusMessages(byProfessional('CANCELED'))).toEqual([]);
     });
   });
 

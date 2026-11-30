@@ -26,7 +26,9 @@ import {
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { SessionUser } from '../auth/types/jwt-payload';
+import { AppointmentListResponseDto } from '../appointment/dto/appointment-response.dto';
 import { UuidParam } from '../common/decorators/uuid-param.decorator';
+import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { CustomerService } from './customer.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { CustomerListResponseDto, CustomerResponseDto } from './dto/customer-response.dto';
@@ -90,6 +92,29 @@ export class CustomerController {
   @ApiNotFoundResponse({ description: 'Cliente não encontrado' })
   findOne(@UuidParam() id: string, @CurrentUser() user: SessionUser): Promise<CustomerResponseDto> {
     return this.customerService.findOne(id, user);
+  }
+
+  @Get(':id/history')
+  @ApiOperation({
+    summary: 'Histórico do cliente',
+    description:
+      'Lista os atendimentos concluídos do cliente, do mais recente para o mais antigo, com ' +
+      'paginação. Só agendamentos com status Concluído fazem parte do histórico. Qualquer ' +
+      'usuário logado; profissionais só consultam clientes dos próprios agendamentos, mas veem ' +
+      'o histórico completo deles, com todos os profissionais.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: AppointmentListResponseDto })
+  @ApiBadRequestResponse({ description: 'ID ou paginação inválidos' })
+  @ApiNotFoundResponse({
+    description: 'Cliente não encontrado (ou sem agendamento com o profissional logado)',
+  })
+  history(
+    @UuidParam() id: string,
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: SessionUser,
+  ): Promise<AppointmentListResponseDto> {
+    return this.customerService.history(id, query, user);
   }
 
   @Patch(':id')

@@ -17,6 +17,9 @@ export interface NotificationDraft {
   message: string;
 }
 
+/** A notification for every active ADMIN and RECEPTIONIST (the salon's staff), RN19. */
+export type StaffNotificationDraft = Omit<NotificationDraft, 'professionalId'>;
+
 /** "2026-11-20" -> "20/11/2026" */
 const formatDate = (date: string) => date.split('-').reverse().join('/');
 
@@ -113,5 +116,27 @@ export function statusChangedMessages({
       ...notice,
       message: `${describe(appointment)}.`,
     },
+  ];
+}
+
+/**
+ * RN19: administrators and receptionists hear about what professionals do with their own
+ * appointments: a completed service or a no-show. Changes made by staff or by the system
+ * (the automatic start) don't notify them.
+ */
+export function staffStatusMessages({
+  appointment,
+  to,
+  actorRole,
+}: AppointmentStatusChangedEvent): StaffNotificationDraft[] {
+  if (actorRole !== 'PROFESSIONAL') return [];
+  const byStatus: Partial<Record<typeof to, Pick<NotificationDraft, 'type' | 'title'>>> = {
+    COMPLETED: { type: 'SUCCESS', title: 'Atendimento concluído' },
+    NO_SHOW: { type: 'WARNING', title: 'Cliente não compareceu' },
+  };
+  const notice = byStatus[to];
+  if (!notice) return [];
+  return [
+    { ...notice, message: `${describe(appointment)}, com ${appointment.professional.name}.` },
   ];
 }
