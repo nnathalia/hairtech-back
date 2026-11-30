@@ -48,6 +48,9 @@ export class AuthController {
       'minutos (429), com liberação automática.',
   })
   @ApiOkResponse({ type: LoginResponseDto })
+  @ApiBadRequestResponse({
+    description: 'E-mail ou senha em formato inválido, ou rememberMe que não seja booleano',
+  })
   @ApiUnauthorizedResponse({ description: 'E-mail ou senha inválidos' })
   @ApiForbiddenResponse({ description: 'Usuário inativo' })
   login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
@@ -135,6 +138,7 @@ export class AuthController {
     description: 'Envia o token de recuperação para o e-mail, se ele estiver cadastrado.',
   })
   @ApiOkResponse({ type: ForgotPasswordResponseDto })
+  @ApiBadRequestResponse({ description: 'E-mail em formato inválido' })
   forgotPassword(@Body() dto: ForgotPasswordDto): Promise<ForgotPasswordResponseDto> {
     return this.authService.forgotPassword(dto.email);
   }

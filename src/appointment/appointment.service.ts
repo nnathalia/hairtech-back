@@ -401,7 +401,19 @@ export class AppointmentService {
     if (options.requireActiveService && !service[0].active) {
       throw new BadRequestException('O serviço informado está inativo');
     }
-    if (!professional.length) throw new BadRequestException('O profissional informado não existe');
+    if (!professional.length) {
+      // A common integration mistake: sending the user id instead of professional.id
+      const [isUserId] = await this.db
+        .select({ id: professionals.id })
+        .from(professionals)
+        .where(eq(professionals.userId, booking.professionalId))
+        .limit(1);
+      throw new BadRequestException(
+        isUserId
+          ? 'O ID informado é do usuário, não do perfil profissional. Use professional.id'
+          : 'O profissional informado não existe',
+      );
+    }
     if (!professional[0].active)
       throw new BadRequestException('O profissional informado está inativo');
 

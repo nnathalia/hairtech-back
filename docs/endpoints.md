@@ -1889,6 +1889,7 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | Regra                                                                                                        | Erro                                                                  |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | Cliente, serviço e profissional existem                                                                      | `400` (`"O cliente informado não existe"` etc.)                       |
+| `professionalId` é o id do perfil profissional, não o do usuário                                             | `400` `"O ID informado é do usuário, não do perfil profissional. Use professional.id"` |
 | O serviço está ativo (ao escolher o serviço)                                                                 | `400` `"O serviço informado está inativo"`                            |
 | O usuário do profissional está ativo                                                                         | `400` `"O profissional informado está inativo"`                       |
 | O profissional tem a especialidade que o serviço exige                                                       | `400` `"O profissional não tem a especialidade exigida pelo serviço"` |
@@ -1954,6 +1955,8 @@ Cria um agendamento com status `SCHEDULED`. Apenas `ADMIN` e `RECEPTIONIST`.
 | `notes`          | string ou null | Não         | Até 1000 caracteres                                                                             |
 
 Duração, valor e status não são aceitos no body.
+
+> **Atenção ao `professionalId`:** ele é o `id` do **perfil profissional**, que vem em `professional.id` no usuário (ex.: em [`GET /users`](#get-users)), e não o `id` do usuário. Para o Kenji Kishimoto, use `d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a` (o `professional.id`), não o `id` do usuário dele. Enviar o id do usuário responde `400` com `"O ID informado é do usuário, não do perfil profissional. Use professional.id"`. O mesmo vale para o filtro `professionalId` de [`GET /appointments`](#get-appointments) e para a transferência em [`PATCH /appointments/{id}`](#patch-appointmentsid).
 
 ```bash
 curl -X POST http://localhost:3000/appointments \
@@ -2460,6 +2463,9 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 ### Regras gerais de validação
 
 - **Nenhum campo aceita emojis.** A resposta é `400` com `"<Campo> com caracteres inválidos"`, por exemplo `"Nome com caracteres inválidos"`.
+- **Nomes seguem duas regras diferentes, de propósito:**
+  - **Nome de pessoa** ([usuários](#post-users) e [clientes](#post-customers)): só letras (com ou sem acento), espaços, hífen, apóstrofo e ponto. **Números são recusados** (`"Ana 2"` → `"Nome com caracteres inválidos"`).
+  - **Nome de item do catálogo** ([categorias](#post-categories), [especialidades](#post-specialties), [serviços](#post-services) e [turnos padrão](#post-default-shifts)): letras, **números**, espaços e `& / - + . , ( )`, com ao menos uma letra, para aceitar nomes como `"Luzes 3D"` ou `"Unhas & Pés"`.
 - Campos que não existem no DTO são descartados.
 - Erros internos (`500`) nunca expõem detalhes técnicos na resposta.
 
