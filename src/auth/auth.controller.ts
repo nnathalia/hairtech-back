@@ -15,7 +15,12 @@ import { UserResponseDto } from '../user/dto/user-response.dto';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
-import { ForgotPasswordResponseDto, LoginResponseDto } from './dto/auth-response.dto';
+import {
+  ChangePasswordResponseDto,
+  ForgotPasswordResponseDto,
+  LoginResponseDto,
+} from './dto/auth-response.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreatePasswordDto } from './dto/create-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
@@ -29,11 +34,18 @@ export class AuthController {
   @Public()
   @Post('login')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Muitas tentativas: mais de 5 por minuto do mesmo IP, ou e-mail bloqueado por 15 minutos ' +
+      'após 5 falhas em 15 minutos',
+  })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Login',
-    description: 'Autentica com e-mail e senha e retorna o token de acesso (JWT).',
+    description:
+      'Autentica com e-mail e senha e retorna o token de acesso (JWT). Após 5 tentativas ' +
+      'malsucedidas para o mesmo e-mail em 15 minutos, novas tentativas são recusadas por 15 ' +
+      'minutos (429), com liberação automática.',
   })
   @ApiOkResponse({ type: LoginResponseDto })
   @ApiUnauthorizedResponse({ description: 'E-mail ou senha inválidos' })
@@ -72,6 +84,35 @@ export class AuthController {
   @Public()
   @Post('first-access')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('change-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Alterar a própria senha',
+    description:
+      'O usuário logado troca a própria senha informando a atual. A sessão atual continua: a ' +
+      'resposta traz um novo token, que substitui o antigo (o antigo deixa de valer) e expira ' +
+      'quando o antigo expiraria. As outras sessões do usuário são encerradas, e os tokens ' +
+      'pendentes de primeiro acesso e de recuperação de senha deixam de valer. Qualquer ' +
+      'usuário logado.',
+  })
+  @ApiOkResponse({ type: ChangePasswordResponseDto, description: 'Senha alterada' })
+  @ApiBadRequestResponse({
+    description:
+      'Campos inválidos, nova senha fora das regras, senha atual incorreta ou nova senha igual à atual',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token ausente, inválido ou expirado, sessão encerrada, ou usuário inativo',
+  })
+  changePassword(
+    @CurrentUser() user: SessionUser,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<ChangePasswordResponseDto> {
+    return this.authService.changePassword(user, dto);
+  }
+
   @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

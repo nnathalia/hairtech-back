@@ -4,6 +4,7 @@ export * from './audit-log';
 export * from './category';
 export * from './customer';
 export * from './default-shift';
+export * from './login-attempt';
 export * from './notification';
 export * from './professional';
 export * from './revoked-token';

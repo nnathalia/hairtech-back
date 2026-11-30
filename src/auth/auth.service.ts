@@ -1,19 +1,46 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { compare, hash, hashSync } from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
-import type { TokenType } from '../db/schema';
+import type { TokenType, User } from '../db/schema';
 import { UserResponseDto } from '../user/dto/user-response.dto';
 import { UserService } from '../user/user.service';
-import { ForgotPasswordResponseDto, LoginResponseDto } from './dto/auth-response.dto';
+import {
+  ChangePasswordResponseDto,
+  ForgotPasswordResponseDto,
+  LoginResponseDto,
+} from './dto/auth-response.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreatePasswordDto } from './dto/create-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { BCRYPT_ROUNDS } from './password/password-policy';
+import {
+  LOGIN_BLOCK_MINUTES,
+  LoginAttemptService,
+  MAX_LOGIN_FAILURES,
+} from './login-attempt.service';
 import { TokenRevocationService } from './token-revocation.service';
 import type { JwtPayload, SessionUser } from './types/jwt-payload';
 import { AuditService, type AuditEntry } from '../audit/audit.service';
+
+/** 429 for a locked e-mail (RN43), saying in how many minutes it can try again. */
+export function lockedError(blockedUntil: Date, now = new Date()): HttpException {
+  const minutes = Math.max(1, Math.ceil((blockedUntil.getTime() - now.getTime()) / 60_000));
+  return new HttpException(
+    `Muitas tentativas de login com este e-mail. Tente novamente em ${minutes} ` +
+      `${minutes === 1 ? 'minuto' : 'minutos'}.`,
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+}
 
 @Injectable()
 export class AuthService {
@@ -27,6 +54,7 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly tokenRevocation: TokenRevocationService,
     private readonly audit: AuditService,
+    private readonly loginAttempts: LoginAttemptService,
   ) {}
 
   /**
@@ -49,11 +77,34 @@ export class AuthService {
   }
 
   async login(dto: LoginDto): Promise<LoginResponseDto> {
+    // RN43: a locked e-mail is refused before the password is even checked. It works the same
+    // for e-mails that aren't registered, so the lock doesn't reveal which ones exist
+    const blockedUntil = await this.loginAttempts.blockedUntil(dto.email);
+    if (blockedUntil) {
+      const user = await this.userService.findByEmail(dto.email);
+      this.recordAccess({
+        userId: user?.id ?? null,
+        userEmail: dto.email,
+        action: 'Login bloqueado',
+        description: `Tentativa durante o bloqueio por ${MAX_LOGIN_FAILURES} falhas seguidas`,
+      });
+      throw lockedError(blockedUntil);
+    }
+
     const user = await this.userService.findByEmail(dto.email);
 
     // Same message in both cases so we don't reveal whether the e-mail exists
     const passwordMatches = await compare(dto.password, user?.passwordHash ?? this.dummyHash);
     if (!user || !passwordMatches) {
+      const lockedNow = await this.loginAttempts.recordFailure(dto.email);
+      if (lockedNow) {
+        this.recordAccess({
+          userId: user?.id ?? null,
+          userEmail: dto.email,
+          action: 'Login bloqueado',
+          description: `E-mail bloqueado por ${LOGIN_BLOCK_MINUTES} minutos após ${MAX_LOGIN_FAILURES} falhas`,
+        });
+      }
       this.recordAccess(
         user
           ? { userId: user.id, action: 'Login falhou', description: 'Senha incorreta' }
@@ -74,23 +125,14 @@ export class AuthService {
       });
       throw new ForbiddenException('Usuário inativo');
     }
+    await this.loginAttempts.clear(dto.email);
 
-    const payload: JwtPayload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      sessionVersion: user.sessionVersion,
-    };
     // "Manter conectado" issues a longer-lived token. It's still ended at once by logout,
-    // a password change or deactivation, since the JWT guard checks those on every request.
+    // a password reset or deactivation, since the JWT guard checks those on every request.
     const expiresIn = this.config.getOrThrow<number>(
       dto.rememberMe ? 'JWT_REMEMBER_EXPIRES_IN' : 'JWT_EXPIRES_IN',
     );
-    // A unique id per token (per device), so logout can end just this session
-    const accessToken = await this.jwtService.signAsync(payload, {
-      jwtid: randomUUID(),
-      expiresIn,
-    });
+    const accessToken = await this.issueToken(user, expiresIn);
 
     this.recordAccess({
       userId: user.id,
@@ -113,6 +155,9 @@ export class AuthService {
     const userId = await this.accessTokenService.consume(dto.token, type);
     const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
     await this.userService.updatePassword(userId, passwordHash);
+    // A new password set through the e-mail link also ends a login lock (RN43)
+    const user = await this.userService.findById(userId);
+    if (user) await this.loginAttempts.clear(user.email);
     this.recordAccess(
       type === 'FIRST_ACCESS'
         ? { userId, action: 'Primeiro acesso', description: 'Senha definida no primeiro acesso' }
@@ -122,6 +167,66 @@ export class AuthService {
             description: 'Senha redefinida pelo link de recuperação',
           },
     );
+  }
+
+  /** A login token for the user (with a unique id per device, so logout ends just this one). */
+  private issueToken(user: User, expiresIn: number): Promise<string> {
+    const payload: JwtPayload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+    };
+    return this.jwtService.signAsync(payload, { jwtid: randomUUID(), expiresIn });
+  }
+
+  /**
+   * RN32: the logged-in user changes their own password, confirming the current one. The
+   * user's other sessions end and pending first-access and reset tokens stop working, but this
+   * session goes on: the response brings a new token, valid until the old one would expire
+   * (so "manter conectado" is kept). RN33: the audit trail records that it happened, never the
+   * passwords.
+   *
+   * A wrong current password answers 400, not 401: the front-end treats 401 as an ended
+   * session and would sign the user out.
+   */
+  async changePassword(
+    session: SessionUser,
+    dto: ChangePasswordDto,
+  ): Promise<ChangePasswordResponseDto> {
+    const user = await this.userService.findById(session.sub);
+    if (!user || !user.active) {
+      throw new UnauthorizedException('Usuário não encontrado ou inativo');
+    }
+    if (!(await compare(dto.currentPassword, user.passwordHash))) {
+      this.recordAccess({
+        userId: user.id,
+        action: 'Alterar senha falhou',
+        description: 'Senha atual incorreta',
+      });
+      throw new BadRequestException('Senha atual incorreta');
+    }
+    if (dto.newPassword === dto.currentPassword) {
+      throw new BadRequestException('A nova senha deve ser diferente da atual');
+    }
+
+    // Pending first-access and reset tokens go first: if saving the password then fails, the
+    // worst case is harmless (tokens revoked, old password kept), never a new password with
+    // reset links still working
+    await this.accessTokenService.revokeAll(user.id);
+    // New session_version: every token issued before (this one too) stops working...
+    await this.userService.updatePassword(user.id, await hash(dto.newPassword, BCRYPT_ROUNDS));
+    this.recordAccess({
+      userId: user.id,
+      action: 'Alterar senha',
+      description: 'Senha alterada pelo próprio usuário',
+    });
+
+    // ...so this device gets a new one, with the new session_version, expiring when the old
+    // token would have
+    const updated = (await this.userService.findById(user.id)) ?? user;
+    const expiresIn = Math.max(1, session.exp - Math.floor(Date.now() / 1000));
+    return { accessToken: await this.issueToken(updated, expiresIn), expiresIn };
   }
 
   async forgotPassword(email: string): Promise<ForgotPasswordResponseDto> {
