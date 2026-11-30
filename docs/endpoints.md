@@ -2083,11 +2083,11 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 | Status | Quando                                                                                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `400`  | ID ou status inválido, ou mudança fora do fluxo (ex.: `"Não é possível mudar o status de Agendado para Não compareceu"`)                               |
+| `400`  | `IN_PROGRESS` pedido manualmente, por qualquer perfil (`"O status Em andamento é atribuído automaticamente no horário de início do agendamento"`)      |
+| `400`  | `NO_SHOW` antes do horário de início (`"Não compareceu só pode ser marcado a partir do horário de início do agendamento. Antes disso, cancele o agendamento"`) |
 | `403`  | Profissional usando um status que não pode (`"Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu"`)               |
 | `404`  | Agendamento não encontrado (ou de outro profissional, para profissionais)                                                                              |
 | `409`  | O status mudou enquanto era alterado (outra pessoa mudou ao mesmo tempo): busque o agendamento e tente de novo                                         |
-| `400`  | `IN_PROGRESS` pedido manualmente, por qualquer perfil (`"O status Em andamento é atribuído automaticamente no horário de início do agendamento"`)      |
-| `400`  | `NO_SHOW` antes do horário de início (`"Não compareceu só pode ser marcado a partir do horário de início do agendamento. Antes disso, cancele o agendamento"`) |
 
 ---
 

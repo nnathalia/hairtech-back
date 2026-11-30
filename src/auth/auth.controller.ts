@@ -81,9 +81,6 @@ export class AuthController {
     return this.authService.logout(user);
   }
 
-  @Public()
-  @Post('first-access')
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('change-password')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
@@ -113,6 +110,9 @@ export class AuthController {
     return this.authService.changePassword(user, dto);
   }
 
+  @Public()
+  @Post('first-access')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
