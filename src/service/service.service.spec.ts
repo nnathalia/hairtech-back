@@ -51,8 +51,11 @@ describe('ServiceService', () => {
   let written: unknown[];
   let writeError: unknown;
   let saved: Record<string, unknown> | undefined;
+  // Appointments that use the service (RN34)
+  let appointmentCount: number;
 
   beforeEach(() => {
+    appointmentCount = 0;
     selects = [];
     selectCount = 0;
     written = [{ id: SERVICE_ID }];
@@ -78,6 +81,7 @@ describe('ServiceService', () => {
         },
       }),
       delete: () => query(write),
+      $count: () => Promise.resolve(appointmentCount),
     } as unknown as DrizzleDB;
 
     service = new ServiceService(db);
@@ -166,11 +170,13 @@ describe('ServiceService', () => {
       await expect(service.remove(SERVICE_ID)).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('answers 409 when the service is in use', async () => {
+    it('answers 409 telling how many appointments use the service (RN34)', async () => {
       writeError = pgError('23503');
+      appointmentCount = 4;
       await expect(service.remove(SERVICE_ID)).rejects.toThrow(
         new ConflictException(
-          'Este serviço está em uso e não pode ser excluído. Inative-o (active: false)',
+          'Não é possível excluir este serviço porque existem registros vinculados: ' +
+            '4 agendamentos. Inative-o (active: false).',
         ),
       );
     });

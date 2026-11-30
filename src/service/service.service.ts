@@ -7,11 +7,12 @@ import {
 } from '@nestjs/common';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import { deletionBlockedMessage } from '../common/deletion-blockers';
 import { paginationMeta } from '../common/dto/pagination.dto';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
-import { categories, services, specialties } from '../db/schema';
+import { appointments, categories, services, specialties } from '../db/schema';
 import { containsIgnoringAccents, sameNormalizedName } from '../db/sql-helpers';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { ListServicesQueryDto } from './dto/list-services-query.dto';
@@ -122,8 +123,12 @@ export class ServiceService {
         .returning({ id: services.id });
     } catch (error) {
       if (isForeignKeyViolation(error)) {
+        // RN34: tell which records keep it from being deleted
+        const count = await this.db.$count(appointments, eq(appointments.serviceId, id));
         throw new ConflictException(
-          'Este serviço está em uso e não pode ser excluído. Inative-o (active: false)',
+          deletionBlockedMessage('este serviço', [
+            { count, singular: 'agendamento', plural: 'agendamentos' },
+          ]) + ' Inative-o (active: false).',
         );
       }
       throw error;
