@@ -5,16 +5,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, eq, inArray, like, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, or, type SQL } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import type { AppointmentListResponseDto } from '../appointment/dto/appointment-response.dto';
 import type { SessionUser } from '../auth/types/jwt-payload';
 import { deletionBlockedMessage } from '../common/deletion-blockers';
-import { paginationMeta } from '../common/dto/pagination.dto';
+import { paginationMeta, type PaginationQueryDto } from '../common/dto/pagination.dto';
+import { addMinutes, toHHMM } from '../common/time';
 import { emptyToNull } from '../common/transforms';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation } from '../db/pg-errors';
-import { appointments, customers, professionals } from '../db/schema';
+import { appointments, customers, professionals, services, users } from '../db/schema';
 import { containsIgnoringAccents } from '../db/sql-helpers';
 import type { Customer } from '../db/schema';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -146,6 +148,54 @@ export class CustomerService {
     if (!deleted) {
       throw new NotFoundException('Cliente não encontrado');
     }
+  }
+
+  /**
+   * RN08: the customer's history, made only of COMPLETED appointments, newest first. The other
+   * statuses aren't history. Whoever can see the customer (RN07) sees their whole history, with
+   * every professional (product decision); a customer the user can't see answers 404.
+   */
+  async history(
+    id: string,
+    { page, limit }: PaginationQueryDto,
+    user: SessionUser,
+  ): Promise<AppointmentListResponseDto> {
+    await this.findOne(id, user);
+
+    const where = and(eq(appointments.customerId, id), eq(appointments.status, 'COMPLETED'));
+    const [total, rows] = await Promise.all([
+      this.db.$count(appointments, where),
+      this.db
+        .select({
+          id: appointments.id,
+          customer: { id: customers.id, name: customers.name, phone: customers.phone },
+          service: { id: services.id, name: services.name },
+          professional: { id: professionals.id, name: users.name },
+          date: appointments.date,
+          startTime: appointments.startTime,
+          durationMinutes: appointments.durationMinutes,
+          price: appointments.price,
+          status: appointments.status,
+          notes: appointments.notes,
+        })
+        .from(appointments)
+        .innerJoin(customers, eq(appointments.customerId, customers.id))
+        .innerJoin(services, eq(appointments.serviceId, services.id))
+        .innerJoin(professionals, eq(appointments.professionalId, professionals.id))
+        .innerJoin(users, eq(professionals.userId, users.id))
+        .where(where)
+        .orderBy(desc(appointments.date), desc(appointments.startTime), desc(appointments.id))
+        .limit(limit)
+        .offset((page - 1) * limit),
+    ]);
+
+    return {
+      data: rows.map((row) => {
+        const startTime = toHHMM(row.startTime);
+        return { ...row, startTime, endTime: addMinutes(startTime, row.durationMinutes) };
+      }),
+      meta: paginationMeta(page, limit, total),
+    };
   }
 
   /**
