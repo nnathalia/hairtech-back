@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { localDateTime } from '../common/validators/date-time';
 import { DRIZZLE } from '../db/database.constants';
@@ -24,6 +24,8 @@ import {
 
 const NAME_IN_USE = 'Já existe um turno padrão com esse nome';
 const NOT_FOUND = 'Turno padrão não encontrado';
+const ALREADY_REGISTERED =
+  'Já existe um turno padrão cadastrado. Edite o turno existente em vez de criar outro';
 const END_BEFORE_START = 'O fim do turno deve ser depois do início';
 
 /**
@@ -37,15 +39,25 @@ export class DefaultShiftService {
     private readonly config: ConfigService,
   ) {}
 
+  /**
+   * Only one default shift may exist: once it is registered, the admin edits it instead of
+   * creating another (409). The table lock makes concurrent creates wait for each other, so
+   * two requests can't both see an empty table and insert.
+   */
   async create(dto: CreateDefaultShiftDto): Promise<DefaultShiftResponseDto> {
     assertEndAfterStart(dto.startTime, dto.endTime);
-    await this.assertNameAvailable(dto.name);
 
     const [created] = await this.saveOrConflict(() =>
-      this.db
-        .insert(defaultShifts)
-        .values({ name: dto.name, startTime: dto.startTime, endTime: dto.endTime })
-        .returning(),
+      this.db.transaction(async (tx) => {
+        await tx.execute(sql`LOCK TABLE ${defaultShifts} IN SHARE ROW EXCLUSIVE MODE`);
+        const [existing] = await tx.select({ id: defaultShifts.id }).from(defaultShifts).limit(1);
+        if (existing) throw new ConflictException(ALREADY_REGISTERED);
+
+        return tx
+          .insert(defaultShifts)
+          .values({ name: dto.name, startTime: dto.startTime, endTime: dto.endTime })
+          .returning();
+      }),
     );
     return toDefaultShiftResponse(created);
   }
