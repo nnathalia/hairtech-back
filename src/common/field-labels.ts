@@ -29,6 +29,8 @@ export const FIELD_LABELS: Record<string, string> = {
   customerId: 'Cliente',
   serviceId: 'Serviço',
   professionalId: 'Profissional',
+  timeRanges: 'Faixas de horário',
+  dayOfWeek: 'Dia da semana',
 };
 
 export function fieldLabel(key: string): string {

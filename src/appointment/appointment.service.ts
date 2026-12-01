@@ -25,10 +25,8 @@ import {
   customers,
   professionals,
   professionalSpecialties,
-  defaultShifts,
   services,
   users,
-  workSchedules,
 } from '../db/schema';
 import type { AppointmentStatus } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
@@ -52,7 +50,9 @@ import type {
   AppointmentResponseDto,
 } from './dto/appointment-response.dto';
 import type { ListAppointmentsQueryDto } from './dto/list-appointments-query.dto';
-import { fitsWorkHours } from './work-hours';
+import { workDayHours } from '../professional/work-day-hours';
+import type { AvailableSlotsQueryDto, AvailableSlotsResponseDto } from './dto/available-slots.dto';
+import { candidateSlots, describeRanges, fitsAnyRange, minutesOfDay } from './work-hours';
 
 const NOT_FOUND = 'Agendamento não encontrado';
 const TIME_TAKEN = 'O profissional já tem um agendamento nesse horário';
@@ -350,6 +350,68 @@ export class AppointmentService {
     return started.length;
   }
 
+  /**
+   * RN37: the times a service can be booked with a professional on a day. Candidates go every
+   * 30 minutes from the start of each of the day's ranges; a time is offered when the whole
+   * service fits in that range, doesn't overlap an active appointment and hasn't passed yet.
+   * A day the professional doesn't work has no slots. Professionals see only their own.
+   */
+  async availableSlots(
+    query: AvailableSlotsQueryDto,
+    user: SessionUser,
+  ): Promise<AvailableSlotsResponseDto> {
+    let professionalId = query.professionalId;
+    if (user.role === 'PROFESSIONAL') {
+      professionalId = await this.ownProfessionalId(user);
+      if (!professionalId) throw new NotFoundException('Perfil profissional não encontrado');
+    }
+    if (!professionalId) throw new BadRequestException('Informe o profissional (professionalId)');
+
+    const { durationMinutes } = await this.checkProfessionalAndService(
+      professionalId,
+      query.serviceId,
+      true,
+    );
+    const empty = { date: query.date, professionalId, serviceId: query.serviceId, durationMinutes };
+
+    const hours = await workDayHours(this.db, professionalId, isoDayOfWeek(query.date));
+    if (!hours) return { ...empty, workDay: false, timeRanges: [], slots: [] };
+
+    const busy = await this.db
+      .select({ startTime: appointments.startTime, durationMinutes: appointments.durationMinutes })
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.professionalId, professionalId),
+          eq(appointments.date, query.date),
+          inArray(appointments.status, ACTIVE_STATUSES),
+          query.ignoreAppointmentId ? ne(appointments.id, query.ignoreAppointmentId) : undefined,
+        ),
+      );
+    const taken = busy.map((a) => {
+      const start = minutesOfDay(a.startTime);
+      return { start, end: start + a.durationMinutes };
+    });
+
+    const now = this.now();
+    const slots = candidateSlots(hours.ranges, durationMinutes)
+      .filter((start) => `${query.date} ${start}` >= `${now.date} ${now.time}`)
+      .filter((start) => {
+        const from = minutesOfDay(start);
+        const to = from + durationMinutes;
+        // Overlap test with "[)" ends, like the appointments_no_overlap constraint
+        return !taken.some((t) => from < t.end && t.start < to);
+      })
+      .map((start) => ({ startTime: start, endTime: addMinutes(start, durationMinutes) }));
+
+    return {
+      ...empty,
+      workDay: true,
+      timeRanges: hours.ranges.map((r) => ({ startTime: toHHMM(r.start), endTime: toHHMM(r.end) })),
+      slots,
+    };
+  }
+
   /** Whether the appointment's start time has come, in the salon's time zone. */
   private hasStarted(date: string, startTime: string): boolean {
     const now = this.now();
@@ -364,91 +426,37 @@ export class AppointmentService {
   /**
    * Booking rules: the customer exists; the service exists (and is active, when chosen now);
    * the professional exists, is active, has the service's specialty, works that weekday and the
-   * whole appointment fits in their hours for the day (own hours or the default shift's);
-   * the date and time aren't in the past; and the professional is free for the whole duration.
+   * whole appointment fits in ONE of their time ranges for the day (their own ranges or the
+   * default shift's, RN26/RN29); the date and time aren't in the past; and the professional is
+   * free for the whole duration.
    * Returns the service's duration and price, which the appointment copies.
    */
   private async checkBooking(
     booking: Booking,
     options: { excludeId?: string; requireActiveService: boolean; durationMinutes?: number },
   ): Promise<{ durationMinutes: number; price: number }> {
-    const [customer, service, professional] = await Promise.all([
+    const [customer, service] = await Promise.all([
       this.db
         .select({ id: customers.id })
         .from(customers)
         .where(eq(customers.id, booking.customerId))
         .limit(1),
-      this.db
-        .select({
-          active: services.active,
-          specialtyId: services.specialtyId,
-          durationMinutes: services.durationMinutes,
-          price: services.price,
-        })
-        .from(services)
-        .where(eq(services.id, booking.serviceId))
-        .limit(1),
-      this.db
-        .select({ active: users.active })
-        .from(professionals)
-        .innerJoin(users, eq(professionals.userId, users.id))
-        .where(eq(professionals.id, booking.professionalId))
-        .limit(1),
+      this.checkProfessionalAndService(
+        booking.professionalId,
+        booking.serviceId,
+        options.requireActiveService,
+      ),
     ]);
-
     if (!customer.length) throw new BadRequestException('O cliente informado não existe');
-    if (!service.length) throw new BadRequestException('O serviço informado não existe');
-    if (options.requireActiveService && !service[0].active) {
-      throw new BadRequestException('O serviço informado está inativo');
-    }
-    if (!professional.length) {
-      // A common integration mistake: sending the user id instead of professional.id
-      const [isUserId] = await this.db
-        .select({ id: professionals.id })
-        .from(professionals)
-        .where(eq(professionals.userId, booking.professionalId))
-        .limit(1);
-      throw new BadRequestException(
-        isUserId
-          ? 'O ID informado é do usuário, não do perfil profissional. Use professional.id'
-          : 'O profissional informado não existe',
-      );
-    }
-    if (!professional[0].active)
-      throw new BadRequestException('O profissional informado está inativo');
 
     const now = this.now();
     if (`${booking.date} ${booking.startTime}` < `${now.date} ${now.time}`) {
       throw new BadRequestException('Não é possível agendar em uma data ou horário que já passou');
     }
 
-    const durationMinutes = options.durationMinutes ?? service[0].durationMinutes;
-    const [hasSpecialty, worksThatDay, conflict] = await Promise.all([
-      this.db
-        .select({ id: professionalSpecialties.specialtyId })
-        .from(professionalSpecialties)
-        .where(
-          and(
-            eq(professionalSpecialties.professionalId, booking.professionalId),
-            eq(professionalSpecialties.specialtyId, service[0].specialtyId),
-          ),
-        )
-        .limit(1),
-      // The day's hours: its own, or else those of the default shift it uses
-      this.db
-        .select({
-          start: sql<string>`coalesce(${workSchedules.startTime}, ${defaultShifts.startTime})`,
-          end: sql<string>`coalesce(${workSchedules.endTime}, ${defaultShifts.endTime})`,
-        })
-        .from(workSchedules)
-        .leftJoin(defaultShifts, eq(workSchedules.defaultShiftId, defaultShifts.id))
-        .where(
-          and(
-            eq(workSchedules.professionalId, booking.professionalId),
-            eq(workSchedules.dayOfWeek, isoDayOfWeek(booking.date)),
-          ),
-        )
-        .limit(1),
+    const durationMinutes = options.durationMinutes ?? service.durationMinutes;
+    const [hours, conflict] = await Promise.all([
+      workDayHours(this.db, booking.professionalId, isoDayOfWeek(booking.date)),
       this.db
         .select({ id: appointments.id })
         .from(appointments)
@@ -465,21 +473,83 @@ export class AppointmentService {
         .limit(1),
     ]);
 
-    if (!hasSpecialty.length) {
-      throw new BadRequestException('O profissional não tem a especialidade exigida pelo serviço');
-    }
-    if (!worksThatDay.length) {
+    if (!hours) {
       throw new BadRequestException('O profissional não atende neste dia da semana');
     }
-    const { start, end } = worksThatDay[0];
-    if (!fitsWorkHours(booking.startTime, durationMinutes, start, end)) {
+    if (!fitsAnyRange(booking.startTime, durationMinutes, hours.ranges)) {
+      const which = hours.ranges.length === 1 ? 'da jornada' : 'das faixas de horário';
       throw new BadRequestException(
-        `O horário fica fora da jornada do profissional neste dia ` +
-          `(${toHHMM(start)} às ${toHHMM(end)})`,
+        `O horário fica fora ${which} do profissional neste dia ` +
+          `(${describeRanges(hours.ranges)}). O atendimento precisa caber inteiro em uma faixa`,
       );
     }
     if (conflict.length) throw new ConflictException(TIME_TAKEN);
 
+    return { durationMinutes: service.durationMinutes, price: service.price };
+  }
+
+  /**
+   * The rules about who and what: the service exists (and is active, when asked); the
+   * professional exists, is active and has the service's specialty (400 otherwise). Returns the
+   * service's duration and price.
+   */
+  private async checkProfessionalAndService(
+    professionalId: string,
+    serviceId: string,
+    requireActiveService: boolean,
+  ): Promise<{ durationMinutes: number; price: number }> {
+    const [service, professional] = await Promise.all([
+      this.db
+        .select({
+          active: services.active,
+          specialtyId: services.specialtyId,
+          durationMinutes: services.durationMinutes,
+          price: services.price,
+        })
+        .from(services)
+        .where(eq(services.id, serviceId))
+        .limit(1),
+      this.db
+        .select({ active: users.active })
+        .from(professionals)
+        .innerJoin(users, eq(professionals.userId, users.id))
+        .where(eq(professionals.id, professionalId))
+        .limit(1),
+    ]);
+
+    if (!service.length) throw new BadRequestException('O serviço informado não existe');
+    if (requireActiveService && !service[0].active) {
+      throw new BadRequestException('O serviço informado está inativo');
+    }
+    if (!professional.length) {
+      // A common integration mistake: sending the user id instead of professional.id
+      const [isUserId] = await this.db
+        .select({ id: professionals.id })
+        .from(professionals)
+        .where(eq(professionals.userId, professionalId))
+        .limit(1);
+      throw new BadRequestException(
+        isUserId
+          ? 'O ID informado é do usuário, não do perfil profissional. Use professional.id'
+          : 'O profissional informado não existe',
+      );
+    }
+    if (!professional[0].active)
+      throw new BadRequestException('O profissional informado está inativo');
+
+    const [hasSpecialty] = await this.db
+      .select({ id: professionalSpecialties.specialtyId })
+      .from(professionalSpecialties)
+      .where(
+        and(
+          eq(professionalSpecialties.professionalId, professionalId),
+          eq(professionalSpecialties.specialtyId, service[0].specialtyId),
+        ),
+      )
+      .limit(1);
+    if (!hasSpecialty) {
+      throw new BadRequestException('O profissional não tem a especialidade exigida pelo serviço');
+    }
     return { durationMinutes: service[0].durationMinutes, price: service[0].price };
   }
 

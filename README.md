@@ -24,6 +24,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Primeiro acesso e recuperação de senha com token de uso único, e troca da própria senha informando a atual
 - Cadastro, listagem, edição (nome, e-mail e status) e exclusão de usuários; a senha é definida só pelo próprio usuário
 - Profissionais com uma ou mais especialidades e uma jornada de trabalho (dias de atendimento e turno padrão), definidas no cadastro do usuário
+- Faixas de horário cadastradas pelo próprio profissional nos dias autorizados (várias por dia, sem sobreposição, como antes e depois do almoço), com prioridade sobre o turno padrão
 - Turnos padrão configuráveis: editar o horário de um turno atualiza a jornada de todos os profissionais que o usam
 - Opção "manter conectado" no login (token de 30 dias em vez de 24 horas)
 - Logout por dispositivo e encerramento de todas as sessões quando a senha muda ou o usuário é inativado
@@ -31,7 +32,8 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Cadastro de categorias de serviços, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de especialidades dos profissionais, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros
-- Agendamentos que conferem especialidade, dia de atendimento e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu) e início automático no horário marcado
+- Agendamentos que conferem especialidade, dia de atendimento, faixa de horário e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu) e início automático no horário marcado
+- Horários disponíveis para agendar, de 30 em 30 minutos a partir do início de cada faixa do profissional
 - Histórico do cliente com os atendimentos concluídos
 - Notificações para os profissionais quando seus agendamentos são criados, remarcados, transferidos, confirmados ou cancelados, e para administradores e recepcionistas quando um profissional conclui um atendimento ou marca falta, com contador de não lidas
 - Faturamento sobre os atendimentos concluídos, com comparação com o período anterior, faturamento por semana e por serviço, profissional e categoria, e relatório em PDF (só para o administrador)
@@ -111,7 +113,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
    npm run db:seed
    ```
 
-   As migrations ativam as extensões `unaccent` (buscas sem acentos e nomes únicos) e `btree_gist` (impede agendamentos sobrepostos do mesmo profissional) do PostgreSQL. O usuário do banco precisa ter permissão para criar extensões. No Docker Compose do projeto ele já tem; num banco gerenciado (em nuvem), confirme essa permissão ou peça para quem administra o banco ativar as extensões.
+   As migrations ativam as extensões `unaccent` (buscas sem acentos e nomes únicos) e `btree_gist` (impede agendamentos e faixas de horário sobrepostos do mesmo profissional) do PostgreSQL. O usuário do banco precisa ter permissão para criar extensões. No Docker Compose do projeto ele já tem; num banco gerenciado (em nuvem), confirme essa permissão ou peça para quem administra o banco ativar as extensões.
 
 6. Inicie a API em modo de desenvolvimento:
 

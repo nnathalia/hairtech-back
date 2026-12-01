@@ -24,6 +24,7 @@ import {
 } from './dto/appointment-input.dto';
 import { AppointmentListResponseDto, AppointmentResponseDto } from './dto/appointment-response.dto';
 import { ListAppointmentsQueryDto } from './dto/list-appointments-query.dto';
+import { AvailableSlotsQueryDto, AvailableSlotsResponseDto } from './dto/available-slots.dto';
 import { Audit, type AuditContext } from '../audit/audit.decorator';
 import type { AppointmentStatus } from '../db/schema';
 import { STATUS_LABELS } from './appointment-status';
@@ -87,6 +88,29 @@ export class AppointmentController {
     @CurrentUser() user: SessionUser,
   ): Promise<AppointmentListResponseDto> {
     return this.appointmentService.findAll(query, user);
+  }
+
+  @Get('available-slots')
+  @ApiOperation({
+    summary: 'Horários disponíveis',
+    description:
+      'Lista os horários livres para agendar um serviço com um profissional em um dia: de 30 em ' +
+      '30 minutos a partir do início de cada faixa de horário do profissional, só os em que o ' +
+      'serviço cabe inteiro na faixa e não conflita com outro agendamento. Horários que já ' +
+      'passaram ficam de fora. Profissionais veem só os próprios.',
+  })
+  @ApiOkResponse({ type: AvailableSlotsResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'Parâmetros inválidos, profissional não informado, serviço ou profissional inexistente ou ' +
+      'inativo, ou profissional sem a especialidade do serviço',
+  })
+  @ApiNotFoundResponse({ description: 'Perfil profissional não encontrado (profissionais)' })
+  availableSlots(
+    @Query() query: AvailableSlotsQueryDto,
+    @CurrentUser() user: SessionUser,
+  ): Promise<AvailableSlotsResponseDto> {
+    return this.appointmentService.availableSlots(query, user);
   }
 
   @Get(':id')

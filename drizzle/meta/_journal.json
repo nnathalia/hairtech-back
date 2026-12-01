@@ -120,6 +120,13 @@
       "when": 1796011413032,
       "tag": "0016_login_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796132242705,
+      "tag": "0017_work_time_ranges",
+      "breakpoints": true
     }
   ]
 }
