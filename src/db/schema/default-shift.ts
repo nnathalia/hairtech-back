@@ -4,9 +4,10 @@ import { normalizedName } from '../sql-helpers';
 
 /**
  * Default shifts (e.g. "Integral", 08:00 to 18:00), edited in the settings. Each day of a
- * professional's work schedule points to one until it gets its own hours, so editing a shift
- * changes every day that still uses it. Work schedules reference it with "restrict", so a
- * shift in use can't be deleted (DefaultShiftService.remove answers 409).
+ * professional's work schedule points to one, and follows it while the professional has no time
+ * ranges of their own for the day, so editing a shift changes every day that follows it. Work
+ * schedules reference it with "restrict", so a shift in use can't be deleted
+ * (DefaultShiftService.remove answers 409).
  */
 export const defaultShifts = pgTable(
   'default_shifts',

@@ -107,9 +107,9 @@ export class UpdateProfessionalDto {
   @ApiPropertyOptional({
     ...DEFAULT_SHIFT_ID_DOC,
     description:
-      'Troca o turno padrão de todos os dias que usam turno padrão (dias com horário próprio ' +
-      'não mudam). Obrigatório quando workDays traz um dia novo e o profissional não tem ' +
-      'nenhum dia usando turno padrão.',
+      'Troca o turno padrão de todos os dias. Dias em que o profissional cadastrou faixas de ' +
+      'horário continuam usando as faixas. Obrigatório quando workDays traz um dia novo e ' +
+      'nenhum dos dias atuais continua na lista.',
   })
   @IsOptional()
   @IsDefaultShiftId()

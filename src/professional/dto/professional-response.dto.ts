@@ -15,6 +15,20 @@ export class WorkScheduleShiftDto {
 
   @ApiProperty({ example: 'Integral' })
   name: string;
+
+  @ApiProperty({ example: '08:00', description: 'Início do turno, HH:MM' })
+  startTime: string;
+
+  @ApiProperty({ example: '18:00', description: 'Fim do turno, HH:MM' })
+  endTime: string;
+}
+
+export class WorkTimeRangeDto {
+  @ApiProperty({ example: '08:00', description: 'Início da faixa, HH:MM' })
+  startTime: string;
+
+  @ApiProperty({ example: '12:00', description: 'Fim da faixa, HH:MM' })
+  endTime: string;
 }
 
 /** One day of the work schedule, with the hours that apply to it. */
@@ -30,15 +44,35 @@ export class WorkScheduleDayDto {
 
   @ApiProperty({
     type: WorkScheduleShiftDto,
-    nullable: true,
-    description: 'Turno padrão que o dia usa. null quando o dia tem horário próprio.',
+    description:
+      'Turno padrão do dia. Vale quando o profissional não cadastrou faixas próprias para o dia.',
   })
-  defaultShift: WorkScheduleShiftDto | null;
+  defaultShift: WorkScheduleShiftDto;
 
-  @ApiProperty({ example: '08:00', description: 'Início, HH:MM (do turno padrão ou próprio)' })
+  @ApiProperty({
+    example: true,
+    description:
+      'true quando o profissional cadastrou faixas próprias para o dia (elas valem no lugar do ' +
+      'turno padrão); false quando o dia segue o turno padrão',
+  })
+  customHours: boolean;
+
+  @ApiProperty({
+    type: [WorkTimeRangeDto],
+    example: [
+      { startTime: '08:00', endTime: '12:00' },
+      { startTime: '13:00', endTime: '18:00' },
+    ],
+    description:
+      'Faixas de horário que valem no dia, em ordem: as próprias do profissional ou, sem elas, ' +
+      'uma faixa com o horário do turno padrão. Um atendimento precisa caber inteiro em uma faixa.',
+  })
+  timeRanges: WorkTimeRangeDto[];
+
+  @ApiProperty({ example: '08:00', description: 'Início da primeira faixa do dia, HH:MM' })
   startTime: string;
 
-  @ApiProperty({ example: '18:00', description: 'Fim, HH:MM (do turno padrão ou próprio)' })
+  @ApiProperty({ example: '18:00', description: 'Fim da última faixa do dia, HH:MM' })
   endTime: string;
 }
 
