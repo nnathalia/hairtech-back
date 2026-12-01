@@ -1,6 +1,14 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, asc, eq, inArray, isNotNull, ne, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import {
+  describeRanges,
+  findOverlap,
+  minutesOfDay,
+  sortRanges,
+  type TimeRange,
+} from '../appointment/work-hours';
+import type { SessionUser } from '../auth/types/jwt-payload';
 import { localDateTime } from '../common/validators/date-time';
 import { WEEK_DAY_LABELS, weekDayName, weekDayNumber, type WeekDay } from '../common/week-days';
 import { DRIZZLE } from '../db/database.constants';
@@ -11,11 +19,16 @@ import {
   professionalSpecialties,
   specialties,
   workSchedules,
+  workTimeRanges,
 } from '../db/schema';
 import { toHHMM } from '../default-shift/dto/default-shift-response.dto';
 import type { CreateProfessionalDto, UpdateProfessionalDto } from './dto/professional-input.dto';
-import type { ProfessionalResponseDto } from './dto/professional-response.dto';
+import type { ProfessionalResponseDto, WorkScheduleDayDto } from './dto/professional-response.dto';
+import type { SetWorkTimeRangesDto } from './dto/work-time-ranges.dto';
 import { assertNoAppointmentsOutside } from './schedule-conflicts';
+import { workDayHours } from './work-day-hours';
+
+const PROFILE_NOT_FOUND = 'Perfil profissional não encontrado';
 
 /** The database or an open transaction: writes run inside the caller's transaction. */
 export type DbExecutor = Pick<DrizzleDB, 'select' | 'insert' | 'update' | 'delete'>;
@@ -27,8 +40,8 @@ export const DEFAULT_SHIFT_REQUIRED =
  * Professional profile of the users with role PROFESSIONAL: their specialties (RF13) and their
  * work schedule (RF16), one row per day they work. Both always have at least one item.
  *
- * A new work day uses a default shift; it keeps pointing to it (and follows its edits) until
- * the day gets its own hours.
+ * The admin authorizes the work days, each with a default shift. The professional may register
+ * time ranges for each authorized day; they apply instead of the shift (RN23, RN24, RN26).
  */
 @Injectable()
 export class ProfessionalService {
@@ -49,7 +62,7 @@ export class ProfessionalService {
     if (!rows.length) return result;
 
     const ids = rows.map((row) => row.id);
-    const [specialtyRows, scheduleRows] = await Promise.all([
+    const [specialtyRows, scheduleRows, rangeRows] = await Promise.all([
       this.db
         .select({
           professionalId: professionalSpecialties.professionalId,
@@ -62,20 +75,36 @@ export class ProfessionalService {
         .orderBy(asc(specialties.name)),
       this.db
         .select({
+          id: workSchedules.id,
           professionalId: workSchedules.professionalId,
           dayOfWeek: workSchedules.dayOfWeek,
-          ownStart: workSchedules.startTime,
-          ownEnd: workSchedules.endTime,
           shiftId: defaultShifts.id,
           shiftName: defaultShifts.name,
           shiftStart: defaultShifts.startTime,
           shiftEnd: defaultShifts.endTime,
         })
         .from(workSchedules)
-        .leftJoin(defaultShifts, eq(workSchedules.defaultShiftId, defaultShifts.id))
+        .innerJoin(defaultShifts, eq(workSchedules.defaultShiftId, defaultShifts.id))
         .where(inArray(workSchedules.professionalId, ids))
         .orderBy(asc(workSchedules.dayOfWeek)),
+      this.db
+        .select({
+          workScheduleId: workTimeRanges.workScheduleId,
+          start: workTimeRanges.startTime,
+          end: workTimeRanges.endTime,
+        })
+        .from(workTimeRanges)
+        .innerJoin(workSchedules, eq(workTimeRanges.workScheduleId, workSchedules.id))
+        .where(inArray(workSchedules.professionalId, ids))
+        .orderBy(asc(workTimeRanges.startTime)),
     ]);
+
+    const rangesByDay = new Map<string, TimeRange[]>();
+    for (const { workScheduleId, start, end } of rangeRows) {
+      const list = rangesByDay.get(workScheduleId) ?? [];
+      list.push({ start, end });
+      rangesByDay.set(workScheduleId, list);
+    }
 
     const byId = new Map<string, ProfessionalResponseDto>();
     for (const row of rows) {
@@ -95,20 +124,15 @@ export class ProfessionalService {
       const professional = byId.get(row.professionalId);
       if (!professional) continue;
       const day = weekDayName(row.dayOfWeek);
-      // The CHECK constraint guarantees one of the two: the shift's hours or the day's own
-      const shift =
-        row.shiftId !== null && row.shiftName !== null
-          ? { id: row.shiftId, name: row.shiftName }
-          : null;
       professional.workDays.push(day);
-      professional.workSchedule.push({
-        dayOfWeek: day,
-        dayName: WEEK_DAY_LABELS[day].name,
-        dayShortName: WEEK_DAY_LABELS[day].shortName,
-        defaultShift: shift,
-        startTime: toHHMM((shift ? row.shiftStart : row.ownStart) ?? ''),
-        endTime: toHHMM((shift ? row.shiftEnd : row.ownEnd) ?? ''),
-      });
+      professional.workSchedule.push(
+        toWorkScheduleDay(day, rangesByDay.get(row.id) ?? [], {
+          id: row.shiftId,
+          name: row.shiftName,
+          start: row.shiftStart,
+          end: row.shiftEnd,
+        }),
+      );
     }
     return result;
   }
@@ -146,7 +170,7 @@ export class ProfessionalService {
 
   /**
    * Applies what was sent, inside the caller's transaction:
-   * - defaultShiftId: every day that uses a default shift switches to it (own hours stay);
+   * - defaultShiftId: every day switches to it (days with their own ranges keep using them);
    * - workDays: removed days leave the schedule, kept days keep their hours, new days use
    *   defaultShiftId or, when not sent, the shift the professional already uses.
    * Creates the profile if the user doesn't have one yet (professionals registered before it).
@@ -177,16 +201,96 @@ export class ProfessionalService {
     }
   }
 
-  /** Every day that uses a default shift switches to the new one (own hours stay). */
+  /**
+   * The work schedule of the logged-in professional (404 when they have no professional
+   * profile).
+   */
+  async ownSchedule(user: SessionUser): Promise<WorkScheduleDayDto[]> {
+    const profile = (await this.findByUserIds([user.sub])).get(user.sub);
+    if (!profile) throw new NotFoundException(PROFILE_NOT_FOUND);
+    return profile.workSchedule;
+  }
+
+  /**
+   * RN23/RN24/RN26: the logged-in professional replaces the time ranges of one of their work
+   * days. Only days the admin authorized (400 otherwise); several ranges per day, without
+   * overlapping (400); an empty list makes the day follow its default shift again. Future
+   * appointments must still fit in one of the new ranges (409, RN29).
+   */
+  async setDayTimeRanges(
+    user: SessionUser,
+    day: WeekDay,
+    dto: SetWorkTimeRangesDto,
+  ): Promise<WorkScheduleDayDto> {
+    const ranges = sortRanges(
+      dto.timeRanges.map((range) => ({ start: range.startTime, end: range.endTime })),
+    );
+    for (const range of ranges) {
+      if (minutesOfDay(range.end) <= minutesOfDay(range.start)) {
+        throw new BadRequestException(
+          `A faixa ${describeRanges([range])} termina antes de começar. O fim deve ser depois do início`,
+        );
+      }
+    }
+    const overlap = findOverlap(ranges);
+    if (overlap) {
+      throw new BadRequestException(
+        `As faixas ${describeRanges(overlap).replace(', ', ' e ')} se sobrepõem. Uma faixa pode ` +
+          'começar quando a anterior termina, mas não antes',
+      );
+    }
+
+    return this.db.transaction(async (tx) => {
+      const [professional] = await tx
+        .select({ id: professionals.id })
+        .from(professionals)
+        .where(eq(professionals.userId, user.sub))
+        .limit(1)
+        // Same lock as update(): edits of the same professional's schedule run one at a time
+        .for('update');
+      if (!professional) throw new NotFoundException(PROFILE_NOT_FOUND);
+
+      const hours = await workDayHours(tx, professional.id, weekDayNumber(day));
+      if (!hours) {
+        throw new BadRequestException(
+          `${WEEK_DAY_LABELS[day].name} não é um dia de atendimento autorizado pelo ` +
+            'administrador. Só é possível cadastrar faixas nos dias da sua jornada',
+        );
+      }
+
+      await assertNoAppointmentsOutside(tx, {
+        days: eq(workSchedules.id, hours.workScheduleId),
+        // Without ranges, the day goes back to its default shift
+        ranges: ranges.length ? ranges : [hours.shift],
+        now: this.now(),
+      });
+
+      await tx
+        .delete(workTimeRanges)
+        .where(eq(workTimeRanges.workScheduleId, hours.workScheduleId));
+      if (ranges.length) {
+        await tx.insert(workTimeRanges).values(
+          ranges.map((range) => ({
+            workScheduleId: hours.workScheduleId,
+            startTime: range.start,
+            endTime: range.end,
+          })),
+        );
+      }
+      return toWorkScheduleDay(day, ranges, hours.shift);
+    });
+  }
+
+  /**
+   * Every day switches to the new default shift. Days with time ranges of their own keep using
+   * them (RN26), so only the days that follow the shift get new hours.
+   */
   private async switchDefaultShift(
     tx: DbExecutor,
     professionalId: string,
     defaultShiftId: string,
   ): Promise<void> {
-    const usesShift = and(
-      eq(workSchedules.professionalId, professionalId),
-      isNotNull(workSchedules.defaultShiftId),
-    );
+    const usesShift = eq(workSchedules.professionalId, professionalId);
     const [shift] = await tx
       .select({ start: defaultShifts.startTime, end: defaultShifts.endTime })
       .from(defaultShifts)
@@ -260,4 +364,31 @@ export class ProfessionalService {
       .insert(workSchedules)
       .values(added.map((dayOfWeek) => ({ professionalId, dayOfWeek, defaultShiftId: shiftId })));
   }
+}
+
+/** One day of the schedule: the professional's own ranges or, without them, the shift (RN26). */
+export function toWorkScheduleDay(
+  day: WeekDay,
+  ownRanges: readonly TimeRange[],
+  shift: TimeRange & { id: string; name: string },
+): WorkScheduleDayDto {
+  const ranges = sortRanges(ownRanges.length ? ownRanges : [shift]).map((range) => ({
+    startTime: toHHMM(range.start),
+    endTime: toHHMM(range.end),
+  }));
+  return {
+    dayOfWeek: day,
+    dayName: WEEK_DAY_LABELS[day].name,
+    dayShortName: WEEK_DAY_LABELS[day].shortName,
+    defaultShift: {
+      id: shift.id,
+      name: shift.name,
+      startTime: toHHMM(shift.start),
+      endTime: toHHMM(shift.end),
+    },
+    customHours: ownRanges.length > 0,
+    timeRanges: ranges,
+    startTime: ranges[0].startTime,
+    endTime: ranges[ranges.length - 1].endTime,
+  };
 }

@@ -1,35 +1,51 @@
 import { ConflictException } from '@nestjs/common';
-import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { EDITABLE_STATUSES } from '../appointment/appointment-status';
-import { minutesOfDay } from '../appointment/work-hours';
+import { minutesOfDay, type TimeRange } from '../appointment/work-hours';
 import type { DrizzleDB } from '../db/database.constants';
-import { appointments, workSchedules } from '../db/schema';
+import { appointments, workSchedules, workTimeRanges } from '../db/schema';
 
 type Reader = Pick<DrizzleDB, 'select'>;
 
 export interface ScheduleChange {
   /** Which work schedule days change (e.g. the days of a professional that use a shift). */
   days: SQL;
-  /** New hours of those days; without them, the days leave the schedule (any appointment conflicts). */
-  hours?: { start: string; end: string };
+  /**
+   * New hours of a default shift. They only matter for the days that follow the shift, that
+   * is, without time ranges of their own (RN26).
+   */
+  hours?: TimeRange;
+  /** New hours of those days, whatever they had (e.g. the ranges the professional saved). */
+  ranges?: TimeRange[];
   /** The salon's current date and time: only appointments that haven't started yet matter. */
   now: { date: string; time: string };
 }
 
 /**
  * Answers 409 when the change would leave future appointments (SCHEDULED or CONFIRMED that
- * haven't started yet) outside the professional's work schedule. The message gives how many there are
- * and the first one, so the user can reschedule or cancel them before trying again.
+ * haven't started yet) outside the professional's work schedule. With neither `hours` nor
+ * `ranges`, the days leave the schedule and any future appointment conflicts. The message gives
+ * how many there are and the first one, so the user can reschedule or cancel them first.
  */
 export async function assertNoAppointmentsOutside(
   db: Reader,
   change: ScheduleChange,
 ): Promise<void> {
   const startMinutes = sql`(extract(epoch from ${appointments.startTime}) / 60)`;
-  const outside = change.hours
-    ? sql`(${startMinutes} < ${minutesOfDay(change.hours.start)}
-        or ${startMinutes} + ${appointments.durationMinutes} > ${minutesOfDay(change.hours.end)})`
-    : undefined;
+  // RN29: an appointment is inside when it fits entirely in one range
+  const inside = (range: TimeRange) =>
+    sql`(${startMinutes} >= ${minutesOfDay(range.start)}
+      and ${startMinutes} + ${appointments.durationMinutes} <= ${minutesOfDay(range.end)})`;
+
+  let outside: SQL | undefined;
+  if (change.ranges) {
+    // No ranges at all: like leaving the schedule, every future appointment is outside
+    outside = change.ranges.length ? sql`not (${or(...change.ranges.map(inside))})` : undefined;
+  } else if (change.hours) {
+    const followsShift = sql`not exists (select 1 from ${workTimeRanges}
+      where ${workTimeRanges.workScheduleId} = ${workSchedules.id})`;
+    outside = and(followsShift, sql`not ${inside(change.hours)}`);
+  }
 
   const rows = await db
     .select({
