@@ -8,6 +8,7 @@ import { AccessTokenModule } from './access-token/access-token.module';
 import { AppointmentModule } from './appointment/appointment.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BillingModule } from './billing/billing.module';
 import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
 import { validateEnv } from './config/env.validation';
 import { ObserveModule, observeOptions } from './config/observe';
@@ -46,6 +47,7 @@ import { UserModule } from './user/user.module';
     ServiceModule,
     AppointmentModule,
     NotificationModule,
+    BillingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

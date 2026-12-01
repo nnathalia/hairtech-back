@@ -66,6 +66,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `/notifications` (todas)                                                        |         |        ✓ (só as próprias)         |                          |                |
 | `/users` (todas)                                                                |         |                                   |                          |       ✓        |
 | `GET /audit-logs`                                                               |         |                                   |                          |       ✓        |
+| `GET /billing` e `GET /billing/report`                                          |         |                                   |                          |       ✓        |
 
 Profissionais (`PROFESSIONAL`) consultam só os clientes dos próprios agendamentos (de qualquer status), para saber quem vão atender, e não podem cadastrar, editar nem excluir. Os demais clientes não aparecem na listagem e respondem `404` em `GET /customers/:id` e no histórico. Para os clientes que pode ver, o profissional consulta o histórico completo, com os atendimentos concluídos de todos os profissionais. Todo profissional tem uma ou mais especialidades e uma jornada de trabalho com um ou mais dias de atendimento e um turno padrão, definidos pelo administrador no cadastro do usuário (veja [Usuários](endpoints.md#usuários)). Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia. Os [turnos padrão](endpoints.md#turnos-padrão) ficam nas configurações e só o administrador consulta e gerencia. Os demais veem apenas o turno de cada dia, dentro da jornada do profissional.
 
@@ -74,6 +75,8 @@ Nos agendamentos, administradores e recepcionistas fazem tudo. Profissionais vee
 Nas notificações, cada usuário, de qualquer perfil, vê, marca como lida e exclui só as próprias, e recebe só as ligadas ao seu perfil: o profissional, as dos próprios agendamentos; administradores e recepcionistas, os atendimentos concluídos e as faltas marcados pelos profissionais. Ninguém cria notificações pela API: elas são geradas pelo sistema (veja [Notificações](endpoints.md#notificações)).
 
 A [auditoria](endpoints.md#auditoria) registra os acessos (login, logout, senha) e todas as alterações feitas nos módulos, com quem fez e quando. Só o administrador consulta.
+
+O [faturamento](endpoints.md#faturamento) (consulta e relatório em PDF) é só do administrador. Cada relatório gerado fica registrado na auditoria, com quem emitiu e o período.
 
 ### Fluxo de senha
 
