@@ -1450,6 +1450,8 @@ curl -X DELETE http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6
 
 Horários padrão da jornada de trabalho dos profissionais (ex.: Integral, das 08:00 às 18:00), configurados pelo administrador. No [cadastro do profissional](#post-users), cada dia de atendimento recebe o turno padrão escolhido e passa a seguir esse turno: editar o horário aqui muda, na hora, todos os dias que usam o turno. Todas as rotas de `/default-shifts` são **apenas para `ADMIN`**, inclusive as consultas: sem token, respondem `401`; com outro perfil, `403`. Os demais perfis veem só o turno de cada dia, dentro da jornada do profissional (`workSchedule` nas respostas de usuário).
 
+**Só pode existir um turno padrão.** Depois de cadastrado, ele é editado, não substituído por outro: um segundo `POST /default-shifts` responde `409`. Bancos que já tinham mais de um turno antes dessa regra continuam com eles, mas não aceitam novos cadastros.
+
 Os exemplos usam o turno **Integral** (id `4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c`).
 
 **Campos do turno padrão:**
@@ -1464,7 +1466,7 @@ Os exemplos usam o turno **Integral** (id `4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c`
 
 #### `POST /default-shifts`
 
-Cadastra um turno padrão. Apenas `ADMIN`.
+Cadastra o turno padrão. **Só pode existir um turno padrão:** depois de cadastrado, para mudar o nome ou o horário use [`PATCH /default-shifts/:id`](#patch-default-shiftsid); um novo `POST` responde `409`. Apenas `ADMIN`.
 
 **Body:** os campos acima.
 
@@ -1492,7 +1494,7 @@ curl -X POST http://localhost:3000/default-shifts \
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | Campos inválidos (ex.: `"Horário inválido. Use o formato HH:MM (24 horas)"`) ou fim antes do início (`"O fim do turno deve ser depois do início"`) |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                                                            |
-| `409`  | Já existe um turno padrão com esse nome (`"Já existe um turno padrão com esse nome"`)                                                               |
+| `409`  | Já existe um turno padrão (`"Já existe um turno padrão cadastrado. Edite o turno existente em vez de criar outro"`)                                 |
 
 ---
 
@@ -1511,12 +1513,6 @@ curl http://localhost:3000/default-shifts \
 
 ```json
 [
-  {
-    "id": "6b1d3f5a-7c9e-4a2b-8d4f-1e3a5c7b9d2f",
-    "name": "Manhã",
-    "startTime": "07:00",
-    "endTime": "12:00"
-  },
   {
     "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
     "name": "Integral",
