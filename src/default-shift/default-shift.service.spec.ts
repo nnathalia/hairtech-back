@@ -35,8 +35,10 @@ describe('DefaultShiftService', () => {
   let writeError: unknown;
   let saved: Record<string, unknown> | undefined;
   let selectCount: number;
+  let locked: boolean;
 
   beforeEach(() => {
+    locked = false;
     selects = [];
     selectCount = 0;
     written = [INTEGRAL];
@@ -63,6 +65,12 @@ describe('DefaultShiftService', () => {
         },
       }),
       delete: () => ({ where: () => ({ returning }) }),
+      execute: () => {
+        locked = true;
+        return Promise.resolve();
+      },
+      // The transaction runs on the same fake db
+      transaction: (run: (tx: unknown) => Promise<unknown>) => run(db),
     } as unknown as DrizzleDB;
 
     const config = { getOrThrow: () => 'America/Sao_Paulo' } as unknown as ConfigService;
@@ -76,6 +84,7 @@ describe('DefaultShiftService', () => {
         startTime: '08:00',
         endTime: '18:00',
       });
+      expect(locked).toBe(true);
       expect(saved).toEqual({ name: 'Integral', startTime: '08:00', endTime: '18:00' });
       expect(result).toEqual({
         id: INTEGRAL.id,
@@ -94,14 +103,19 @@ describe('DefaultShiftService', () => {
       );
     });
 
-    it('answers 409 when the name is already in use', async () => {
+    it('answers 409 when a shift is already registered (only one is allowed)', async () => {
       selects = [[{ id: INTEGRAL.id }]];
       await expect(
-        service.create({ name: 'integral', startTime: '08:00', endTime: '18:00' }),
-      ).rejects.toThrow(new ConflictException('Já existe um turno padrão com esse nome'));
+        service.create({ name: 'Manhã', startTime: '07:00', endTime: '12:00' }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'Já existe um turno padrão cadastrado. Edite o turno existente em vez de criar outro',
+        ),
+      );
+      expect(saved).toBeUndefined();
     });
 
-    it('answers 409 when another request takes the name first', async () => {
+    it('answers 409, not 500, when the insert hits the unique name', async () => {
       writeError = pgError('23505');
       await expect(
         service.create({ name: 'Integral', startTime: '08:00', endTime: '18:00' }),

@@ -37,13 +37,13 @@ export class DefaultShiftController {
   @ApiOperation({
     summary: 'Criar turno padrão',
     description:
-      'Cadastra um turno padrão, usado na jornada de trabalho dos profissionais. ' +
-      'Apenas administradores.',
+      'Cadastra o turno padrão, usado na jornada de trabalho dos profissionais. Só pode ' +
+      'existir um: depois de cadastrado, edite-o em vez de criar outro. Apenas administradores.',
   })
   @ApiCreatedResponse({ type: DefaultShiftResponseDto })
   @ApiBadRequestResponse({ description: 'Campos inválidos ou fim antes do início' })
   @ApiForbiddenResponse({ description: 'Apenas administradores' })
-  @ApiConflictResponse({ description: 'Já existe um turno padrão com esse nome' })
+  @ApiConflictResponse({ description: 'Já existe um turno padrão cadastrado' })
   create(@Body() dto: CreateDefaultShiftDto): Promise<DefaultShiftResponseDto> {
     return this.defaultShiftService.create(dto);
   }
