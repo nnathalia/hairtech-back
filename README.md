@@ -68,7 +68,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | Monitoramento    | NestJS Observe (`@nestjs/observe`)                        |
 | Eventos internos | `@nestjs/event-emitter` (agendamentos geram notificações) |
 | Jobs agendados   | `@nestjs/schedule` (início automático dos agendamentos)   |
-| Relatórios PDF   | `pdfkit` (relatório de faturamento)                       |
+| Relatórios PDF   | `pdfkit` (relatório de faturamento), com as fontes Schibsted Grotesk e Hanken Grotesk (`@fontsource`) |
 
 ## Pré-requisitos
 
