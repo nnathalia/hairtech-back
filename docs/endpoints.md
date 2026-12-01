@@ -19,6 +19,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Agendamentos](#agendamentos)              | [`POST /appointments`](#post-appointments)<br>[`GET /appointments`](#get-appointments)<br>[`GET /appointments/:id`](#get-appointmentsid)<br>[`PATCH /appointments/:id`](#patch-appointmentsid)<br>[`PATCH /appointments/:id/status`](#patch-appointmentsidstatus)                                               |
 | [Notificações](#notificações)              | [`GET /notifications`](#get-notifications)<br>[`GET /notifications/unread-count`](#get-notificationsunread-count)<br>[`PATCH /notifications/:id/read`](#patch-notificationsidread)<br>[`PATCH /notifications/read-all`](#patch-notificationsread-all)<br>[`DELETE /notifications/:id`](#delete-notificationsid) |
 | [Auditoria](#auditoria)                    | [`GET /audit-logs`](#get-audit-logs)                                                                                                                                                                                                                                                                            |
+| [Faturamento](#faturamento)                | [`GET /billing`](#get-billing)<br>[`GET /billing/report`](#get-billingreport)                                                                                                                                                                                                                                   |
 
 Veja também: [padrão de erros](#padrão-de-erros) e [paginação, filtros e rate limiting](#paginação-filtros-e-rate-limiting).
 
@@ -2350,6 +2351,7 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 | Especialidades | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Serviços       | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Agendamentos   | `Criar`, `Editar`, `Alterar status` (inclusive o início automático, sem usuário)                                               |
+| Faturamento    | `Gerar relatório` (período, atendimentos concluídos e total; a consulta em JSON não é registrada)                              |
 
 - Só alterações que **deram certo** são registradas: um pedido recusado (ex.: `409`) não muda nada e não entra na auditoria. Os acessos são registrados mesmo quando falham (ex.: senha incorreta).
 - A descrição traz o registro afetado (nome e id) e **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
@@ -2423,6 +2425,118 @@ curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateT
 | ------ | ------------------------------------------------------------------------------------------------------ |
 | `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`), ou `dateFrom` depois de `dateTo` |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                               |
+
+---
+
+### Faturamento
+
+Apuração do faturamento sobre os **atendimentos concluídos** (`COMPLETED`): agendamentos em qualquer outro status não entram no valor. O valor de cada atendimento é o preço copiado do serviço no momento do agendamento, então mudar o preço de um serviço depois não altera o faturamento já apurado. Todas as rotas de `/billing` são **só para `ADMIN`** (os demais recebem `403`).
+
+Não há tabela de faturamento: os números são calculados na hora, a partir dos agendamentos. A consulta e o relatório usam o mesmo cálculo, então o relatório em PDF sempre reproduz exatamente os valores da consulta do mesmo período.
+
+**Parâmetros de query** (os mesmos nas duas rotas):
+
+| Parâmetro  | Tipo | Obrigatório | Descrição                                                       |
+| ---------- | ---- | ----------- | --------------------------------------------------------------- |
+| `dateFrom` | data | Sim         | Primeiro dia do período, `AAAA-MM-DD` (inclusive)               |
+| `dateTo`   | data | Sim         | Último dia do período, `AAAA-MM-DD` (inclusive). Até 366 dias. |
+
+**Como os números são calculados:**
+
+| Campo                         | Cálculo                                                                                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `summary.total`               | Soma dos valores dos agendamentos concluídos com data no período                                                                         |
+| `summary.completed`           | Quantidade de agendamentos concluídos                                                                                                    |
+| `summary.averageTicket`       | `total ÷ completed` (0 sem atendimentos)                                                                                                 |
+| `summary.cancellationRate`    | `canceled ÷ appointments`, em %: cancelados sobre **todos** os agendamentos do período, de qualquer status                               |
+| `comparison`                  | O mesmo cálculo no **período anterior**: o mês anterior, quando o período é um mês inteiro (maio → abril); senão, o mesmo número de dias logo antes. `totalChange` e `averageTicketChange` são variações em %, `null` quando o período anterior não tem base; `completedChange` é a diferença de atendimentos |
+| `weeks`                       | Blocos de 7 dias a partir do primeiro dia do período (`Sem 1` = dias 1 a 7; a última semana termina no fim do período). `best` marca a semana de maior faturamento |
+| `byService`, `byProfessional`, `byCategory` | Faturamento agrupado, do maior para o menor, com `share` = participação no total do período, em %                          |
+
+---
+
+#### `GET /billing`
+
+Consulta o faturamento do período. Apenas `ADMIN`.
+
+```bash
+curl "http://localhost:3000/billing?dateFrom=2026-05-01&dateTo=2026-05-31" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`** (encurtada: um item por agrupamento e duas semanas):
+
+```json
+{
+  "period": { "dateFrom": "2026-05-01", "dateTo": "2026-05-31" },
+  "summary": {
+    "total": 18430,
+    "completed": 161,
+    "averageTicket": 114.47,
+    "canceled": 9,
+    "appointments": 170,
+    "cancellationRate": 5.3
+  },
+  "comparison": {
+    "period": { "dateFrom": "2026-04-01", "dateTo": "2026-04-30" },
+    "totalChange": 12.4,
+    "completedChange": 19,
+    "averageTicketChange": -0.9
+  },
+  "weeks": [
+    { "label": "Sem 1", "dateFrom": "2026-05-01", "dateTo": "2026-05-07", "total": 3120, "completed": 27, "best": false },
+    { "label": "Sem 4", "dateFrom": "2026-05-22", "dateTo": "2026-05-28", "total": 4690, "completed": 41, "best": true }
+  ],
+  "byService": [
+    { "id": "b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04", "name": "Coloração completa", "completed": 28, "total": 6160, "share": 33.4 }
+  ],
+  "byProfessional": [
+    { "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a", "name": "Kenji Kishimoto", "completed": 64, "total": 8210, "share": 44.5 }
+  ],
+  "byCategory": [
+    { "id": "4e1a7c2b-8d3f-4b6a-9e5c-2f0d1b8a7c63", "name": "Cabelo", "completed": 141, "total": 17315, "share": 93.9 }
+  ]
+}
+```
+
+Sem atendimentos no período, os totais vêm zerados, as listas de agrupamento vêm vazias e nenhuma semana tem `"best": true`.
+
+**Erros:**
+
+| Status | Quando                                                                                                   |
+| ------ | -------------------------------------------------------------------------------------------------------- |
+| `400`  | Data ausente ou inválida (`"Data inicial inválida. Use o formato AAAA-MM-DD"`)                           |
+| `400`  | `dateFrom` depois de `dateTo` (`"A data inicial não pode ser depois da data final"`)                     |
+| `400`  | Período maior que 366 dias (`"O período pode ter no máximo 366 dias"`)                                    |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                 |
+
+---
+
+#### `GET /billing/report`
+
+Gera o **relatório de faturamento em PDF** (A4) do período, para baixar. Traz exatamente os valores de [`GET /billing`](#get-billing) para o mesmo período, mais o período de apuração, a data de emissão e o administrador responsável. Apenas `ADMIN`.
+
+O PDF mostra os indicadores (faturamento total, concluídos, ticket médio e cancelamentos, com a comparação), o faturamento por semana e a tabela por serviço com a participação de cada um. Se a tabela não couber numa página, continua na seguinte. Cada página tem no rodapé "Página X de Y" e a data e hora de emissão, no fuso do salão.
+
+Cada relatório gerado fica registrado na [auditoria](#auditoria) (módulo `Faturamento`, ação `Gerar relatório`), com o período, a quantidade de atendimentos e o total. O PDF não fica salvo na API: para ter de novo, gere outra vez.
+
+```bash
+curl "http://localhost:3000/billing/report?dateFrom=2026-05-01&dateTo=2026-05-31" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -o faturamento.pdf
+```
+
+**Resposta `200 OK`:** o arquivo PDF, com os cabeçalhos:
+
+| Cabeçalho             | Valor                                                                  |
+| --------------------- | ---------------------------------------------------------------------- |
+| `Content-Type`        | `application/pdf`                                                      |
+| `Content-Disposition` | `attachment; filename="faturamento-2026-05-01-a-2026-05-31.pdf"`       |
+| `Cache-Control`       | `no-store`                                                             |
+
+> No front-end, peça a rota com `fetch` (enviando o token), leia a resposta como `blob` e ofereça o download, ou abra o PDF numa nova aba com `URL.createObjectURL`. Um link comum (`<a href>`) não envia o token e recebe `401`.
+
+**Erros:** os mesmos de [`GET /billing`](#get-billing). Os erros vêm em JSON, como nas demais rotas.
 
 ## Padrão de erros
 
