@@ -1,27 +1,23 @@
 import { sql } from 'drizzle-orm';
-import { check, pgTable, time, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
-import { normalizedName } from '../sql-helpers';
+import { check, pgTable, time, uuid } from 'drizzle-orm/pg-core';
 
 /**
- * Default shifts (e.g. "Integral", 08:00 to 18:00), edited in the settings. Each day of a
- * professional's work schedule points to one, and follows it while the professional has no time
- * ranges of their own for the day, so editing a shift changes every day that follows it. Work
- * schedules reference it with "restrict", so a shift in use can't be deleted
- * (DefaultShiftService.remove answers 409).
+ * The salon's default shift (RF18): a single setting, made of one or more time ranges (e.g.
+ * 08:00-12:00 and 13:00-18:00 around lunch). Every row belongs to it, so there is no parent
+ * table and no foreign key: a professional's work day follows these ranges while it has no
+ * time ranges of its own (RN26), so editing them changes every day that follows the shift.
+ *
+ * Ranges can't overlap: checked by the API and by the "default_shift_ranges_no_overlap"
+ * exclusion constraint (migration 0019); one may start exactly when the previous one ends.
  */
-export const defaultShifts = pgTable(
-  'default_shifts',
+export const defaultShiftRanges = pgTable(
+  'default_shift_ranges',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    name: varchar('name', { length: 80 }).notNull(),
     startTime: time('start_time').notNull(),
     endTime: time('end_time').notNull(),
   },
-  (t) => [
-    // Unique ignoring case and accents, like the other catalog names
-    uniqueIndex('default_shifts_name_unique').on(normalizedName(t.name)),
-    check('default_shifts_time_check', sql`${t.endTime} > ${t.startTime}`),
-  ],
+  (t) => [check('default_shift_ranges_time_check', sql`${t.endTime} > ${t.startTime}`)],
 );
 
-export type DefaultShift = typeof defaultShifts.$inferSelect;
+export type DefaultShiftRange = typeof defaultShiftRanges.$inferSelect;

@@ -1,18 +1,9 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { DrizzleDB } from '../db/database.constants';
-import type { DefaultShift } from '../db/schema';
 import { DefaultShiftService } from './default-shift.service';
 
-const INTEGRAL: DefaultShift = {
-  id: '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c',
-  name: 'Integral',
-  startTime: '08:00:00',
-  endTime: '18:00:00',
-};
-
-/** A Postgres error as Drizzle wraps it (code in "cause"). */
-const pgError = (code: string) => Object.assign(new Error('query failed'), { cause: { code } });
+const range = (startTime: string, endTime: string) => ({ startTime, endTime });
 
 /** Any chain of query-builder calls that, awaited, gives `result`. */
 function query(result: () => Promise<unknown>): unknown {
@@ -28,43 +19,32 @@ function query(result: () => Promise<unknown>): unknown {
 
 describe('DefaultShiftService', () => {
   let service: DefaultShiftService;
-  // What each select ... limit() finds, in order (name check, current shift...)
+  // What each select finds, in order
   let selects: unknown[][];
-  // What insert/update/delete ... returning() gives back, or the error it throws
-  let written: unknown[];
-  let writeError: unknown;
-  let saved: Record<string, unknown> | undefined;
-  let selectCount: number;
+  // The writes, in order
+  let ops: string[];
+  let inserted: unknown;
   let locked: boolean;
 
   beforeEach(() => {
-    locked = false;
     selects = [];
-    selectCount = 0;
-    written = [INTEGRAL];
-    writeError = undefined;
-    saved = undefined;
+    ops = [];
+    inserted = undefined;
+    locked = false;
 
-    const returning = () => (writeError ? Promise.reject(writeError) : Promise.resolve(written));
     const db = {
-      // Any select chain (.from().where().limit(), .innerJoin()...) gives the next result
-      select: () => {
-        selectCount++;
-        return query(() => Promise.resolve(selects.shift() ?? []));
-      },
+      select: () => query(() => Promise.resolve(selects.shift() ?? [])),
       insert: () => ({
-        values: (row: Record<string, unknown>) => {
-          saved = row;
-          return { returning };
+        values: (rows: unknown) => {
+          ops.push('insert');
+          inserted = rows;
+          return Promise.resolve();
         },
       }),
-      update: () => ({
-        set: (changes: Record<string, unknown>) => {
-          saved = changes;
-          return { where: () => ({ returning }) };
-        },
-      }),
-      delete: () => ({ where: () => ({ returning }) }),
+      delete: () => {
+        ops.push('delete');
+        return Promise.resolve();
+      },
       execute: () => {
         locked = true;
         return Promise.resolve();
@@ -77,130 +57,76 @@ describe('DefaultShiftService', () => {
     service = new DefaultShiftService(db, config);
   });
 
-  describe('create', () => {
-    it('saves the shift and answers the times as HH:MM', async () => {
-      const result = await service.create({
-        name: 'Integral',
-        startTime: '08:00',
-        endTime: '18:00',
-      });
-      expect(locked).toBe(true);
-      expect(saved).toEqual({ name: 'Integral', startTime: '08:00', endTime: '18:00' });
-      expect(result).toEqual({
-        id: INTEGRAL.id,
-        name: 'Integral',
-        startTime: '08:00',
-        endTime: '18:00',
+  describe('get', () => {
+    it('answers the ranges as HH:MM, in order', async () => {
+      selects = [
+        [
+          { start: '08:00:00', end: '12:00:00' },
+          { start: '13:00:00', end: '18:00:00' },
+        ],
+      ];
+      await expect(service.get()).resolves.toEqual({
+        timeRanges: [range('08:00', '12:00'), range('13:00', '18:00')],
       });
     });
 
-    it.each([
-      ['18:00', '08:00'],
-      ['08:00', '08:00'],
-    ])('rejects a shift from %s to %s', async (startTime, endTime) => {
-      await expect(service.create({ name: 'Noite', startTime, endTime })).rejects.toThrow(
-        new BadRequestException('O fim do turno deve ser depois do início'),
-      );
-    });
-
-    it('answers 409 when a shift is already registered (only one is allowed)', async () => {
-      selects = [[{ id: INTEGRAL.id }]];
-      await expect(
-        service.create({ name: 'Manhã', startTime: '07:00', endTime: '12:00' }),
-      ).rejects.toThrow(
-        new ConflictException(
-          'Já existe um turno padrão cadastrado. Edite o turno existente em vez de criar outro',
-        ),
-      );
-      expect(saved).toBeUndefined();
-    });
-
-    it('answers 409, not 500, when the insert hits the unique name', async () => {
-      writeError = pgError('23505');
-      await expect(
-        service.create({ name: 'Integral', startTime: '08:00', endTime: '18:00' }),
-      ).rejects.toBeInstanceOf(ConflictException);
+    it('answers an empty list while the shift is not set', async () => {
+      await expect(service.get()).resolves.toEqual({ timeRanges: [] });
     });
   });
 
-  describe('update', () => {
-    it('requires at least one field', async () => {
-      await expect(service.update(INTEGRAL.id, {})).rejects.toBeInstanceOf(BadRequestException);
+  describe('set (RF18)', () => {
+    it('replaces every range, in order, with the table locked', async () => {
+      const result = await service.set({
+        timeRanges: [range('13:00', '18:00'), range('08:00', '12:00')],
+      });
+
+      expect(locked).toBe(true);
+      expect(ops).toEqual(['delete', 'insert']);
+      expect(inserted).toEqual([
+        { startTime: '08:00', endTime: '12:00' },
+        { startTime: '13:00', endTime: '18:00' },
+      ]);
+      expect(result).toEqual({ timeRanges: [range('08:00', '12:00'), range('13:00', '18:00')] });
     });
 
-    it('compares a single new time with the saved one', async () => {
-      selects = [[INTEGRAL]];
-      await expect(service.update(INTEGRAL.id, { startTime: '19:00' })).rejects.toThrow(
-        new BadRequestException('O fim do turno deve ser depois do início'),
+    it('accepts a range that starts exactly when the previous one ends', async () => {
+      await expect(
+        service.set({ timeRanges: [range('08:00', '12:00'), range('12:00', '18:00')] }),
+      ).resolves.toEqual({ timeRanges: [range('08:00', '12:00'), range('12:00', '18:00')] });
+    });
+
+    it('refuses overlapping ranges (400)', async () => {
+      await expect(
+        service.set({ timeRanges: [range('08:00', '12:00'), range('11:00', '18:00')] }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'As faixas 08:00 às 12:00 e 11:00 às 18:00 se sobrepõem. Uma faixa pode começar ' +
+            'quando a anterior termina, mas não antes',
+        ),
+      );
+      expect(ops).toEqual([]);
+    });
+
+    it('refuses a range that ends before it starts (400)', async () => {
+      await expect(service.set({ timeRanges: [range('18:00', '08:00')] })).rejects.toThrow(
+        new BadRequestException(
+          'A faixa 18:00 às 08:00 termina antes de começar. O fim deve ser depois do início',
+        ),
       );
     });
 
-    it('updates only the fields that were sent', async () => {
-      selects = [[INTEGRAL]];
-      await service.update(INTEGRAL.id, { endTime: '17:00' });
-      expect(saved).toEqual({ endTime: '17:00' });
-    });
-
-    it('answers 404 for an unknown shift', async () => {
-      written = [];
+    it('refuses ranges that would leave future appointments outside the schedule (409)', async () => {
+      selects = [[{ date: '2026-12-07', startTime: '12:30:00', total: 3 }]];
       await expect(
-        service.update(INTEGRAL.id, { startTime: '07:00', endTime: '12:00' }),
-      ).rejects.toThrow(new NotFoundException('Turno padrão não encontrado'));
-    });
-
-    it('does not load the saved shift when only the name changes', async () => {
-      await service.update(INTEGRAL.id, { name: 'Comercial' });
-      expect(selectCount).toBe(1); // just the name check
-      expect(saved).toEqual({ name: 'Comercial' });
-    });
-
-    it('refuses new hours that would leave future appointments outside the schedule (409)', async () => {
-      selects = [[{ date: '2026-12-07', startTime: '16:00:00', total: 3 }]];
-      await expect(
-        service.update(INTEGRAL.id, { startTime: '08:00', endTime: '12:00' }),
+        service.set({ timeRanges: [range('08:00', '12:00'), range('13:00', '18:00')] }),
       ).rejects.toThrow(
         new ConflictException(
           'Existem 3 agendamentos futuros que ficariam fora da jornada do profissional ' +
-            '(o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada.',
+            '(o primeiro em 07/12/2026 às 12:30). Remarque ou cancele antes de alterar a jornada.',
         ),
       );
-      expect(saved).toBeUndefined();
-    });
-
-    it('answers 400, not 500, when another edit made the shift end before it starts', async () => {
-      selects = [[INTEGRAL]];
-      writeError = pgError('23514');
-      await expect(service.update(INTEGRAL.id, { startTime: '17:00' })).rejects.toThrow(
-        new BadRequestException('O fim do turno deve ser depois do início'),
-      );
-    });
-  });
-
-  describe('remove', () => {
-    it('answers 404 for an unknown shift', async () => {
-      written = [];
-      await expect(service.remove(INTEGRAL.id)).rejects.toBeInstanceOf(NotFoundException);
-    });
-
-    it('answers 409 when a work schedule uses the shift', async () => {
-      writeError = pgError('23503');
-      await expect(service.remove(INTEGRAL.id)).rejects.toThrow(
-        new ConflictException(
-          'Este turno padrão está em uso por algum profissional e não pode ser excluído',
-        ),
-      );
-    });
-  });
-
-  describe('assertExists', () => {
-    it('answers 400 for a shift that does not exist', async () => {
-      await expect(service.assertExists(INTEGRAL.id)).rejects.toThrow(
-        new BadRequestException('O turno padrão informado não existe'),
-      );
-    });
-
-    it('does nothing when no shift was sent', async () => {
-      await expect(service.assertExists(undefined)).resolves.toBeUndefined();
+      expect(ops).toEqual([]);
     });
   });
 });

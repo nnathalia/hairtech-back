@@ -36,14 +36,13 @@ export class CreateUserDto {
   @ApiPropertyOptional({
     type: CreateProfessionalDto,
     description:
-      'Obrigatório quando role é PROFESSIONAL: especialidades, dias de atendimento e turno ' +
-      'padrão. ' +
+      'Obrigatório quando role é PROFESSIONAL: especialidades e dias de atendimento. ' +
       'Não pode ser enviado nos outros perfis.',
   })
   @ValidateIf((dto: CreateUserDto) => dto.role === 'PROFESSIONAL')
   @IsDefined({
     message:
-      'O perfil Profissional exige especialidades, dias de atendimento e turno padrão (campo professional)',
+      'O perfil Profissional exige especialidades e dias de atendimento (campo professional)',
   })
   @ValidateNested()
   @Type(() => CreateProfessionalDto)

@@ -1,60 +1,42 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
-  CATALOG_NAME_DESCRIPTION,
-  CATALOG_NAME_MIN_LENGTH,
-  IsCatalogName,
-} from '../../common/validators/is-catalog-name.decorator';
-import { IsTimeOfDay } from '../../common/validators/date-time';
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDefined,
+  IsObject,
+  ValidateNested,
+} from 'class-validator';
+import {
+  MAX_TIME_RANGES,
+  WorkTimeRangeInputDto,
+} from '../../professional/dto/work-time-ranges.dto';
 
-export const DEFAULT_SHIFT_NAME_MAX_LENGTH = 80;
-
-const TIME_MESSAGE = 'Horário inválido. Use o formato HH:MM (24 horas)';
-
-const DOC = {
-  name: {
-    minLength: CATALOG_NAME_MIN_LENGTH,
-    maxLength: DEFAULT_SHIFT_NAME_MAX_LENGTH,
+/**
+ * The salon's default shift (RF18): one or more ranges, which replace the current ones. The end
+ * after the start and the overlaps are checked in DefaultShiftService.
+ */
+export class SetDefaultShiftDto {
+  @ApiProperty({
+    type: [WorkTimeRangeInputDto],
+    example: [
+      { startTime: '08:00', endTime: '12:00' },
+      { startTime: '13:00', endTime: '18:00' },
+    ],
     description:
-      `${CATALOG_NAME_DESCRIPTION} Único: maiúsculas e acentos não diferenciam ` +
-      '("Manhã" e "manha" são o mesmo nome).',
-  },
-  startTime: { example: '08:00', description: 'Início do turno, HH:MM (24 horas)' },
-  endTime: {
-    example: '18:00',
-    description: 'Fim do turno, HH:MM (24 horas). Precisa ser depois do início.',
-  },
-};
-
-/** The end must be after the start: checked in DefaultShiftService (also with saved values). */
-export class CreateDefaultShiftDto {
-  @ApiProperty({ example: 'Integral', ...DOC.name })
-  @IsCatalogName(DEFAULT_SHIFT_NAME_MAX_LENGTH)
-  name: string;
-
-  @ApiProperty(DOC.startTime)
-  @IsTimeOfDay(TIME_MESSAGE)
-  startTime: string;
-
-  @ApiProperty(DOC.endTime)
-  @IsTimeOfDay(TIME_MESSAGE)
-  endTime: string;
-}
-
-/** Every field is optional, but at least one must be sent (checked in DefaultShiftService). */
-export class UpdateDefaultShiftDto {
-  @ApiPropertyOptional({ example: 'Manhã', ...DOC.name })
-  @IsOptional()
-  @IsCatalogName(DEFAULT_SHIFT_NAME_MAX_LENGTH)
-  name?: string;
-
-  @ApiPropertyOptional({ ...DOC.startTime, example: '07:00' })
-  @IsOptional()
-  @IsTimeOfDay(TIME_MESSAGE)
-  startTime?: string;
-
-  @ApiPropertyOptional({ ...DOC.endTime, example: '12:00' })
-  @IsOptional()
-  @IsTimeOfDay(TIME_MESSAGE)
-  endTime?: string;
+      `Faixas de horário do turno padrão (de 1 a ${MAX_TIME_RANGES}), sem sobreposição: uma faixa ` +
+      'pode começar exatamente quando a anterior termina. Use mais de uma faixa para representar ' +
+      'o almoço. Substituem as faixas atuais.',
+  })
+  @IsDefined({ message: 'Informe as faixas de horário (timeRanges)' })
+  @IsArray({ message: 'As faixas de horário devem ser uma lista' })
+  @ArrayMinSize(1, { message: 'Informe ao menos uma faixa de horário' })
+  @ArrayMaxSize(MAX_TIME_RANGES, {
+    message: `Informe no máximo ${MAX_TIME_RANGES} faixas de horário`,
+  })
+  @IsObject({ each: true, message: 'Cada faixa de horário deve ter startTime e endTime' })
+  @ValidateNested({ each: true })
+  @Type(() => WorkTimeRangeInputDto)
+  timeRanges: WorkTimeRangeInputDto[];
 }

@@ -134,6 +134,20 @@
       "when": 1796176179655,
       "tag": "0018_access_token_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796178977337,
+      "tag": "0019_default_shift_ranges",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796178991299,
+      "tag": "0020_drop_default_shifts",
+      "breakpoints": true
     }
   ]
 }

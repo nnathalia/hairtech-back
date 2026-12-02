@@ -2,10 +2,9 @@ import { Module } from '@nestjs/common';
 import { DefaultShiftController } from './default-shift.controller';
 import { DefaultShiftService } from './default-shift.service';
 
-/** Default shifts of the work schedules. Exported for UserModule (professional registration). */
+/** The salon's default shift (settings), followed by work days without ranges of their own. */
 @Module({
   controllers: [DefaultShiftController],
   providers: [DefaultShiftService],
-  exports: [DefaultShiftService],
 })
 export class DefaultShiftModule {}

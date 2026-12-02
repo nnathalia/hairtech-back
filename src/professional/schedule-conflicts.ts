@@ -8,13 +8,13 @@ import { appointments, workSchedules, workTimeRanges } from '../db/schema';
 type Reader = Pick<DrizzleDB, 'select'>;
 
 export interface ScheduleChange {
-  /** Which work schedule days change (e.g. the days of a professional that use a shift). */
-  days: SQL;
+  /** Which work schedule days change (e.g. the days a professional leaves); all when omitted. */
+  days?: SQL;
   /**
-   * New hours of a default shift. They only matter for the days that follow the shift, that
+   * New ranges of the default shift. They only matter for the days that follow the shift, that
    * is, without time ranges of their own (RN26).
    */
-  hours?: TimeRange;
+  defaultRanges?: TimeRange[];
   /** New hours of those days, whatever they had (e.g. the ranges the professional saved). */
   ranges?: TimeRange[];
   /** The salon's current date and time: only appointments that haven't started yet matter. */
@@ -23,8 +23,8 @@ export interface ScheduleChange {
 
 /**
  * Answers 409 when the change would leave future appointments (SCHEDULED or CONFIRMED that
- * haven't started yet) outside the professional's work schedule. With neither `hours` nor
- * `ranges`, the days leave the schedule and any future appointment conflicts. The message gives
+ * haven't started yet) outside the professional's work schedule. With neither `defaultRanges`
+ * nor `ranges`, the days leave the schedule and any future appointment conflicts. The message gives
  * how many there are and the first one, so the user can reschedule or cancel them first.
  */
 export async function assertNoAppointmentsOutside(
@@ -37,14 +37,17 @@ export async function assertNoAppointmentsOutside(
     sql`(${startMinutes} >= ${minutesOfDay(range.start)}
       and ${startMinutes} + ${appointments.durationMinutes} <= ${minutesOfDay(range.end)})`;
 
+  // No ranges at all: like leaving the schedule, every future appointment is outside
+  const outsideOf = (ranges: TimeRange[]) =>
+    ranges.length ? sql`not (${or(...ranges.map(inside))})` : undefined;
+
   let outside: SQL | undefined;
   if (change.ranges) {
-    // No ranges at all: like leaving the schedule, every future appointment is outside
-    outside = change.ranges.length ? sql`not (${or(...change.ranges.map(inside))})` : undefined;
-  } else if (change.hours) {
+    outside = outsideOf(change.ranges);
+  } else if (change.defaultRanges) {
     const followsShift = sql`not exists (select 1 from ${workTimeRanges}
       where ${workTimeRanges.workScheduleId} = ${workSchedules.id})`;
-    outside = and(followsShift, sql`not ${inside(change.hours)}`);
+    outside = and(followsShift, outsideOf(change.defaultRanges));
   }
 
   const rows = await db

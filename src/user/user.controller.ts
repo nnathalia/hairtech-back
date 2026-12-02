@@ -36,17 +36,19 @@ export class UserController {
     summary: 'Criar usuário',
     description:
       'Cria o usuário e gera o token de primeiro acesso para ele definir a senha. Para o ' +
-      'perfil PROFESSIONAL, envie também professional (especialidades, dias de atendimento e ' +
-      'turno padrão): cada dia vira um dia da jornada de trabalho com o turno escolhido. Tudo é ' +
-      'salvo junto, ou nada é salvo.',
+      'perfil PROFESSIONAL, envie também professional (especialidades e dias de atendimento): ' +
+      'cada dia vira um dia da jornada de trabalho que segue o turno padrão do estabelecimento. ' +
+      'Tudo é salvo junto, ou nada é salvo.',
   })
   @ApiCreatedResponse({ type: CreateUserResponseDto })
   @ApiBadRequestResponse({
     description:
       'Campos inválidos, professional ausente no perfil PROFESSIONAL (ou enviado em outro ' +
-      'perfil), dia da semana inválido, ou especialidade ou turno padrão inexistente',
+      'perfil), dia da semana inválido ou especialidade inexistente',
   })
-  @ApiConflictResponse({ description: 'E-mail já cadastrado' })
+  @ApiConflictResponse({
+    description: 'E-mail já cadastrado, ou profissional cadastrado sem turno padrão configurado',
+  })
   create(@Body() dto: CreateUserDto): Promise<CreateUserResponseDto> {
     return this.userService.create(dto);
   }
@@ -64,9 +66,8 @@ export class UserController {
     summary: 'Editar usuário',
     description:
       'Edita nome, e-mail, status e, para profissionais, especialidades, dias de ' +
-      'atendimento e turno padrão (cada lista enviada substitui a atual; dias que continuam ' +
-      'mantêm o horário, dias novos usam o turno padrão, e trocar o turno muda só os dias que ' +
-      'usam turno padrão). Envie só os campos que vão mudar ' +
+      'atendimento (cada lista enviada substitui a atual; dias que continuam mantêm o ' +
+      'horário e dias novos seguem o turno padrão). Envie só os campos que vão mudar ' +
       '(pelo menos um). A senha não é editável aqui: só o próprio usuário a define. Com ' +
       '"active": false o acesso é bloqueado na hora, as sessões abertas do usuário são ' +
       'encerradas e os tokens pendentes de primeiro acesso e de recuperação de senha são ' +
@@ -77,15 +78,14 @@ export class UserController {
   @ApiBadRequestResponse({
     description:
       'ID ou campos inválidos, nenhum campo enviado, tentativa de inativar a própria conta, ' +
-      'professional enviado para quem não é PROFESSIONAL, especialidade ou turno padrão ' +
-      'inexistente, ou dias novos sem turno padrão para usar',
+      'professional enviado para quem não é PROFESSIONAL ou especialidade inexistente',
   })
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
   @ApiConflictResponse({
     description:
-      'E-mail já cadastrado, edição simultânea do mesmo usuário, a mudança na jornada ' +
-      'deixaria agendamentos futuros fora dela (dia retirado ou troca de turno), ou ' +
-      'profissional com agendamentos futuros sendo inativado',
+      'E-mail já cadastrado, edição simultânea do mesmo usuário, dia retirado com ' +
+      'agendamentos futuros, dias novos sem turno padrão configurado, ou profissional com ' +
+      'agendamentos futuros sendo inativado',
   })
   update(
     @UuidParam() id: string,

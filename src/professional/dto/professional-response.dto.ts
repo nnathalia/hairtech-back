@@ -9,20 +9,6 @@ export class ProfessionalSpecialtyDto {
   name: string;
 }
 
-export class WorkScheduleShiftDto {
-  @ApiProperty({ example: '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c' })
-  id: string;
-
-  @ApiProperty({ example: 'Integral' })
-  name: string;
-
-  @ApiProperty({ example: '08:00', description: 'Início do turno, HH:MM' })
-  startTime: string;
-
-  @ApiProperty({ example: '18:00', description: 'Fim do turno, HH:MM' })
-  endTime: string;
-}
-
 export class WorkTimeRangeDto {
   @ApiProperty({ example: '08:00', description: 'Início da faixa, HH:MM' })
   startTime: string;
@@ -43,11 +29,16 @@ export class WorkScheduleDayDto {
   dayShortName: string;
 
   @ApiProperty({
-    type: WorkScheduleShiftDto,
+    type: [WorkTimeRangeDto],
+    example: [
+      { startTime: '08:00', endTime: '12:00' },
+      { startTime: '13:00', endTime: '18:00' },
+    ],
     description:
-      'Turno padrão do dia. Vale quando o profissional não cadastrou faixas próprias para o dia.',
+      'Faixas do turno padrão do estabelecimento, em ordem. Valem quando o profissional não ' +
+      'cadastrou faixas próprias para o dia.',
   })
-  defaultShift: WorkScheduleShiftDto;
+  defaultTimeRanges: WorkTimeRangeDto[];
 
   @ApiProperty({
     example: true,
@@ -65,7 +56,7 @@ export class WorkScheduleDayDto {
     ],
     description:
       'Faixas de horário que valem no dia, em ordem: as próprias do profissional ou, sem elas, ' +
-      'uma faixa com o horário do turno padrão. Um atendimento precisa caber inteiro em uma faixa.',
+      'as do turno padrão. Um atendimento precisa caber inteiro em uma faixa.',
   })
   timeRanges: WorkTimeRangeDto[];
 

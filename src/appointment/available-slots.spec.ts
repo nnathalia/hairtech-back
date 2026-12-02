@@ -34,14 +34,11 @@ describe('AppointmentService.availableSlots (RN37)', () => {
   const SERVICE_ROW = [{ active: true, specialtyId: 'x', durationMinutes: 60, price: 120 }];
   const ACTIVE_PRO = [{ active: true }];
   const HAS_SPECIALTY = [{ id: 'x' }];
-  const FRIDAY = [
-    {
-      id: 'row-fri',
-      shiftId: 'shift',
-      shiftName: 'Integral',
-      shiftStart: '08:00:00',
-      shiftEnd: '18:00:00',
-    },
+  const FRIDAY = [{ id: 'row-fri' }];
+  // The salon's default shift, with lunch from 12:00 to 13:00 (RF18)
+  const DEFAULT_SHIFT = [
+    { start: '08:00:00', end: '12:00:00' },
+    { start: '13:00:00', end: '18:00:00' },
   ];
   // Own ranges: lunch from 12:00 to 13:00
   const LUNCH_BREAK = [
@@ -70,6 +67,7 @@ describe('AppointmentService.availableSlots (RN37)', () => {
       ...checks(),
       FRIDAY,
       LUNCH_BREAK,
+      DEFAULT_SHIFT,
       // Busy from 09:00 to 10:00 and from 13:30 to 14:00
       [
         { startTime: '09:00:00', durationMinutes: 60 },
@@ -104,19 +102,24 @@ describe('AppointmentService.availableSlots (RN37)', () => {
   });
 
   it('uses the default shift when the day has no ranges of its own (RN26)', async () => {
-    selects = [...checks(), FRIDAY, [], []];
+    selects = [...checks(), FRIDAY, [], DEFAULT_SHIFT, []];
     const result = await service.availableSlots(
       { professionalId: PRO, serviceId: SERVICE, date: DATE },
       ADMIN,
     );
-    expect(result.timeRanges).toEqual([{ startTime: '08:00', endTime: '18:00' }]);
-    expect(result.slots).toHaveLength(19); // 08:00 ... 17:00
+    expect(result.timeRanges).toEqual([
+      { startTime: '08:00', endTime: '12:00' },
+      { startTime: '13:00', endTime: '18:00' },
+    ]);
+    // 08:00 ... 11:00 before lunch and 13:00 ... 17:00 after it
+    expect(result.slots).toHaveLength(16);
+    expect(result.slots.map((slot) => slot.startTime)).not.toContain('11:30');
     expect(result.slots.at(-1)).toEqual({ startTime: '17:00', endTime: '18:00' });
   });
 
   it('leaves out the times that already passed today', async () => {
     jest.spyOn(service, 'now').mockReturnValue({ date: DATE, time: '10:10' });
-    selects = [...checks(), FRIDAY, LUNCH_BREAK, []];
+    selects = [...checks(), FRIDAY, LUNCH_BREAK, DEFAULT_SHIFT, []];
     const result = await service.availableSlots(
       { professionalId: PRO, serviceId: SERVICE, date: DATE },
       ADMIN,
