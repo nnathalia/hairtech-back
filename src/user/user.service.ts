@@ -1,13 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { hash } from 'bcryptjs';
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { randomBytes } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
@@ -15,11 +16,16 @@ import { BCRYPT_ROUNDS } from '../auth/password/password-policy';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation, pgConstraint } from '../db/pg-errors';
+import { toHHMM } from '../common/time';
 import { localDateTime } from '../common/validators/date-time';
-import { appointments, professionals, users } from '../db/schema';
+import { appointments, customers, professionals, services, users } from '../db/schema';
 import type { User } from '../db/schema';
 import { ProfessionalService } from '../professional/professional.service';
 import { CreateUserDto } from './dto/create-user.dto';
+import {
+  UpcomingAppointmentDto,
+  UserConflictResponseDto,
+} from './dto/upcoming-appointments-conflict.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserResponseDto, toUserResponse, UserResponseDto } from './dto/user-response.dto';
 
@@ -142,7 +148,7 @@ export class UserService {
       throw new ConflictException('E-mail já cadastrado');
     }
     if (active === false && user.active && user.role === 'PROFESSIONAL') {
-      await this.assertNoUpcomingAppointments(id);
+      await this.assertNoUpcomingAppointments(id, 'ser inativado');
     }
     if (professionalChanges) {
       await this.professionalService.assertSpecialtiesExist(professional?.specialtyIds);
@@ -179,42 +185,68 @@ export class UserService {
   }
 
   /**
-   * RN38: a professional can't be deactivated while they have upcoming appointments that are
-   * Scheduled or Confirmed, or one In progress that hasn't ended yet (409 with how many there
-   * are). An In progress appointment whose time is over (nobody closed it) doesn't count.
+   * The professional's appointments that are still ahead (RN38), by date and time: Scheduled
+   * or Confirmed ones that haven't started, and In progress ones that haven't ended. An In
+   * progress appointment whose time is over (nobody closed it) doesn't count, so an old one
+   * doesn't block the professional forever.
    */
-  private async assertNoUpcomingAppointments(userId: string): Promise<void> {
+  async findUpcomingAppointments(userId: string): Promise<UpcomingAppointmentDto[]> {
     const now = localDateTime(this.config.getOrThrow<string>('APP_TIME_ZONE'));
-    const total = await this.db.$count(
-      appointments,
-      and(
-        inArray(
-          appointments.professionalId,
-          this.db
-            .select({ id: professionals.id })
-            .from(professionals)
-            .where(eq(professionals.userId, userId)),
-        ),
-        or(
-          // In progress and not over yet: an old one nobody closed doesn't block forever
-          and(
-            eq(appointments.status, 'IN_PROGRESS'),
-            sql`(${appointments.date} + ${appointments.startTime} + make_interval(mins => ${appointments.durationMinutes})) > (${now.date}::date + ${now.time}::time)`,
+    const rows = await this.db
+      .select({
+        id: appointments.id,
+        date: appointments.date,
+        startTime: appointments.startTime,
+        status: appointments.status,
+        customer: { name: customers.name },
+        service: { name: services.name },
+      })
+      .from(appointments)
+      .innerJoin(professionals, eq(appointments.professionalId, professionals.id))
+      .innerJoin(customers, eq(appointments.customerId, customers.id))
+      .innerJoin(services, eq(appointments.serviceId, services.id))
+      .where(
+        and(
+          eq(professionals.userId, userId),
+          or(
+            and(
+              eq(appointments.status, 'IN_PROGRESS'),
+              sql`(${appointments.date} + ${appointments.startTime} + make_interval(mins => ${appointments.durationMinutes})) > (${now.date}::date + ${now.time}::time)`,
+            ),
+            and(
+              inArray(appointments.status, ['SCHEDULED', 'CONFIRMED']),
+              sql`(${appointments.date} + ${appointments.startTime}) >= (${now.date}::date + ${now.time}::time)`,
+            ),
           ),
-          and(
-            inArray(appointments.status, ['SCHEDULED', 'CONFIRMED']),
-            sql`(${appointments.date} + ${appointments.startTime}) >= (${now.date}::date + ${now.time}::time)`,
-          ),
         ),
-      ),
-    );
-    if (total > 0) {
-      throw new ConflictException(
-        `Este profissional tem ${total} ${total === 1 ? 'agendamento futuro' : 'agendamentos futuros'} ` +
-          '(Agendado, Confirmado ou Em andamento) e não pode ser inativado. ' +
-          'Cancele ou transfira esses agendamentos antes.',
-      );
-    }
+      )
+      .orderBy(asc(appointments.date), asc(appointments.startTime), asc(appointments.id));
+    return rows.map((row) => ({ ...row, startTime: toHHMM(row.startTime) }));
+  }
+
+  /**
+   * RN38: a professional with upcoming appointments (see findUpcomingAppointments) can't stop
+   * taking them. Answers 409 with how many there are in the message and the list itself in
+   * "appointments", so the screen can show what to cancel or transfer first.
+   * `blockedAction` ends the message: "... e não pode <blockedAction>." (e.g. "ser inativado").
+   */
+  private async assertNoUpcomingAppointments(userId: string, blockedAction: string): Promise<void> {
+    const upcoming = await this.findUpcomingAppointments(userId);
+    if (!upcoming.length) return;
+
+    const total = upcoming.length;
+    const message =
+      `Este profissional tem ${total} ${total === 1 ? 'agendamento futuro' : 'agendamentos futuros'} ` +
+      `(Agendado, Confirmado ou Em andamento) e não pode ${blockedAction}. ` +
+      'Cancele ou transfira esses agendamentos antes.';
+    const body: UserConflictResponseDto = {
+      message,
+      error: 'Conflict',
+      statusCode: HttpStatus.CONFLICT,
+      appointments: upcoming,
+    };
+    // An object body is sent as is, so it repeats the "error" and "statusCode" of the other 409s
+    throw new ConflictException(body);
   }
 
   /**

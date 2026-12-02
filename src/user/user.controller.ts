@@ -17,6 +17,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import type { SessionUser } from '../auth/types/jwt-payload';
 import { UuidParam } from '../common/decorators/uuid-param.decorator';
 import { CreateUserDto } from './dto/create-user.dto';
+import { UserConflictResponseDto } from './dto/upcoming-appointments-conflict.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserResponseDto, UserResponseDto } from './dto/user-response.dto';
 import { UserService } from './user.service';
@@ -71,7 +72,8 @@ export class UserController {
       '(pelo menos um). A senha não é editável aqui: só o próprio usuário a define. Com ' +
       '"active": false o acesso é bloqueado na hora, as sessões abertas do usuário são ' +
       'encerradas e os tokens pendentes de primeiro acesso e de recuperação de senha são ' +
-      'invalidados. Profissionais com agendamentos futuros não podem ser inativados.',
+      'invalidados. Profissionais com agendamentos futuros não podem ser inativados: o 409 ' +
+      'traz a relação desses agendamentos em "appointments".',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponseDto })
@@ -82,10 +84,12 @@ export class UserController {
   })
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
   @ApiConflictResponse({
+    type: UserConflictResponseDto,
     description:
       'E-mail já cadastrado, edição simultânea do mesmo usuário, dia retirado com ' +
       'agendamentos futuros, dias novos sem turno padrão configurado, ou profissional com ' +
-      'agendamentos futuros sendo inativado',
+      'agendamentos futuros sendo inativado. Só neste último caso o corpo traz também ' +
+      '"appointments": a relação desses agendamentos, em ordem de data e horário.',
   })
   update(
     @UuidParam() id: string,

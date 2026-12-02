@@ -52,23 +52,30 @@ describe('UserService.update', () => {
   const revokeAll = jest.fn();
   const updateProfessional = jest.fn();
   const assertSpecialtiesExist = jest.fn();
-  const countAppointments = jest.fn();
+  // Rows of the upcoming appointments query (RN38), resolved by its last call (orderBy)
+  const upcomingAppointments = jest.fn();
 
   beforeEach(() => {
     saved = undefined;
     updateError = undefined;
     revokeAll.mockReset();
-    countAppointments.mockReset().mockResolvedValue(0);
+    upcomingAppointments.mockReset().mockResolvedValue([]);
     updateProfessional.mockReset();
     assertSpecialtiesExist.mockReset().mockResolvedValue(undefined);
 
     // db.update(users).set(changes).where(...).returning(), inside db.transaction(...)
     const db: Record<string, unknown> = {
       transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
-      // Upcoming appointments of a professional (RN38)
-      $count: countAppointments,
-      // Subquery with the professional profile id (only built, never awaited)
-      select: () => ({ from: () => ({ where: () => ({}) }) }),
+      // db.select(...).from(appointments).innerJoin(...)x3.where(...).orderBy(...)
+      select: () => {
+        const query: Record<string, unknown> = {
+          from: () => query,
+          innerJoin: () => query,
+          where: () => query,
+          orderBy: upcomingAppointments,
+        };
+        return query;
+      },
       update: () => ({
         set: (changes: Record<string, unknown>) => ({
           where: () => ({
@@ -131,7 +138,7 @@ describe('UserService.update', () => {
     expect(saved?.sessionVersion).toBeInstanceOf(SQL);
     expect(revokeAll).toHaveBeenCalledWith(ANA.id);
     // Only professionals have appointments to check
-    expect(countAppointments).not.toHaveBeenCalled();
+    expect(upcomingAppointments).not.toHaveBeenCalled();
   });
 
   it('reactivates the user without revoking tokens', async () => {
@@ -233,29 +240,94 @@ describe('UserService.update', () => {
       );
     });
 
-    it('does not deactivate a professional with upcoming appointments (RN38)', async () => {
-      countAppointments.mockResolvedValue(2);
-      await expect(service.update(KENJI.id, { active: false }, ADMIN_ID)).rejects.toThrow(
-        new ConflictException(
+    it('does not deactivate a professional with upcoming appointments, listing them (RN38)', async () => {
+      upcomingAppointments.mockResolvedValue([
+        {
+          id: '1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f',
+          date: '2026-12-07',
+          startTime: '09:00:00',
+          status: 'CONFIRMED',
+          customer: { name: 'Mariana Costa' },
+          service: { name: 'Corte Feminino' },
+        },
+        {
+          id: '4e8a2c6f-9b1d-4f3a-8c5e-7d9b1f3a5c7e',
+          date: '2026-12-08',
+          startTime: '14:30:00',
+          status: 'SCHEDULED',
+          customer: { name: 'Beatriz Lima' },
+          service: { name: 'Coloração completa' },
+        },
+      ]);
+
+      const error: unknown = await service
+        .update(KENJI.id, { active: false }, ADMIN_ID)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getStatus()).toBe(409);
+      // The body the client receives: the message with the count, plus the list (HH:MM times)
+      expect((error as ConflictException).getResponse()).toEqual({
+        message:
           'Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) ' +
-            'e não pode ser inativado. Cancele ou transfira esses agendamentos antes.',
-        ),
-      );
+          'e não pode ser inativado. Cancele ou transfira esses agendamentos antes.',
+        error: 'Conflict',
+        statusCode: 409,
+        appointments: [
+          {
+            id: '1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f',
+            date: '2026-12-07',
+            startTime: '09:00',
+            status: 'CONFIRMED',
+            customer: { name: 'Mariana Costa' },
+            service: { name: 'Corte Feminino' },
+          },
+          {
+            id: '4e8a2c6f-9b1d-4f3a-8c5e-7d9b1f3a5c7e',
+            date: '2026-12-08',
+            startTime: '14:30',
+            status: 'SCHEDULED',
+            customer: { name: 'Beatriz Lima' },
+            service: { name: 'Coloração completa' },
+          },
+        ],
+      });
       expect(saved).toBeUndefined();
       expect(revokeAll).not.toHaveBeenCalled();
     });
 
+    it('uses the singular for a single upcoming appointment', async () => {
+      upcomingAppointments.mockResolvedValue([
+        {
+          id: '1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f',
+          date: '2026-12-07',
+          startTime: '09:00:00',
+          status: 'IN_PROGRESS',
+          customer: { name: 'Mariana Costa' },
+          service: { name: 'Corte Feminino' },
+        },
+      ]);
+      await expect(service.update(KENJI.id, { active: false }, ADMIN_ID)).rejects.toMatchObject({
+        response: {
+          message: expect.stringContaining(
+            'Este profissional tem 1 agendamento futuro (',
+          ) as string,
+          appointments: [expect.objectContaining({ status: 'IN_PROGRESS', startTime: '09:00' })],
+        },
+      });
+    });
+
     it('deactivates a professional without upcoming appointments', async () => {
-      countAppointments.mockResolvedValue(0);
+      upcomingAppointments.mockResolvedValue([]);
       await service.update(KENJI.id, { active: false }, ADMIN_ID);
-      expect(countAppointments).toHaveBeenCalled();
+      expect(upcomingAppointments).toHaveBeenCalled();
       expect(saved?.active).toBe(false);
     });
 
     it('does not check appointments when the professional is already inactive', async () => {
       jest.spyOn(service, 'findById').mockResolvedValue({ ...KENJI, active: false });
       await service.update(KENJI.id, { active: false }, ADMIN_ID);
-      expect(countAppointments).not.toHaveBeenCalled();
+      expect(upcomingAppointments).not.toHaveBeenCalled();
     });
 
     it('answers 400 when a specialty is deleted while saving', async () => {

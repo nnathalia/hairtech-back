@@ -35,7 +35,7 @@ export class UpdateUserDto {
     description:
       'false inativa o usuário: bloqueia o acesso na hora e invalida os tokens pendentes. ' +
       'Profissionais com agendamentos futuros (Agendado, Confirmado ou Em andamento) não podem ' +
-      'ser inativados. true reativa.',
+      'ser inativados: a resposta é 409 com a relação desses agendamentos. true reativa.',
   })
   @IsOptional()
   @IsBoolean({ message: 'Status inválido' })
