@@ -120,7 +120,7 @@ export class UpdateAppointmentStatusDto {
     example: 'CONFIRMED',
     description:
       'Novo status. Profissionais só podem usar IN_PROGRESS, COMPLETED e NO_SHOW, nos próprios ' +
-      'agendamentos.',
+      'agendamentos. IN_PROGRESS manual só no dia do agendamento.',
   })
   @IsIn(appointmentStatusEnum.enumValues, { message: 'Status inválido' })
   status: AppointmentStatus;

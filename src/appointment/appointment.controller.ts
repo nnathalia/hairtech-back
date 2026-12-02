@@ -169,17 +169,19 @@ export class AppointmentController {
     summary: 'Mudar status do agendamento',
     description:
       'Agendado → Confirmado → Em andamento → Concluído. Em andamento é atribuído ' +
-      'automaticamente pelo sistema no horário de início de um agendamento Confirmado e não ' +
-      'pode ser escolhido aqui. Não compareceu só a partir do horário de início (de Confirmado ' +
-      'ou de Em andamento); antes dele, cancele. Cancelado só antes do atendimento começar. Concluído, Cancelado e Não compareceu são finais. Profissionais só ' +
-      'mudam os próprios agendamentos, para Concluído ou Não compareceu.',
+      'automaticamente pelo sistema no horário de início de um agendamento Confirmado, e ' +
+      'também pode ser escolhido aqui, só no dia do agendamento (para começar antes do ' +
+      'horário). Não compareceu só a partir do horário de início (de Confirmado ou de Em ' +
+      'andamento); antes dele, cancele. Cancelado só antes do atendimento começar. Concluído, ' +
+      'Cancelado e Não compareceu são finais. Profissionais só mudam os próprios agendamentos, ' +
+      'para Em andamento, Concluído ou Não compareceu.',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: AppointmentResponseDto })
   @ApiBadRequestResponse({
     description:
-      'ID ou status inválido, mudança de status não permitida, Em andamento (que é automático), ' +
-      'ou Não compareceu antes do horário de início',
+      'ID ou status inválido, mudança de status não permitida, Em andamento fora do dia do ' +
+      'agendamento, ou Não compareceu antes do horário de início',
   })
   @ApiForbiddenResponse({ description: 'Status que profissionais não podem usar' })
   @ApiNotFoundResponse({ description: 'Agendamento não encontrado' })

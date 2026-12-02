@@ -139,25 +139,49 @@ describe('automatic start of confirmed appointments (RN40)', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('does not let anyone set IN_PROGRESS by hand', async () => {
-    await expect(service.updateStatus(APPOINTMENT_ID, 'IN_PROGRESS', ADMIN)).rejects.toThrow(
-      new BadRequestException(
-        'O status Em andamento é atribuído automaticamente no horário de início do agendamento',
-      ),
-    );
-  });
+  describe('manual start, only on the appointment day', () => {
+    const today = () => service.now().date;
+    // The mocked UPDATE to IN_PROGRESS answers with `started`: here, the appointment itself
+    beforeEach(() => {
+      started = [{ id: APPOINTMENT_ID }];
+    });
 
-  it('answers a professional asking for IN_PROGRESS with the same 400', async () => {
-    jest
-      .spyOn(
-        service as unknown as { ownProfessionalId: () => Promise<string> },
-        'ownProfessionalId',
-      )
-      .mockResolvedValue(APPOINTMENT.professional.id);
-    const professional: SessionUser = { ...ADMIN, role: 'PROFESSIONAL' };
-    await expect(
-      service.updateStatus(APPOINTMENT_ID, 'IN_PROGRESS', professional),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    it('lets staff start a confirmed appointment early on its day', async () => {
+      raw = { ...raw, status: 'CONFIRMED', date: today(), startTime: '23:59:00' };
+      await service.updateStatus(APPOINTMENT_ID, 'IN_PROGRESS', ADMIN);
+      expect(saved).toEqual({ status: 'IN_PROGRESS' });
+    });
+
+    it('lets a professional start their own appointment', async () => {
+      jest
+        .spyOn(
+          service as unknown as { ownProfessionalId: () => Promise<string> },
+          'ownProfessionalId',
+        )
+        .mockResolvedValue(APPOINTMENT.professional.id);
+      raw = { ...raw, status: 'CONFIRMED', date: today() };
+      const professional: SessionUser = { ...ADMIN, role: 'PROFESSIONAL' };
+      await service.updateStatus(APPOINTMENT_ID, 'IN_PROGRESS', professional);
+      expect(saved).toEqual({ status: 'IN_PROGRESS' });
+    });
+
+    it.each(['2099-01-01', '2020-01-01'])('refuses an appointment on %s', async (date) => {
+      raw = { ...raw, status: 'CONFIRMED', date };
+      await expect(service.updateStatus(APPOINTMENT_ID, 'IN_PROGRESS', ADMIN)).rejects.toThrow(
+        new BadRequestException(
+          'O atendimento só pode ser iniciado manualmente no dia do agendamento',
+        ),
+      );
+      expect(saved).toBeUndefined();
+    });
+
+    it('still requires the appointment to be confirmed', async () => {
+      raw = { ...raw, status: 'SCHEDULED', date: today() };
+      await expect(
+        service.updateStatus(APPOINTMENT_ID, 'IN_PROGRESS', ADMIN),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(saved).toBeUndefined();
+    });
   });
 
   describe('no-show only once the start time has come', () => {

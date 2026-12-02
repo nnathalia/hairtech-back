@@ -14,20 +14,20 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
  * from CONFIRMED (RN40); CANCELED before the service starts. COMPLETED, CANCELED and NO_SHOW
  * are final.
  *
- * RN48 (corrections before a final state) is met by the flow itself: until a final status,
- * each profile moves the appointment within what it may do (RN15/RN16). NO_SHOW is final too:
- * decided by the product owner on 2026-11-30, while the RN48 text lists only Completed and
- * Canceled.
+ * RN48: NO_SHOW is final too, and there are no transitions back to an earlier status, not
+ * even to correct a mistake. Until a final status, each profile moves the appointment within
+ * what it may do (RN15/RN16). Decided by the product owner on 2026-11-30.
  *
- * NO_SHOW comes from CONFIRMED or IN_PROGRESS, but only once the start time has come
- * (AppointmentService.updateStatus checks the time): since the start is automatic, the
- * appointment is usually In progress when the salon finds out the customer didn't come, and
+ * RN47: NO_SHOW comes from CONFIRMED or IN_PROGRESS, but only once the start time has come
+ * (AppointmentService.updateStatus checks the time): since the start is usually automatic, the
+ * appointment is often In progress when the salon finds out the customer didn't come, and
  * before the start time a customer who won't come is a cancellation. Decided by the product
- * owner on 2026-11-30, replacing the RN47 text "uma vez iniciado o atendimento, o não
- * comparecimento deixa de ser possível".
+ * owner on 2026-11-30.
  *
- * CONFIRMED -> IN_PROGRESS is made only by the system, when the start time is reached
- * (AppointmentScheduler, RN40): see AUTOMATIC_STATUSES.
+ * CONFIRMED -> IN_PROGRESS is made by the system when the start time is reached
+ * (AppointmentScheduler, RN40), and can also be made by hand on the appointment's day, by any
+ * profile, so the service can start early or when the job fails (AppointmentService.updateStatus
+ * checks the day). Decided by the product owner on 2026-12-01.
  */
 export const STATUS_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {
   SCHEDULED: ['CONFIRMED', 'CANCELED'],
@@ -39,13 +39,11 @@ export const STATUS_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> 
 };
 
 /**
- * Statuses a professional may set on their own appointments (RN14): they complete the service
- * or record the no-show. They never confirm, cancel or start it (the start is automatic, RN40).
+ * Statuses a professional may set on their own appointments (RN14): they start the service by
+ * hand (besides the automatic start, RN40), complete it or record the no-show. They never
+ * confirm or cancel it.
  */
-export const PROFESSIONAL_STATUSES: AppointmentStatus[] = ['COMPLETED', 'NO_SHOW'];
-
-/** Statuses only the system sets (RN40): nobody can choose them in PATCH /appointments/:id/status. */
-export const AUTOMATIC_STATUSES: AppointmentStatus[] = ['IN_PROGRESS'];
+export const PROFESSIONAL_STATUSES: AppointmentStatus[] = ['IN_PROGRESS', 'COMPLETED', 'NO_SHOW'];
 
 /** Appointments that can still be edited (date, time, service...). */
 export const EDITABLE_STATUSES: AppointmentStatus[] = ['SCHEDULED', 'CONFIRMED'];
