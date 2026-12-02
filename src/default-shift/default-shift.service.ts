@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { localDateTime } from '../common/validators/date-time';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
-import { defaultShiftRanges } from '../db/schema';
+import { defaultShiftRanges, defaultShifts } from '../db/schema';
 import { assertNoAppointmentsOutside } from '../professional/schedule-conflicts';
 import { toValidRanges } from '../professional/time-ranges';
 import { loadDefaultShiftRanges } from './default-shift-ranges';
@@ -12,8 +12,9 @@ import type { SetDefaultShiftDto } from './dto/default-shift-input.dto';
 import { type DefaultShiftResponseDto, toRangeDtos } from './dto/default-shift-response.dto';
 
 /**
- * The salon's default shift (RF18, settings): a single setting with one or more time ranges.
- * Every work day without ranges of its own follows it (RN26), so editing it changes all of them.
+ * The salon's default shift (RF18, settings): a single row (default_shifts) with one or more
+ * time ranges. Every work day references it and, without ranges of its own, follows it (RN26),
+ * so editing it changes all of them.
  */
 @Injectable()
 export class DefaultShiftService {
@@ -39,12 +40,30 @@ export class DefaultShiftService {
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`LOCK TABLE ${defaultShiftRanges} IN SHARE ROW EXCLUSIVE MODE`);
       await assertNoAppointmentsOutside(tx, { defaultRanges: ranges, now: this.now() });
+      const defaultShiftId = await this.touchShift(tx);
       await tx.delete(defaultShiftRanges);
       await tx
         .insert(defaultShiftRanges)
-        .values(ranges.map((range) => ({ startTime: range.start, endTime: range.end })));
+        .values(
+          ranges.map((range) => ({ defaultShiftId, startTime: range.start, endTime: range.end })),
+        );
     });
     return { timeRanges: toRangeDtos(ranges) };
+  }
+
+  /**
+   * The id of the salon's single default shift, the parent of its ranges: created the first
+   * time it is set, and marked as updated on every later edit. The caller holds the table lock,
+   * so two first settings can't both create it.
+   */
+  private async touchShift(tx: Pick<DrizzleDB, 'update' | 'insert'>): Promise<string> {
+    const [updated] = await tx
+      .update(defaultShifts)
+      .set({ updatedAt: sql`now()` })
+      .returning({ id: defaultShifts.id });
+    if (updated) return updated.id;
+    const [created] = await tx.insert(defaultShifts).values({}).returning({ id: defaultShifts.id });
+    return created.id;
   }
 
   /** The salon's current date and time (APP_TIME_ZONE). */

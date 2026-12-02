@@ -26,7 +26,7 @@ import { containsIgnoringAccents } from '../db/sql-helpers';
 import {
   DEFAULT_SHIFT_NOT_SET,
   loadDefaultShiftRanges,
-  requireDefaultShiftRanges,
+  requireDefaultShiftId,
 } from '../default-shift/default-shift-ranges';
 import { toRangeDtos } from '../default-shift/dto/default-shift-response.dto';
 import type { ListProfessionalsQueryDto } from './dto/list-professionals-query.dto';
@@ -222,7 +222,7 @@ export class ProfessionalService {
    * work day starts following the default shift, which must be set (409 otherwise).
    */
   async create(tx: DbExecutor, userId: string, dto: CreateProfessionalDto): Promise<void> {
-    await requireDefaultShiftRanges(tx);
+    const defaultShiftId = await requireDefaultShiftId(tx);
     const [professional] = await tx
       .insert(professionals)
       .values({ userId })
@@ -232,6 +232,7 @@ export class ProfessionalService {
       dto.workDays.map((day) => ({
         professionalId: professional.id,
         dayOfWeek: weekDayNumber(day),
+        defaultShiftId,
       })),
     );
   }
@@ -372,10 +373,10 @@ export class ProfessionalService {
     if (!added.length) return;
 
     // New days follow the default shift, which must be set
-    await requireDefaultShiftRanges(tx);
+    const defaultShiftId = await requireDefaultShiftId(tx);
     await tx
       .insert(workSchedules)
-      .values(added.map((dayOfWeek) => ({ professionalId, dayOfWeek })));
+      .values(added.map((dayOfWeek) => ({ professionalId, dayOfWeek, defaultShiftId })));
   }
 }
 

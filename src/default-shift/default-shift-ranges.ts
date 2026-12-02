@@ -19,11 +19,14 @@ export function loadDefaultShiftRanges(db: Reader): Promise<TimeRange[]> {
 }
 
 /**
- * The default shift's ranges, which a new work day follows. Answers 409 while the shift isn't
- * set, so no work day is left without hours.
+ * The id of the default shift, which a new work day follows (work_schedules.default_shift_id).
+ * Answers 409 while the shift has no ranges, so no work day is left without hours.
  */
-export async function requireDefaultShiftRanges(db: Reader): Promise<TimeRange[]> {
-  const ranges = await loadDefaultShiftRanges(db);
-  if (!ranges.length) throw new ConflictException(DEFAULT_SHIFT_NOT_SET);
-  return ranges;
+export async function requireDefaultShiftId(db: Reader): Promise<string> {
+  const [range] = await db
+    .select({ defaultShiftId: defaultShiftRanges.defaultShiftId })
+    .from(defaultShiftRanges)
+    .limit(1);
+  if (!range) throw new ConflictException(DEFAULT_SHIFT_NOT_SET);
+  return range.defaultShiftId;
 }
