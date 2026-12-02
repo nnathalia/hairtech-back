@@ -26,11 +26,11 @@ import {
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { SessionUser } from '../auth/types/jwt-payload';
-import { AppointmentListResponseDto } from '../appointment/dto/appointment-response.dto';
 import { UuidParam } from '../common/decorators/uuid-param.decorator';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { CustomerService } from './customer.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
+import { CustomerHistoryResponseDto } from './dto/customer-history-response.dto';
 import { CustomerListResponseDto, CustomerResponseDto } from './dto/customer-response.dto';
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
@@ -101,10 +101,11 @@ export class CustomerController {
       'Lista os atendimentos concluídos do cliente, do mais recente para o mais antigo, com ' +
       'paginação. Só agendamentos com status Concluído fazem parte do histórico. Qualquer ' +
       'usuário logado; profissionais só consultam clientes dos próprios agendamentos, mas veem ' +
-      'o histórico completo deles, com todos os profissionais.',
+      'o histórico completo deles, com todos os profissionais. O campo summary traz o total de ' +
+      'atendimentos e o valor acumulado de todo o histórico, não só da página.',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiOkResponse({ type: AppointmentListResponseDto })
+  @ApiOkResponse({ type: CustomerHistoryResponseDto })
   @ApiBadRequestResponse({ description: 'ID ou paginação inválidos' })
   @ApiNotFoundResponse({
     description: 'Cliente não encontrado (ou sem agendamento com o profissional logado)',
@@ -113,7 +114,7 @@ export class CustomerController {
     @UuidParam() id: string,
     @Query() query: PaginationQueryDto,
     @CurrentUser() user: SessionUser,
-  ): Promise<AppointmentListResponseDto> {
+  ): Promise<CustomerHistoryResponseDto> {
     return this.customerService.history(id, query, user);
   }
 
