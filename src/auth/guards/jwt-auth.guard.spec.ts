@@ -17,6 +17,7 @@ const ANA: User = {
   role: 'RECEPTIONIST',
   active: true,
   sessionVersion: 2,
+  passwordSetAt: new Date('2026-11-01T12:00:00Z'),
 };
 const SESSION_ENDED = new UnauthorizedException('Sessão encerrada. Faça login novamente');
 

@@ -1,4 +1,4 @@
-import { boolean, integer, pgEnum, pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, integer, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 
 export const userRoleEnum = pgEnum('user_role', ['ADMIN', 'RECEPTIONIST', 'PROFESSIONAL']);
 
@@ -18,6 +18,9 @@ export const users = pgTable('users', {
   // Goes up when the password changes or the user is deactivated. Login tokens carry the
   // version they were issued with, and the JWT guard rejects tokens from an older version.
   sessionVersion: integer('session_version').notNull().default(0),
+  // When the user last set their own password (first access, reset or change). null while
+  // the first access is pending: only then can an admin resend the first-access link
+  passwordSetAt: timestamp('password_set_at', { withTimezone: true }),
 });
 
 export type User = typeof users.$inferSelect;

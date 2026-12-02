@@ -41,6 +41,7 @@ async function main() {
       name,
       email,
       passwordHash: await hash(password, BCRYPT_ROUNDS),
+      passwordSetAt: new Date(),
       role: 'ADMIN',
     });
     console.log(`Administrador ${email} criado.`);
