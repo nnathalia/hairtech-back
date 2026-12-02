@@ -10,8 +10,11 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiServiceUnavailableResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { SessionUser } from '../auth/types/jwt-payload';
@@ -36,7 +39,10 @@ export class UserController {
   @ApiOperation({
     summary: 'Criar usuário',
     description:
-      'Cria o usuário e gera o token de primeiro acesso para ele definir a senha. Para o ' +
+      'Cria o usuário e envia para o e-mail dele o link de primeiro acesso, válido por 24 ' +
+      'horas, para ele definir a senha. O e-mail é enviado depois que o cadastro é salvo: se ' +
+      'o envio falhar, o cadastro continua salvo e os administradores recebem uma ' +
+      'notificação para reenviar o link (POST /users/:id/first-access-link). Para o ' +
       'perfil PROFESSIONAL, envie também professional (especialidades e dias de atendimento): ' +
       'cada dia vira um dia da jornada de trabalho que segue o turno padrão do estabelecimento. ' +
       'Tudo é salvo junto, ou nada é salvo.',
@@ -50,8 +56,36 @@ export class UserController {
   @ApiConflictResponse({
     description: 'E-mail já cadastrado, ou profissional cadastrado sem turno padrão configurado',
   })
-  create(@Body() dto: CreateUserDto): Promise<CreateUserResponseDto> {
-    return this.userService.create(dto);
+  create(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() user: SessionUser,
+  ): Promise<CreateUserResponseDto> {
+    return this.userService.create(dto, user.sub);
+  }
+
+  @Post(':id/first-access-link')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Audit({ module: 'Usuários', action: 'Reenviar primeiro acesso', kind: 'update' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reenviar link de primeiro acesso',
+    description:
+      'Gera um novo link de primeiro acesso, válido por 24 horas, e o envia para o e-mail do ' +
+      'usuário. O link anterior deixa de valer. Só para usuários ativos que ainda não ' +
+      'definiram a senha. Se o e-mail não puder ser enviado, nada muda e o link anterior ' +
+      'continua valendo.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiNoContentResponse({ description: 'Link enviado' })
+  @ApiBadRequestResponse({ description: 'ID inválido' })
+  @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
+  @ApiConflictResponse({ description: 'Usuário inativo ou que já definiu a senha' })
+  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @ApiServiceUnavailableResponse({
+    description: 'O servidor de e-mail não respondeu ou recusou o envio. Tente mais tarde',
+  })
+  resendFirstAccessLink(@UuidParam() id: string): Promise<void> {
+    return this.userService.resendFirstAccessLink(id);
   }
 
   @Get()

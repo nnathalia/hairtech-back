@@ -1,8 +1,15 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SQL } from 'drizzle-orm';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { DrizzleDB } from '../db/database.constants';
+import type { AccountMailService } from '../mail/account-mail.service';
 import type { User } from '../db/schema';
 import type { ProfessionalResponseDto } from '../professional/dto/professional-response.dto';
 import type { ProfessionalService } from '../professional/professional.service';
@@ -18,6 +25,7 @@ const ANA: User = {
   role: 'RECEPTIONIST',
   active: true,
   sessionVersion: 0,
+  passwordSetAt: new Date('2026-11-01T12:00:00Z'),
 };
 const KENJI: User = {
   ...ANA,
@@ -98,6 +106,7 @@ describe('UserService.update', () => {
         assertSpecialtiesExist,
         findByUserIds: () => Promise.resolve(new Map([[KENJI.id, KENJI_PROFILE]])),
       } as unknown as ProfessionalService,
+      {} as AccountMailService,
     );
     jest.spyOn(service, 'findById').mockResolvedValue(ANA);
     jest.spyOn(service, 'findByEmail').mockResolvedValue(null);
@@ -338,5 +347,67 @@ describe('UserService.update', () => {
         new BadRequestException('Uma ou mais especialidades informadas não existem'),
       );
     });
+  });
+});
+
+describe('UserService.resendFirstAccessLink', () => {
+  const PENDING: User = { ...ANA, passwordSetAt: null };
+  const generate = jest.fn();
+  const sendFirstAccess = jest.fn();
+  let service: UserService;
+
+  beforeEach(() => {
+    generate.mockReset().mockResolvedValue('novo-token');
+    sendFirstAccess.mockReset().mockResolvedValue(undefined);
+    service = new UserService(
+      {} as DrizzleDB,
+      { generate } as unknown as AccessTokenService,
+      new ConfigService({}),
+      {} as ProfessionalService,
+      { sendFirstAccess } as unknown as AccountMailService,
+    );
+    jest.spyOn(service, 'findById').mockResolvedValue(PENDING);
+  });
+
+  it('generates a new first-access token (invalidating the old one) and e-mails it', async () => {
+    await service.resendFirstAccessLink(ANA.id);
+    expect(generate).toHaveBeenCalledWith(ANA.id, 'FIRST_ACCESS');
+    expect(sendFirstAccess).toHaveBeenCalledWith(PENDING, 'novo-token');
+  });
+
+  it('answers 404 for a user that does not exist', async () => {
+    jest.spyOn(service, 'findById').mockResolvedValue(null);
+    await expect(service.resendFirstAccessLink(ANA.id)).rejects.toThrow(NotFoundException);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('refuses an inactive user', async () => {
+    jest.spyOn(service, 'findById').mockResolvedValue({ ...PENDING, active: false });
+    await expect(service.resendFirstAccessLink(ANA.id)).rejects.toThrow(
+      new ConflictException(
+        'Usuário inativo. Ative o usuário antes de reenviar o link de primeiro acesso.',
+      ),
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('refuses a user who already set a password', async () => {
+    jest.spyOn(service, 'findById').mockResolvedValue(ANA);
+    await expect(service.resendFirstAccessLink(ANA.id)).rejects.toThrow(
+      new ConflictException(
+        'Este usuário já definiu a senha. Para trocá-la, ele pode usar "Esqueci minha senha".',
+      ),
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 when the e-mail cannot be sent (the route transaction keeps the old link)', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    sendFirstAccess.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    await expect(service.resendFirstAccessLink(ANA.id)).rejects.toThrow(
+      new ServiceUnavailableException(
+        'Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.',
+      ),
+    );
   });
 });
