@@ -91,14 +91,15 @@ export class AppointmentController {
   }
 
   @Get('available-slots')
+  @Roles('ADMIN', 'RECEPTIONIST')
   @ApiOperation({
     summary: 'Horários disponíveis',
     description:
       'Lista os horários para agendar um serviço com um profissional em um dia: de 30 em 30 ' +
       'minutos a partir do início de cada faixa de horário do profissional, só os em que o ' +
       'serviço cabe inteiro na faixa. Cada horário traz available: false quando conflita com ' +
-      'outro agendamento ou já passou, para ser exibido como indisponível. Profissionais veem ' +
-      'só os próprios.',
+      'outro agendamento ou já passou, para ser exibido como indisponível. Apenas ' +
+      'administradores e recepcionistas.',
   })
   @ApiOkResponse({ type: AvailableSlotsResponseDto })
   @ApiBadRequestResponse({
@@ -106,12 +107,9 @@ export class AppointmentController {
       'Parâmetros inválidos, profissional não informado, serviço ou profissional inexistente ou ' +
       'inativo, ou profissional sem a especialidade do serviço',
   })
-  @ApiNotFoundResponse({ description: 'Perfil profissional não encontrado (profissionais)' })
-  availableSlots(
-    @Query() query: AvailableSlotsQueryDto,
-    @CurrentUser() user: SessionUser,
-  ): Promise<AvailableSlotsResponseDto> {
-    return this.appointmentService.availableSlots(query, user);
+  @ApiForbiddenResponse({ description: 'Apenas administradores e recepcionistas' })
+  availableSlots(@Query() query: AvailableSlotsQueryDto): Promise<AvailableSlotsResponseDto> {
+    return this.appointmentService.availableSlots(query);
   }
 
   @Get(':id')
