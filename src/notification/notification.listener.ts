@@ -6,8 +6,10 @@ import {
   type AppointmentStatusChangedEvent,
   type AppointmentUpdatedEvent,
 } from '../appointment/appointment.events';
+import { AccountMailEvents, type FirstAccessMailFailedEvent } from '../mail/account-mail.events';
 import {
   createdMessages,
+  firstAccessMailFailedMessages,
   type NotificationDraft,
   staffStatusMessages,
   statusChangedMessages,
@@ -16,8 +18,8 @@ import {
 import { NotificationService } from './notification.service';
 
 /**
- * Turns appointment events into notifications. Runs after the appointment is saved; if creating
- * a notification fails, the error is logged and the appointment is not affected.
+ * Turns appointment and account e-mail events into notifications. Runs after the change is
+ * saved; if creating a notification fails, the error is logged and the change is not affected.
  */
 @Injectable()
 export class NotificationListener {
@@ -47,6 +49,14 @@ export class NotificationListener {
     // other way around
     await this.run(AppointmentEvents.STATUS_CHANGED, () =>
       this.notificationService.notifyStaff(staffStatusMessages(event), event.actorUserId),
+    );
+  }
+
+  /** A new user's first-access link wasn't e-mailed: the admins must resend it. */
+  @OnEvent(AccountMailEvents.FIRST_ACCESS_FAILED)
+  onFirstAccessMailFailed(event: FirstAccessMailFailedEvent): Promise<void> {
+    return this.run(AccountMailEvents.FIRST_ACCESS_FAILED, () =>
+      this.notificationService.notifyAdmins(firstAccessMailFailedMessages(event)),
     );
   }
 

@@ -31,6 +31,7 @@ import { TokenRevocationService } from './token-revocation.service';
 import type { JwtPayload, SessionUser } from './types/jwt-payload';
 import { AuditService, type AuditEntry } from '../audit/audit.service';
 import { outsideTransaction } from '../db/transaction';
+import { AccountMailService } from '../mail/account-mail.service';
 
 /** RF04-NF05: at most one password-reset request per e-mail every this many minutes. */
 export const RESET_REQUEST_INTERVAL_MINUTES = 5;
@@ -58,6 +59,7 @@ export class AuthService {
     private readonly tokenRevocation: TokenRevocationService,
     private readonly audit: AuditService,
     private readonly loginAttempts: LoginAttemptService,
+    private readonly accountMail: AccountMailService,
   ) {}
 
   /**
@@ -284,7 +286,10 @@ export class AuthService {
     });
 
     const token = await this.accessTokenService.generate(user.id, 'PASSWORD_RESET');
-    // TODO: send the token by e-mail
+    // In the background: waiting for the SMTP server would make the response slower for
+    // registered e-mails than for unknown ones, revealing which exist. A failure is logged
+    // and audited; the user can ask again after the interval
+    this.accountMail.sendPasswordResetInBackground(user, token);
 
     if (this.config.get('NODE_ENV') === 'development') {
       response.token = token;

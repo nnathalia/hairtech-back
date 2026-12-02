@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { compare, hashSync } from 'bcryptjs';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { User } from '../db/schema';
+import type { AccountMailService } from '../mail/account-mail.service';
 import { toUserResponse } from '../user/dto/user-response.dto';
 import type { UserService } from '../user/user.service';
 import type { AuditService } from '../audit/audit.service';
@@ -28,6 +29,7 @@ const ANA: User = {
   role: 'RECEPTIONIST',
   active: true,
   sessionVersion: 0,
+  passwordSetAt: new Date('2026-11-01T12:00:00Z'),
 };
 
 describe('AuthService', () => {
@@ -39,6 +41,7 @@ describe('AuthService', () => {
   const consume = jest.fn();
   const generate = jest.fn();
   const generatedWithin = jest.fn();
+  const sendPasswordResetInBackground = jest.fn();
   // Login lock per e-mail (RN43)
   const blockedUntil = jest.fn();
   const recordFailure = jest.fn();
@@ -62,6 +65,7 @@ describe('AuthService', () => {
       { revoke } as unknown as TokenRevocationService,
       { record } as unknown as AuditService,
       { blockedUntil, recordFailure, clear } as unknown as LoginAttemptService,
+      { sendPasswordResetInBackground } as unknown as AccountMailService,
     );
   });
 
@@ -74,6 +78,7 @@ describe('AuthService', () => {
     consume.mockReset().mockResolvedValue(ANA.id);
     generate.mockReset().mockResolvedValue('token-de-recuperacao');
     generatedWithin.mockReset().mockResolvedValue(false);
+    sendPasswordResetInBackground.mockReset();
     blockedUntil.mockReset().mockResolvedValue(null);
     recordFailure.mockReset().mockResolvedValue(null);
     clear.mockReset();
@@ -313,6 +318,8 @@ describe('AuthService', () => {
       await expect(service.forgotPassword(ANA.email)).resolves.toEqual(SAME_RESPONSE);
       expect(generatedWithin).toHaveBeenCalledWith(ANA.id, 'PASSWORD_RESET', 5);
       expect(generate).toHaveBeenCalledWith(ANA.id, 'PASSWORD_RESET');
+      // E-mailed in the background, so the response doesn't wait for the SMTP server
+      expect(sendPasswordResetInBackground).toHaveBeenCalledWith(ANA, 'token-de-recuperacao');
     });
 
     it('ignores a request within 5 minutes: no new link, same response, audited', async () => {
@@ -336,6 +343,7 @@ describe('AuthService', () => {
       await expect(service.forgotPassword(ANA.email)).resolves.toEqual(SAME_RESPONSE);
       expect(generatedWithin).not.toHaveBeenCalled();
       expect(generate).not.toHaveBeenCalled();
+      expect(sendPasswordResetInBackground).not.toHaveBeenCalled();
     });
   });
 

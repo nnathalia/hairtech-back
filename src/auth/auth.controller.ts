@@ -145,7 +145,8 @@ export class AuthController {
   @ApiOperation({
     summary: 'Recuperar senha',
     description:
-      'Envia o token de recuperação para o e-mail, se ele estiver cadastrado. Cada e-mail ' +
+      'Envia o link de recuperação, válido por 30 minutos, para o e-mail, se ele estiver ' +
+      'cadastrado e ativo. A resposta não espera o envio e é sempre a mesma. Cada e-mail ' +
       'recebe no máximo 1 link a cada 5 minutos; os pedidos antes disso têm a mesma resposta, ' +
       'sem novo token.',
   })

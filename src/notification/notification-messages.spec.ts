@@ -1,6 +1,7 @@
 import type { AppointmentResponseDto } from '../appointment/dto/appointment-response.dto';
 import {
   createdMessages,
+  firstAccessMailFailedMessages,
   fit,
   staffStatusMessages,
   statusChangedMessages,
@@ -155,5 +156,23 @@ describe('notification messages', () => {
     expect(fit('abc', 5)).toBe('abc');
     expect(fit('a'.repeat(300), 255)).toHaveLength(255);
     expect(fit('a'.repeat(300), 255).endsWith('…')).toBe(true);
+  });
+});
+
+describe('first-access e-mail failure message', () => {
+  it('tells the admins whose link failed and where to resend it', () => {
+    expect(
+      firstAccessMailFailedMessages({
+        user: { id: ACTOR, name: 'Ana Souza', email: 'ana.souza@exemplo.com' },
+      }),
+    ).toEqual([
+      {
+        type: 'ERROR',
+        title: 'E-mail de primeiro acesso não enviado',
+        message:
+          'Não foi possível enviar o link de primeiro acesso para Ana Souza ' +
+          '(ana.souza@exemplo.com). Reenvie o link na tela de Usuários.',
+      },
+    ]);
   });
 });
