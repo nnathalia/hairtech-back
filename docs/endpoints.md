@@ -120,14 +120,15 @@ curl -X POST http://localhost:3000/auth/login \
 | Status | Quando                                                                                                     |
 | ------ | ---------------------------------------------------------------------------------------------------------- |
 | `400`  | E-mail ou senha em formato inválido, ou `rememberMe` que não seja booleano (`"Manter conectado inválido"`) |
-| `401`  | E-mail ou senha incorretos (`"E-mail ou senha inválidos"`)                                                 |
-| `403`  | Usuário inativo                                                                                            |
+| `401`  | E-mail ou senha incorretos, ou usuário inativo (`"E-mail ou senha inválidos"`)                             |
 | `429`  | Mais de 5 tentativas por minuto do mesmo IP                                                                |
 | `429`  | E-mail bloqueado após 5 falhas em 15 minutos (`"Muitas tentativas de login com este e-mail. Tente novamente em 15 minutos."`) |
 
 **Bloqueio por e-mail:** após **5 tentativas malsucedidas** para o mesmo e-mail em **15 minutos**, novas tentativas com esse e-mail são recusadas com `429` por **15 minutos**, mesmo com a senha certa. A mensagem diz quantos minutos faltam, e o bloqueio termina sozinho. A 5ª falha ainda recebe `401`; o bloqueio vale a partir da tentativa seguinte.
 
-- Contam como falha a senha errada e o e-mail não cadastrado (o bloqueio funciona igual para e-mails que não existem, para não revelar quais estão cadastrados). A senha certa de um usuário inativo não conta.
+- Contam como falha a senha errada, o e-mail não cadastrado e o login de um usuário inativo, mesmo com a senha certa. Assim, nem a resposta nem o bloqueio revelam quais e-mails estão cadastrados, se a senha está certa ou se a conta está inativa.
+
+> **Usuário inativo:** o login responde o mesmo `401` `"E-mail ou senha inválidos"` da senha errada. O front-end não consegue distinguir os dois casos; a mensagem para o usuário deve ser genérica (ex.: "E-mail ou senha inválidos. Se o problema continuar, procure o administrador do salão."). O motivo real fica no [log de auditoria](#auditoria) como `Login recusado` (`Usuário inativo`).
 - Um login com sucesso zera a contagem. Definir a senha pelo link de [primeiro acesso](#post-authfirst-access) ou de [recuperação](#post-authreset-password) também encerra o bloqueio.
 - O bloqueio é por e-mail, de qualquer IP, e se soma ao limite de 5 requisições por minuto por IP.
 - A janela de 15 minutos começa na primeira falha e recomeça depois que vence (não é deslizante). Tentativas feitas durante o bloqueio não o prolongam.
@@ -2911,7 +2912,7 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 | `204 No Content`            | Sucesso, sem corpo de resposta                                               |
 | `400 Bad Request`           | Dados inválidos, token inválido ou regra de negócio violada                  |
 | `401 Unauthorized`          | Sem autenticação, token inválido, sessão encerrada ou credenciais incorretas |
-| `403 Forbidden`             | Usuário inativo ou sem permissão para a rota                                 |
+| `403 Forbidden`             | Sem permissão para a rota                                                    |
 | `404 Not Found`             | Recurso não encontrado                                                       |
 | `409 Conflict`              | Conflito com o estado atual (ex.: e-mail já cadastrado)                      |
 | `429 Too Many Requests`     | Limite de requisições excedido                                               |
