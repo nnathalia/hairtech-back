@@ -2443,8 +2443,6 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
 
 **Resposta `200 OK`:** o Kenji atende com as faixas 08:00–12:00 e 13:00–18:00 e já tem a coloração da Mariana às 14:00 (até 16:00). O serviço tem 120 minutos:
 
-<!-- PENDENTE: confirmar este exemplo com uma chamada real à API (campo available, RF19-NF04) -->
-
 ```json
 {
   "date": "2026-11-20",
