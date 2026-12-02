@@ -14,7 +14,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`GET /customers/:id/history`](#get-customersidhistory)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                                        |
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                                              |
 | [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                                    |
-| [Turnos padrão](#turnos-padrão)            | [`POST /default-shifts`](#post-default-shifts)<br>[`GET /default-shifts`](#get-default-shifts)<br>[`GET /default-shifts/:id`](#get-default-shiftsid)<br>[`PATCH /default-shifts/:id`](#patch-default-shiftsid)<br>[`DELETE /default-shifts/:id`](#delete-default-shiftsid) |
+| [Turno padrão](#turno-padrão)              | [`GET /default-shift`](#get-default-shift)<br>[`PUT /default-shift`](#put-default-shift) |
 | [Profissionais](#profissionais)            | [`GET /professionals`](#get-professionals) |
 | [Jornada de trabalho](#jornada-de-trabalho) | [`GET /professionals/me/work-schedule`](#get-professionalsmework-schedule)<br>[`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek) |
 | [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                                  |
@@ -356,15 +356,15 @@ Todas as rotas de `/users` exigem autenticação com perfil **`ADMIN`**. Sem tok
 | `dayOfWeek`    | string  | Código do dia (ex.: `"MONDAY"`). É o valor que o front envia                                                                               |
 | `dayName`      | string  | Nome do dia em português, para exibir (ex.: `"Segunda-feira"`)                                                                             |
 | `dayShortName` | string  | Nome curto em português, para exibir (ex.: `"Seg"`)                                                                                        |
-| `defaultShift` | objeto  | `id`, `name`, `startTime` e `endTime` do [turno padrão](#turnos-padrão) do dia. Vale quando o profissional não cadastrou faixas para o dia |
+| `defaultTimeRanges` | lista | Faixas do [turno padrão](#turno-padrão) do estabelecimento (`startTime` e `endTime`, `HH:MM`), em ordem. Valem quando o profissional não cadastrou faixas para o dia |
 | `customHours`  | boolean | `true` quando o profissional cadastrou [faixas de horário](#jornada-de-trabalho) para o dia; `false` quando o dia segue o turno padrão     |
-| `timeRanges`   | lista   | Faixas que valem no dia (`startTime` e `endTime`, `HH:MM`), em ordem: as do profissional ou, sem elas, uma faixa com o horário do turno   |
+| `timeRanges`   | lista   | Faixas que valem no dia (`startTime` e `endTime`, `HH:MM`), em ordem: as do profissional ou, sem elas, as do turno padrão                 |
 | `startTime`    | string  | Início da primeira faixa do dia, `HH:MM`                                                                                                    |
 | `endTime`      | string  | Fim da última faixa do dia, `HH:MM`                                                                                                         |
 
 Para `ADMIN` e `RECEPTIONIST`, `professional` é `null`.
 
-**Como a jornada funciona:** no cadastro, cada dia marcado vira um dia de atendimento autorizado, com o turno padrão escolhido. Enquanto o profissional não cadastrar faixas próprias para o dia, ele segue o turno: se o administrador editar o horário em [Turnos padrão](#turnos-padrão), todos os dias que seguem aquele turno mudam juntos. Quando o profissional cadastra faixas em [Jornada de trabalho](#jornada-de-trabalho), elas valem no lugar do turno (e não mudam quando o turno é editado).
+**Como a jornada funciona:** no cadastro, cada dia marcado vira um dia de atendimento autorizado, que segue o [turno padrão](#turno-padrão) do estabelecimento (uma configuração única, com uma ou mais faixas). Enquanto o profissional não cadastrar faixas próprias para o dia, ele segue o turno: se o administrador editar as faixas do turno, todos os dias que o seguem mudam juntos. Quando o profissional cadastra faixas em [Jornada de trabalho](#jornada-de-trabalho), elas valem no lugar do turno (e não mudam quando o turno é editado).
 
 > Um dia com faixas próprias mostra a "personalização" assim: `customHours: true`, `timeRanges` com as faixas (ex.: `08:00`–`12:00` e `13:00`–`18:00`) e `startTime`/`endTime` com o início da primeira e o fim da última. Para exibir os intervalos (o almoço, por exemplo), use `timeRanges`.
 
@@ -400,8 +400,9 @@ Cria um usuário e gera o token de primeiro acesso para ele definir a senha. Par
 | Campo            | Tipo             | Obrigatório | Regras                                                                                          |
 | ---------------- | ---------------- | ----------- | ----------------------------------------------------------------------------------------------- |
 | `specialtyIds`   | lista de UUIDs   | Sim         | De 1 a 50 IDs de [especialidades](#especialidades) existentes, sem repetir                      |
-| `workDays`       | lista de códigos | Sim         | De 1 a 7 [dias da semana](#dias-da-semana), sem repetir (ex.: `["MONDAY", "TUESDAY"]`)          |
-| `defaultShiftId` | UUID             | Sim         | ID de um [turno padrão](#turnos-padrão) existente. Todos os dias de `workDays` começam com ele |
+| `workDays`       | lista de códigos | Sim         | De 1 a 7 [dias da semana](#dias-da-semana), sem repetir (ex.: `["MONDAY", "TUESDAY"]`). Todos seguem o [turno padrão](#turno-padrão), que precisa estar configurado |
+
+> O cadastro não pede turno: como o estabelecimento tem um único [turno padrão](#turno-padrão), todos os dias seguem ele. O antigo campo `defaultShiftId` não existe mais e, se enviado, é ignorado.
 
 ```bash
 curl -X POST http://localhost:3000/users \
@@ -434,7 +435,7 @@ curl -X POST http://localhost:3000/users \
 curl -X POST http://localhost:3000/users \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
   -H "Content-Type: application/json" \
-  -d '{"name": "Kenji Kishimoto", "email": "kenji.kishimoto@exemplo.com", "role": "PROFESSIONAL", "professional": {"specialtyIds": ["6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "8c2e4a6b-1d3f-4b5c-9e7a-2f4d6b8a0c1e"], "workDays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"], "defaultShiftId": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c"}}'
+  -d '{"name": "Kenji Kishimoto", "email": "kenji.kishimoto@exemplo.com", "role": "PROFESSIONAL", "professional": {"specialtyIds": ["6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "8c2e4a6b-1d3f-4b5c-9e7a-2f4d6b8a0c1e"], "workDays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]}}'
 ```
 
 **Resposta `201 Created`:**
@@ -459,12 +460,7 @@ curl -X POST http://localhost:3000/users \
           "dayOfWeek": "MONDAY",
           "dayName": "Segunda-feira",
           "dayShortName": "Seg",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -474,12 +470,7 @@ curl -X POST http://localhost:3000/users \
           "dayOfWeek": "TUESDAY",
           "dayName": "Terça-feira",
           "dayShortName": "Ter",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -489,12 +480,7 @@ curl -X POST http://localhost:3000/users \
           "dayOfWeek": "WEDNESDAY",
           "dayName": "Quarta-feira",
           "dayShortName": "Qua",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -504,12 +490,7 @@ curl -X POST http://localhost:3000/users \
           "dayOfWeek": "THURSDAY",
           "dayName": "Quinta-feira",
           "dayShortName": "Qui",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -519,12 +500,7 @@ curl -X POST http://localhost:3000/users \
           "dayOfWeek": "FRIDAY",
           "dayName": "Sexta-feira",
           "dayShortName": "Sex",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -534,12 +510,7 @@ curl -X POST http://localhost:3000/users \
           "dayOfWeek": "SATURDAY",
           "dayName": "Sábado",
           "dayShortName": "Sáb",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -557,13 +528,13 @@ curl -X POST http://localhost:3000/users \
 | Status | Quando                                                                                                                                                                           |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | Campos inválidos (ex.: `"Nome com caracteres inválidos"`, `"E-mail inválido"`, `"Perfil inválido"`)                                                                              |
-| `400`  | Perfil `PROFESSIONAL` sem `professional` (`"O perfil Profissional exige especialidades, dias de atendimento e turno padrão (campo professional)"`)                                             |
-| `400`  | `professional` em outro perfil (`"Especialidades, dias de atendimento e turno padrão são só para usuários com perfil Profissional"`)                                                           |
+| `400`  | Perfil `PROFESSIONAL` sem `professional` (`"O perfil Profissional exige especialidades e dias de atendimento (campo professional)"`)                                             |
+| `400`  | `professional` em outro perfil (`"Especialidades e dias de atendimento são só para usuários com perfil Profissional"`)                                                           |
 | `400`  | Listas inválidas. As mensagens vêm com o prefixo `professional.` (ex.: `"professional.Selecione ao menos uma especialidade"`, `"professional.Há dias de atendimento repetidos"`) |
 | `400`  | Dia da semana inválido (`"professional.Cada dia de atendimento deve ser um destes: MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY"`) |
-| `400`  | Turno padrão ausente ou em formato inválido (`"professional.O turno padrão deve ser um ID (UUID) válido"`) |
-| `400`  | Especialidade inexistente (`"Uma ou mais especialidades informadas não existem"`) ou turno padrão inexistente (`"O turno padrão informado não existe"`) |
+| `400`  | Especialidade inexistente (`"Uma ou mais especialidades informadas não existem"`) |
 | `409`  | E-mail já cadastrado                                                                                                                                                             |
+| `409`  | Profissional cadastrado antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de definir os dias de atendimento dos profissionais"`) |
 
 ---
 
@@ -616,12 +587,7 @@ curl http://localhost:3000/users \
           "dayOfWeek": "MONDAY",
           "dayName": "Segunda-feira",
           "dayShortName": "Seg",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -631,12 +597,7 @@ curl http://localhost:3000/users \
           "dayOfWeek": "TUESDAY",
           "dayName": "Terça-feira",
           "dayShortName": "Ter",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -646,12 +607,7 @@ curl http://localhost:3000/users \
           "dayOfWeek": "WEDNESDAY",
           "dayName": "Quarta-feira",
           "dayShortName": "Qua",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -661,12 +617,7 @@ curl http://localhost:3000/users \
           "dayOfWeek": "THURSDAY",
           "dayName": "Quinta-feira",
           "dayShortName": "Qui",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -676,12 +627,7 @@ curl http://localhost:3000/users \
           "dayOfWeek": "FRIDAY",
           "dayName": "Sexta-feira",
           "dayShortName": "Sex",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -691,12 +637,7 @@ curl http://localhost:3000/users \
           "dayOfWeek": "SATURDAY",
           "dayName": "Sábado",
           "dayShortName": "Sáb",
-          "defaultShift": {
-            "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-            "name": "Integral",
-            "startTime": "08:00",
-            "endTime": "18:00"
-          },
+          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "customHours": false,
           "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
           "startTime": "08:00",
@@ -712,7 +653,7 @@ curl http://localhost:3000/users \
 
 #### `PATCH /users/:id`
 
-Edita o nome, o e-mail, o status e, para profissionais, as especialidades, os dias de atendimento e o turno padrão. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) e a senha (`password`) não são editáveis: se forem enviados, são ignorados. O administrador nunca define a senha de ninguém (veja o [fluxo de senha](autenticacao.md#fluxo-de-senha)).
+Edita o nome, o e-mail, o status e, para profissionais, as especialidades e os dias de atendimento. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) e a senha (`password`) não são editáveis: se forem enviados, são ignorados. O administrador nunca define a senha de ninguém (veja o [fluxo de senha](autenticacao.md#fluxo-de-senha)).
 
 - **Inativar** (`"active": false`) bloqueia o acesso na hora, encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](autenticacao.md#sessões). Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
 - **Profissionais com agendamentos futuros não podem ser inativados:** se houver agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou algum `IN_PROGRESS` cujo horário ainda não terminou, a resposta é `409`. Um `IN_PROGRESS` antigo, que já passou do fim e ninguém concluiu, não impede a inativação. Cancele ou transfira esses agendamentos para outro profissional antes.
@@ -730,7 +671,7 @@ Edita o nome, o e-mail, o status e, para profissionais, as especialidades, os di
 | `name`         | string  | Mesmas regras do cadastro (`POST /users`)                                                                                                                                                                 |
 | `email`        | string  | Mesmas regras do cadastro. Não pode pertencer a outro usuário.                                                                                                                                            |
 | `active`       | boolean | `false` inativa e `true` reativa. Precisa ser booleano (`"false"` é recusado).                                                                                                                            |
-| `professional` | objeto  | Só para usuários `PROFESSIONAL`. Aceita `specialtyIds`, `workDays` e/ou `defaultShiftId`, com as mesmas regras do cadastro. **Cada lista enviada substitui a atual**: envie a seleção completa da tela, não só o que mudou. |
+| `professional` | objeto  | Só para usuários `PROFESSIONAL`. Aceita `specialtyIds` e/ou `workDays`, com as mesmas regras do cadastro. **Cada lista enviada substitui a atual**: envie a seleção completa da tela, não só o que mudou. |
 
 ```bash
 curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
@@ -789,12 +730,7 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
         "dayOfWeek": "MONDAY",
         "dayName": "Segunda-feira",
         "dayShortName": "Seg",
-        "defaultShift": {
-          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-          "name": "Integral",
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "customHours": false,
         "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "startTime": "08:00",
@@ -804,12 +740,7 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
         "dayOfWeek": "TUESDAY",
         "dayName": "Terça-feira",
         "dayShortName": "Ter",
-        "defaultShift": {
-          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-          "name": "Integral",
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "customHours": false,
         "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "startTime": "08:00",
@@ -819,12 +750,7 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
         "dayOfWeek": "WEDNESDAY",
         "dayName": "Quarta-feira",
         "dayShortName": "Qua",
-        "defaultShift": {
-          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-          "name": "Integral",
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "customHours": false,
         "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "startTime": "08:00",
@@ -834,12 +760,7 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
         "dayOfWeek": "THURSDAY",
         "dayName": "Quinta-feira",
         "dayShortName": "Qui",
-        "defaultShift": {
-          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-          "name": "Integral",
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "customHours": false,
         "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "startTime": "08:00",
@@ -849,12 +770,7 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
         "dayOfWeek": "FRIDAY",
         "dayName": "Sexta-feira",
         "dayShortName": "Sex",
-        "defaultShift": {
-          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-          "name": "Integral",
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "customHours": false,
         "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "startTime": "08:00",
@@ -864,12 +780,7 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
         "dayOfWeek": "SATURDAY",
         "dayName": "Sábado",
         "dayShortName": "Sáb",
-        "defaultShift": {
-          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-          "name": "Integral",
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "customHours": false,
         "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "startTime": "08:00",
@@ -882,10 +793,8 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
 
 **Como a jornada muda na edição:**
 
-- **`workDays`:** os dias retirados saem da jornada (com as faixas que o profissional tinha cadastrado neles); os que continuam ficam como estavam (inclusive com as faixas próprias, se tiverem); os dias novos entram com o turno padrão.
-- **Turno dos dias novos:** o `defaultShiftId` enviado ou, sem ele, o turno que o profissional já usa. Se nenhum dos dias atuais continuar na lista, envie `defaultShiftId` (senão a resposta é `400`).
-- **`defaultShiftId`:** troca o turno de todos os dias. Os dias com faixas próprias continuam usando as faixas; o turno novo só passa a valer neles se o profissional apagar as faixas.
-- **Agendamentos futuros são protegidos:** retirar um dia que tem agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou trocar para um turno em que eles não cabem, é recusado com `409`. A mensagem diz quantos são e qual é o primeiro; remarque ou cancele esses agendamentos e tente de novo.
+- **`workDays`:** os dias retirados saem da jornada (com as faixas que o profissional tinha cadastrado neles); os que continuam ficam como estavam (inclusive com as faixas próprias, se tiverem); os dias novos seguem o [turno padrão](#turno-padrão) do estabelecimento (que precisa estar configurado; senão a resposta é `409`). O turno não é escolhido por profissional: para mudar o horário de todos, edite o turno padrão.
+- **Agendamentos futuros são protegidos:** retirar um dia que tem agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer é recusado com `409`. A mensagem diz quantos são e qual é o primeiro; remarque ou cancele esses agendamentos e tente de novo.
 - **Edições ao mesmo tempo:** duas edições do mesmo profissional rodam uma depois da outra, sem misturar os dados.
 
 Trocar os dias de atendimento (as especialidades continuam como estavam). De terça a sábado nada muda; a segunda sai da jornada:
@@ -894,22 +803,16 @@ Trocar os dias de atendimento (as especialidades continuam como estavam). De ter
 { "professional": { "workDays": ["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] } }
 ```
 
-Trocar o turno padrão do profissional:
-
-```json
-{ "professional": { "defaultShiftId": "6b1d3f5a-7c9e-4a2b-8d4f-1e3a5c7b9d2f" } }
-```
-
 **Erros:**
 
 | Status | Quando                                                                                                                                                           |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | ID ou campos inválidos (ex.: `"Status inválido"`), nenhum campo enviado (`"Informe ao menos um campo para atualizar"`), ou tentativa de inativar a própria conta |
-| `400`  | `professional` para quem não é profissional, especialidade ou turno padrão inexistente (mesmas mensagens de `POST /users`) |
-| `400`  | Dias novos sem turno padrão para usar (`"Informe o turno padrão (defaultShiftId) para os novos dias de atendimento"`) |
+| `400`  | `professional` para quem não é profissional ou especialidade inexistente (mesmas mensagens de `POST /users`) |
 | `404`  | Usuário não encontrado                                                                                                                                           |
 | `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
-| `409`  | A mudança na jornada deixaria agendamentos futuros fora dela (dia retirado ou troca de turno), ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` |
+| `409`  | Dias novos antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de definir os dias de atendimento dos profissionais"`) |
+| `409`  | Dia retirado com agendamentos futuros, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` |
 | `409`  | Profissional com agendamentos futuros sendo inativado, ex.: `"Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes."` |
 | `409`  | Outra pessoa salvou os mesmos dados ao mesmo tempo (`"Os dados foram alterados por outra pessoa ao mesmo tempo. Tente de novo"`) |
 
@@ -1580,80 +1483,32 @@ curl -X DELETE http://localhost:3000/specialties/9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6
 | `404`  | Especialidade não encontrada                                                             |
 | `409`  | A especialidade está em uso (`"Não é possível excluir esta especialidade porque existem registros vinculados: 1 serviço (Coloração completa) e 1 profissional (Kenji Kishimoto)."`) |
 
-### Turnos padrão
+### Turno padrão
 
-Horários padrão da jornada de trabalho dos profissionais (ex.: Integral, das 08:00 às 18:00), configurados pelo administrador. No [cadastro do profissional](#post-users), cada dia de atendimento recebe o turno padrão escolhido e passa a seguir esse turno: editar o horário aqui muda, na hora, todos os dias que usam o turno, menos aqueles em que o profissional cadastrou [faixas de horário próprias](#jornada-de-trabalho) (elas têm prioridade). Todas as rotas de `/default-shifts` são **apenas para `ADMIN`**, inclusive as consultas: sem token, respondem `401`; com outro perfil, `403`. Os demais perfis veem só o turno de cada dia, dentro da jornada do profissional (`workSchedule` nas respostas de usuário).
+O horário padrão da jornada de trabalho dos profissionais. É **uma configuração única do estabelecimento**, formada por uma ou mais faixas de horário: com duas faixas (ex.: 08:00–12:00 e 13:00–18:00) o turno representa o almoço. Todo dia de atendimento autorizado segue o turno padrão enquanto o profissional não cadastrar [faixas de horário próprias](#jornada-de-trabalho) para o dia (elas têm prioridade). Editar as faixas aqui muda, na hora, todos os dias que seguem o turno.
 
-**Só pode existir um turno padrão.** Depois de cadastrado, ele é editado, não substituído por outro: um segundo `POST /default-shifts` responde `409`. Bancos que já tinham mais de um turno antes dessa regra continuam com eles, mas não aceitam novos cadastros.
+Como só existe um turno, ele não tem `id` nem nome, e o [cadastro do profissional](#post-users) não pede turno: os dias de atendimento passam a seguir o turno padrão automaticamente. As rotas de `/default-shift` são **apenas para `ADMIN`**, inclusive a consulta: sem token, respondem `401`; com outro perfil, `403`. Os demais perfis veem as faixas do turno dentro da jornada do profissional (`defaultTimeRanges` em `workSchedule`).
 
-Os exemplos usam o turno **Integral** (id `4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c`).
+> **O turno padrão precisa estar configurado antes de cadastrar profissionais.** Enquanto ele não existir, cadastrar um profissional ou adicionar dias de atendimento responde `409`. Nos bancos que já tinham turnos, a migração mantém como turno do estabelecimento aquele usado pelo maior número de dias de atendimento; os dias que seguiam outro turno ficam com o horário dele como faixa própria, então nenhuma jornada muda.
 
-**Campos do turno padrão:**
+#### `GET /default-shift`
 
-| Campo       | Tipo   | Obrigatório | Regras                                                                                                                                                           |
-| ----------- | ------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`      | string | Sim         | De 2 a 80 caracteres: letras (com ou sem acento), números, espaços e `& / - + . , ( )`, com ao menos uma letra. **Único**, sem diferenciar maiúsculas e acentos. |
-| `startTime` | string | Sim         | Início, `HH:MM` (24 horas)                                                                                                                                       |
-| `endTime`   | string | Sim         | Fim, `HH:MM` (24 horas). Precisa ser depois do início: turnos que passam da meia-noite não são aceitos, e o último horário possível é `23:59`.                                                          |
-
-> Nos bancos que já tinham profissionais antes dos turnos padrão, a migração cria o turno **Integral** (08:00 às 18:00) e o aplica a todos os dias de atendimento que já existiam. O administrador pode editá-lo.
-
-#### `POST /default-shifts`
-
-Cadastra o turno padrão. **Só pode existir um turno padrão:** depois de cadastrado, para mudar o nome ou o horário use [`PATCH /default-shifts/:id`](#patch-default-shiftsid); um novo `POST` responde `409`. Apenas `ADMIN`.
-
-**Body:** os campos acima.
-
-```bash
-curl -X POST http://localhost:3000/default-shifts \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Integral", "startTime": "08:00", "endTime": "18:00"}'
-```
-
-**Resposta `201 Created`:**
-
-```json
-{
-  "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-  "name": "Integral",
-  "startTime": "08:00",
-  "endTime": "18:00"
-}
-```
-
-**Erros:**
-
-| Status | Quando                                                                                                                                              |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | Campos inválidos (ex.: `"Horário inválido. Use o formato HH:MM (24 horas)"`) ou fim antes do início (`"O fim do turno deve ser depois do início"`) |
-| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                                                            |
-| `409`  | Já existe um turno padrão (`"Já existe um turno padrão cadastrado. Edite o turno existente em vez de criar outro"`)                                 |
-
----
-
-#### `GET /default-shifts`
-
-Lista todos os turnos padrão, por horário de início e depois por nome. Não tem paginação: a lista é curta e serve para preencher o seletor do cadastro do profissional. Apenas `ADMIN`.
+Retorna as faixas do turno padrão, em ordem de início. Enquanto o turno não foi configurado, `timeRanges` vem vazio. Apenas `ADMIN`.
 
 **Parâmetros:** nenhum.
 
 ```bash
-curl http://localhost:3000/default-shifts \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+curl http://localhost:3000/default-shift   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-**Resposta `200 OK`:**
+**Resposta `200 OK`:** o turno Integral, das 08:00 às 18:00, usado nos exemplos de profissionais e agendamentos:
 
 ```json
-[
-  {
-    "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-    "name": "Integral",
-    "startTime": "08:00",
-    "endTime": "18:00"
-  }
-]
+{
+  "timeRanges": [
+    { "startTime": "08:00", "endTime": "18:00" }
+  ]
+}
 ```
 
 **Erros:**
@@ -1664,100 +1519,42 @@ curl http://localhost:3000/default-shifts \
 
 ---
 
-#### `GET /default-shifts/:id`
+#### `PUT /default-shift`
 
-Retorna um turno padrão. Apenas `ADMIN`.
+Configura o turno padrão: as faixas enviadas **substituem** as atuais (serve tanto para a primeira configuração quanto para as edições). As faixas podem vir em qualquer ordem: são guardadas e devolvidas em ordem de início. **As novas faixas valem na hora para todos os dias de jornada sem faixas próprias.** Se algum agendamento futuro (`SCHEDULED` ou `CONFIRMED`) desses dias deixar de caber inteiro em uma faixa, a alteração é recusada com `409`: remarque ou cancele esses agendamentos antes. Apenas `ADMIN`. Fica registrado na [auditoria](#auditoria).
 
-**Parâmetros de rota:**
+**Body:**
 
-| Parâmetro | Tipo | Descrição          |
-| --------- | ---- | ------------------ |
-| `id`      | UUID | ID do turno padrão |
-
-```bash
-curl http://localhost:3000/default-shifts/4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-```
-
-**Resposta `200 OK`:** o turno, no mesmo formato de [`POST /default-shifts`](#post-default-shifts).
-
-**Erros:**
-
-| Status | Quando                                                   |
-| ------ | -------------------------------------------------------- |
-| `400`  | ID inválido                                              |
-| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`) |
-| `404`  | Turno padrão não encontrado                              |
-
----
-
-#### `PATCH /default-shifts/:id`
-
-Edita o turno padrão. Envie só os campos que vão mudar; pelo menos um é obrigatório. **O novo horário vale na hora para todos os dias de jornada que usam este turno.** Se algum agendamento futuro (`SCHEDULED` ou `CONFIRMED`) desses profissionais ficar fora do novo horário, a edição é recusada com `409`: remarque ou cancele esses agendamentos antes. Apenas `ADMIN`.
-
-**Parâmetros de rota:**
-
-| Parâmetro | Tipo | Descrição          |
-| --------- | ---- | ------------------ |
-| `id`      | UUID | ID do turno padrão |
-
-**Body** (todos opcionais, pelo menos um): `name`, `startTime` e `endTime`, com as mesmas regras do cadastro. Se só um dos horários for enviado, ele é comparado com o outro, que já está salvo.
+| Campo                    | Tipo   | Obrigatório | Regras                                                                                                                |
+| ------------------------ | ------ | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `timeRanges`             | lista  | Sim         | De 1 a 10 faixas, sem sobreposição: uma faixa pode começar exatamente quando a anterior termina                     |
+| `timeRanges[].startTime` | string | Sim         | Início da faixa, `HH:MM` (24 horas)                                                                                   |
+| `timeRanges[].endTime`   | string | Sim         | Fim da faixa, `HH:MM` (24 horas). Precisa ser depois do início: faixas que passam da meia-noite não são aceitas |
 
 ```bash
-curl -X PATCH http://localhost:3000/default-shifts/4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  -H "Content-Type: application/json" \
-  -d '{"endTime": "19:00"}'
+curl -X PUT http://localhost:3000/default-shift   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."   -H "Content-Type: application/json"   -d '{"timeRanges": [{"startTime": "08:00", "endTime": "12:00"}, {"startTime": "13:00", "endTime": "18:00"}]}'
 ```
 
 **Resposta `200 OK`:**
 
 ```json
 {
-  "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-  "name": "Integral",
-  "startTime": "08:00",
-  "endTime": "19:00"
+  "timeRanges": [
+    { "startTime": "08:00", "endTime": "12:00" },
+    { "startTime": "13:00", "endTime": "18:00" }
+  ]
 }
 ```
 
 **Erros:**
 
-| Status | Quando                                                                                                             |
-| ------ | ------------------------------------------------------------------------------------------------------------------ |
-| `400`  | ID ou campos inválidos, nenhum campo enviado (`"Informe ao menos um campo para atualizar"`) ou fim antes do início |
-| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                           |
-| `404`  | Turno padrão não encontrado                                                                                        |
-| `409`  | Já existe um turno padrão com esse nome                                                                            |
-| `409`  | O novo horário deixaria agendamentos futuros fora da jornada, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` |
-
----
-
-#### `DELETE /default-shifts/:id`
-
-Exclui o turno padrão permanentemente. **Não pode ser desfeito.** Turnos usados na jornada de algum profissional não podem ser excluídos: antes, troque o turno desses profissionais (`PATCH /users/:id` com `defaultShiftId`). Apenas `ADMIN`.
-
-**Parâmetros de rota:**
-
-| Parâmetro | Tipo | Descrição          |
-| --------- | ---- | ------------------ |
-| `id`      | UUID | ID do turno padrão |
-
-```bash
-curl -X DELETE http://localhost:3000/default-shifts/4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-```
-
-**Resposta `204 No Content`:** sem corpo.
-
-**Erros:**
-
-| Status | Quando                                                                                                 |
-| ------ | ------------------------------------------------------------------------------------------------------ |
-| `400`  | ID inválido                                                                                            |
-| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                               |
-| `404`  | Turno padrão não encontrado                                                                            |
-| `409`  | O turno está em uso (`"Este turno padrão está em uso por algum profissional e não pode ser excluído"`) |
+| Status | Quando                                                                                                                                                                                                 |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `400`  | Lista ausente ou vazia (`"Informe ao menos uma faixa de horário"`), mais de 10 faixas ou horário inválido (`"Horário inválido. Use o formato HH:MM (24 horas)"`)                                      |
+| `400`  | Faixa que termina antes de começar (`"A faixa 18:00 às 08:00 termina antes de começar. O fim deve ser depois do início"`)                                                                             |
+| `400`  | Faixas sobrepostas (`"As faixas 08:00 às 12:00 e 11:00 às 18:00 se sobrepõem. Uma faixa pode começar quando a anterior termina, mas não antes"`)                                                     |
+| `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                                                                                                               |
+| `409`  | As novas faixas deixariam agendamentos futuros fora da jornada, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 02/12/2026 às 11:00). Remarque ou cancele antes de alterar a jornada."` |
 
 ### Profissionais
 
@@ -1795,12 +1592,7 @@ curl "http://localhost:3000/professionals?serviceId=b3f8e2a1-6c4d-4e9f-a7b2-5d1c
         "dayOfWeek": "MONDAY",
         "dayName": "Segunda-feira",
         "dayShortName": "Seg",
-        "defaultShift": {
-          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-          "name": "Integral",
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "customHours": false,
         "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
         "startTime": "08:00",
@@ -1834,7 +1626,7 @@ O profissional logado consulta a própria jornada e cadastra as **faixas de hor�
 
 **Quem decide o quê:**
 
-- O **administrador** decide **em quais dias** o profissional atende e o turno padrão de cada dia, no [cadastro](#post-users) e na [edição](#patch-usersid) do usuário.
+- O **administrador** decide **em quais dias** o profissional atende, no [cadastro](#post-users) e na [edição](#patch-usersid) do usuário, e configura o [turno padrão](#turno-padrão) do estabelecimento, que vale para todos.
 - O **profissional** decide **os horários** de cada um desses dias: uma ou mais faixas, como 08:00–12:00 e 13:00–18:00, deixando o almoço livre. Só nos dias autorizados pelo administrador.
 - As faixas do profissional **têm prioridade** sobre o turno padrão. Um dia sem faixas segue o turno padrão (e acompanha as edições do turno).
 
@@ -1869,12 +1661,7 @@ curl http://localhost:3000/professionals/me/work-schedule \
     "dayOfWeek": "MONDAY",
     "dayName": "Segunda-feira",
     "dayShortName": "Seg",
-    "defaultShift": {
-      "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-      "name": "Integral",
-      "startTime": "08:00",
-      "endTime": "18:00"
-    },
+    "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
     "customHours": true,
     "timeRanges": [
       { "startTime": "08:00", "endTime": "12:00" },
@@ -1887,12 +1674,7 @@ curl http://localhost:3000/professionals/me/work-schedule \
     "dayOfWeek": "TUESDAY",
     "dayName": "Terça-feira",
     "dayShortName": "Ter",
-    "defaultShift": {
-      "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-      "name": "Integral",
-      "startTime": "08:00",
-      "endTime": "18:00"
-    },
+    "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
     "customHours": false,
     "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
     "startTime": "08:00",
@@ -1912,7 +1694,7 @@ curl http://localhost:3000/professionals/me/work-schedule \
 
 #### `PUT /professionals/me/work-schedule/:dayOfWeek`
 
-Substitui as faixas de horário de um dia de atendimento do profissional logado. As faixas enviadas valem no lugar do turno padrão; **uma lista vazia** apaga as faixas e o dia volta a seguir o turno padrão. As faixas podem vir em qualquer ordem: são guardadas e devolvidas em ordem de início. Apenas `PROFESSIONAL`. Fica registrado na [auditoria](#auditoria).
+Substitui as faixas de horário de um dia de atendimento do profissional logado. As faixas enviadas valem no lugar do turno padrão; **uma lista vazia** apaga as faixas e o dia volta a seguir o turno padrão (que precisa estar configurado; senão a resposta é `409`). As faixas podem vir em qualquer ordem: são guardadas e devolvidas em ordem de início. Apenas `PROFESSIONAL`. Fica registrado na [auditoria](#auditoria).
 
 **Parâmetros de rota:**
 
@@ -1942,12 +1724,7 @@ curl -X PUT http://localhost:3000/professionals/me/work-schedule/MONDAY \
   "dayOfWeek": "MONDAY",
   "dayName": "Segunda-feira",
   "dayShortName": "Seg",
-  "defaultShift": {
-    "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
-    "name": "Integral",
-    "startTime": "08:00",
-    "endTime": "18:00"
-  },
+  "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
   "customHours": true,
   "timeRanges": [
     { "startTime": "08:00", "endTime": "12:00" },
@@ -1967,7 +1744,7 @@ curl -X PUT http://localhost:3000/professionals/me/work-schedule/MONDAY \
   -d '{"timeRanges": []}'
 ```
 
-A resposta traz `customHours: false` e `timeRanges` com o horário do turno (`[{ "startTime": "08:00", "endTime": "18:00" }]`).
+A resposta traz `customHours: false` e `timeRanges` com as faixas do turno padrão (iguais a `defaultTimeRanges`; no exemplo, `[{ "startTime": "08:00", "endTime": "18:00" }]`).
 
 **Erros:**
 
@@ -2247,7 +2024,7 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | A data e o horário não passaram (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) | `400` `"Não é possível agendar em uma data ou horário que já passou"` |
 | O profissional está livre durante toda a duração do serviço                                                  | `409` `"O profissional já tem um agendamento nesse horário"`          |
 
-> **Horário da jornada:** valem as [faixas de horário](#jornada-de-trabalho) que o profissional cadastrou para o dia ou, sem elas, o horário do [turno padrão](#turnos-padrão) do dia. O atendimento precisa caber inteiro em **uma** faixa: pode começar exatamente quando a faixa começa e terminar exatamente quando ela termina (ex.: na faixa das 08:00 às 18:00, um serviço de 120 minutos pode começar até as 16:00), mas não pode atravessar o intervalo entre duas faixas (com 08:00–12:00 e 13:00–18:00, um serviço de 120 minutos às 11:00 é recusado). A mensagem de erro traz as faixas daquele dia. Para oferecer só horários válidos, use [`GET /appointments/available-slots`](#get-appointmentsavailable-slots). Do outro lado, a jornada não pode mudar de um jeito que deixe agendamentos futuros de fora: editar o horário de um [turno padrão](#patch-default-shiftsid), trocar o turno, retirar um dia do profissional ([`PATCH /users/:id`](#patch-usersid)) ou mudar as faixas do dia ([`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek)) é recusado com `409` enquanto houver agendamentos `SCHEDULED` ou `CONFIRMED` afetados.
+> **Horário da jornada:** valem as [faixas de horário](#jornada-de-trabalho) que o profissional cadastrou para o dia ou, sem elas, as faixas do [turno padrão](#turno-padrão). O atendimento precisa caber inteiro em **uma** faixa: pode começar exatamente quando a faixa começa e terminar exatamente quando ela termina (ex.: na faixa das 08:00 às 18:00, um serviço de 120 minutos pode começar até as 16:00), mas não pode atravessar o intervalo entre duas faixas (com 08:00–12:00 e 13:00–18:00, um serviço de 120 minutos às 11:00 é recusado). A mensagem de erro traz as faixas daquele dia. Para oferecer só horários válidos, use [`GET /appointments/available-slots`](#get-appointmentsavailable-slots). Do outro lado, a jornada não pode mudar de um jeito que deixe agendamentos futuros de fora: editar as faixas do [turno padrão](#put-default-shift), retirar um dia do profissional ([`PATCH /users/:id`](#patch-usersid)) ou mudar as faixas do dia ([`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek)) é recusado com `409` enquanto houver agendamentos `SCHEDULED` ou `CONFIRMED` afetados.
 
 > O conflito de horários é garantido também pelo banco de dados: mesmo com duas recepcionistas agendando ao mesmo tempo, só um agendamento fica. Agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda, e um atendimento pode começar exatamente quando o anterior termina.
 
@@ -2999,7 +2776,7 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 - **Nenhum campo aceita emojis.** A resposta é `400` com `"<Campo> com caracteres inválidos"`, por exemplo `"Nome com caracteres inválidos"`.
 - **Nomes seguem duas regras diferentes, de propósito:**
   - **Nome de pessoa** ([usuários](#post-users) e [clientes](#post-customers)): só letras (com ou sem acento), espaços, hífen, apóstrofo e ponto. **Números são recusados** (`"Ana 2"` → `"Nome com caracteres inválidos"`).
-  - **Nome de item do catálogo** ([categorias](#post-categories), [especialidades](#post-specialties), [serviços](#post-services) e [turnos padrão](#post-default-shifts)): letras, **números**, espaços e `& / - + . , ( )`, com ao menos uma letra, para aceitar nomes como `"Luzes 3D"` ou `"Unhas & Pés"`.
+  - **Nome de item do catálogo** ([categorias](#post-categories), [especialidades](#post-specialties), [serviços](#post-services)): letras, **números**, espaços e `& / - + . , ( )`, com ao menos uma letra, para aceitar nomes como `"Luzes 3D"` ou `"Unhas & Pés"`.
 - Campos que não existem no DTO são descartados.
 - Erros internos (`500`) nunca expõem detalhes técnicos na resposta.
 
