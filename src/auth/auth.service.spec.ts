@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   HttpException,
   HttpStatus,
   UnauthorizedException,
@@ -124,11 +123,11 @@ describe('AuthService', () => {
       );
     });
 
-    it('rejects inactive users, even with "manter conectado"', async () => {
+    it('rejects inactive users with the same 401 as a wrong password, even with "manter conectado"', async () => {
       currentUser = { ...ANA, active: false };
       await expect(
         service.login({ email: ANA.email, password: PASSWORD, rememberMe: true }),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(new UnauthorizedException('E-mail ou senha inválidos'));
     });
   });
 
@@ -187,12 +186,13 @@ describe('AuthService', () => {
       expect(recordFailure).not.toHaveBeenCalled();
     });
 
-    it('does not count the right password of an inactive user as a failure', async () => {
+    it('counts the right password of an inactive user as a failure, so the lock reveals nothing', async () => {
       currentUser = { ...ANA, active: false };
       await expect(service.login({ email: ANA.email, password: PASSWORD })).rejects.toThrow(
-        ForbiddenException,
+        UnauthorizedException,
       );
-      expect(recordFailure).not.toHaveBeenCalled();
+      expect(recordFailure).toHaveBeenCalledWith(ANA.email);
+      expect(clear).not.toHaveBeenCalled();
     });
 
     it('ends the lock when the password is reset through the e-mail link', async () => {
