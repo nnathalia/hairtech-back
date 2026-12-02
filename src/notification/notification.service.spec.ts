@@ -20,15 +20,13 @@ let lookups: number;
 // What the lookup (professional profiles or staff users) finds
 let found: unknown[];
 
+const where = () => {
+  lookups++;
+  return Promise.resolve(found);
+};
 const db = {
-  select: () => ({
-    from: () => ({
-      where: () => {
-        lookups++;
-        return Promise.resolve(found);
-      },
-    }),
-  }),
+  // Professional profiles join their users (role); staff users are read straight
+  select: () => ({ from: () => ({ where, innerJoin: () => ({ where }) }) }),
   insert: () => ({
     values: (rows: unknown[]) => {
       inserted = rows;
@@ -41,7 +39,7 @@ const service = new NotificationService(db);
 beforeEach(() => {
   inserted = undefined;
   lookups = 0;
-  found = [{ id: KENJI_PROFILE, userId: KENJI_USER }];
+  found = [{ id: KENJI_PROFILE, userId: KENJI_USER, role: 'PROFESSIONAL' }];
 });
 
 describe('NotificationService.notifyProfessionals', () => {
@@ -59,6 +57,12 @@ describe('NotificationService.notifyProfessionals', () => {
 
   it('does not notify the user who made the change', async () => {
     await service.notifyProfessionals([draft()], KENJI_USER);
+    expect(inserted).toBeUndefined();
+  });
+
+  it('skips an ex-professional: the profile row stays, but the role decides', async () => {
+    found = [{ id: KENJI_PROFILE, userId: KENJI_USER, role: 'RECEPTIONIST' }];
+    await service.notifyProfessionals([draft()], RECEPTIONIST);
     expect(inserted).toBeUndefined();
   });
 

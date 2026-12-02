@@ -35,7 +35,7 @@ describe('AppointmentService.availableSlots (RN37)', () => {
 
   // The rows each step reads
   const SERVICE_ROW = [{ active: true, specialtyId: 'x', durationMinutes: 60, price: 120 }];
-  const ACTIVE_PRO = [{ active: true }];
+  const ACTIVE_PRO = [{ active: true, role: 'PROFESSIONAL' }];
   const HAS_SPECIALTY = [{ id: 'x' }];
   const FRIDAY = [{ id: 'row-fri' }];
   // The salon's default shift, with lunch from 12:00 to 13:00 (RF18)
@@ -165,6 +165,15 @@ describe('AppointmentService.availableSlots (RN37)', () => {
     await expect(
       service.availableSlots({ professionalId: PRO, serviceId: SERVICE, date: DATE }),
     ).rejects.toThrow(new BadRequestException('O serviço informado está inativo'));
+  });
+
+  it('refuses an ex-professional: the profile row stays, but the role decides', async () => {
+    selects = [SERVICE_ROW, [{ active: true, role: 'RECEPTIONIST' }]];
+    await expect(
+      service.availableSlots({ professionalId: PRO, serviceId: SERVICE, date: DATE }),
+    ).rejects.toThrow(
+      new BadRequestException('O usuário informado não tem mais o perfil Profissional'),
+    );
   });
 });
 
