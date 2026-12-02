@@ -10,7 +10,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Saúde](#saúde)                            | [`GET /health`](#get-health)                                                                                                                                                                                                                                                                                    |
 | [Autenticação](#endpoints-de-autenticação) | [`POST /auth/login`](#post-authlogin)<br>[`GET /auth/me`](#get-authme)<br>[`POST /auth/logout`](#post-authlogout)<br>[`POST /auth/change-password`](#post-authchange-password)<br>[`POST /auth/first-access`](#post-authfirst-access)<br>[`POST /auth/forgot-password`](#post-authforgot-password)<br>[`POST /auth/reset-password`](#post-authreset-password)                |
-| [Usuários](#usuários)                      | [`POST /users`](#post-users)<br>[`GET /users`](#get-users)<br>[`PATCH /users/:id`](#patch-usersid)<br>[`DELETE /users/:id`](#delete-usersid)                                                                                                                                                                    |
+| [Usuários](#usuários)                      | [`POST /users`](#post-users)<br>[`GET /users`](#get-users)<br>[`PATCH /users/:id`](#patch-usersid)<br>[`DELETE /users/:id`](#delete-usersid)<br>[`POST /users/:id/first-access-link`](#post-usersidfirst-access-link)                                                                                                                                                                    |
 | [Clientes](#clientes)                      | [`POST /customers`](#post-customers)<br>[`GET /customers`](#get-customers)<br>[`GET /customers/:id`](#get-customersid)<br>[`GET /customers/:id/history`](#get-customersidhistory)<br>[`PATCH /customers/:id`](#patch-customersid)<br>[`DELETE /customers/:id`](#delete-customersid)                                                                                        |
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                                              |
 | [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                                    |
@@ -255,7 +255,9 @@ curl -X POST http://localhost:3000/auth/change-password \
 
 #### `POST /auth/first-access`
 
-Define a senha no primeiro acesso, usando o token gerado no cadastro. A senha é enviada **duas vezes** (`password` e `confirmPassword`, que precisam ser iguais). Rota pública.
+Define a senha no primeiro acesso, usando o token do link enviado por e-mail no cadastro (ou no [reenvio](#post-usersidfirst-access-link)). A senha é enviada **duas vezes** (`password` e `confirmPassword`, que precisam ser iguais). Rota pública.
+
+O link do e-mail abre a página `/primeiro-acesso?token=...` do front-end (endereço em [`FRONTEND_URL`](configuracao.md#variáveis-de-ambiente)), que lê o `token` da URL e chama esta rota com a senha escolhida.
 
 **Body:**
 
@@ -297,7 +299,9 @@ curl -X POST http://localhost:3000/auth/first-access \
 
 Solicita a recuperação de senha. Rota pública.
 
-A resposta é sempre a mesma, exista o e-mail ou não, para não revelar quais e-mails estão cadastrados. Usuários inativos não recebem token.
+Envia para o e-mail do usuário um link de recuperação, válido por **30 minutos**. O link abre a página `/redefinir-senha?token=...` do front-end (endereço em [`FRONTEND_URL`](configuracao.md#variáveis-de-ambiente)), que lê o `token` da URL e chama [`POST /auth/reset-password`](#post-authreset-password).
+
+A resposta é sempre a mesma, exista o e-mail ou não, para não revelar quais e-mails estão cadastrados. Usuários inativos não recebem link. A resposta não espera o envio do e-mail (assim o tempo de resposta também não revela nada): se o envio falhar, a falha fica no log e na auditoria, e o usuário pode pedir de novo depois do intervalo abaixo.
 
 Cada e-mail recebe no máximo **1 link de recuperação a cada 5 minutos** (RF04-NF05), de qualquer IP. Um pedido feito menos de 5 minutos depois do anterior recebe a mesma resposta (`200 OK`, mesma mensagem), mas não gera um novo token: o link já enviado continua valendo. O pedido ignorado fica registrado na auditoria. Veja [rate limiting](#paginação-filtros-e-rate-limiting).
 
@@ -321,7 +325,7 @@ curl -X POST http://localhost:3000/auth/forgot-password \
 }
 ```
 
-> Com `NODE_ENV=development`, a resposta inclui também o campo `token` (quando o usuário existe e está ativo), para testar sem envio de e-mail.
+> Com `NODE_ENV=development`, a resposta inclui também o campo `token` (quando o usuário existe, está ativo e um link novo foi gerado), para testar sem abrir o e-mail. Em produção esse campo não existe.
 
 **Erros:**
 
@@ -410,7 +414,9 @@ A API segue a numeração da ISO 8601 (segunda é o primeiro dia) e representa o
 
 #### `POST /users`
 
-Cria um usuário e gera o token de primeiro acesso para ele definir a senha. Para um profissional, as especialidades e a jornada de trabalho são salvas junto: se algo der errado, nada é salvo (nem o usuário).
+Cria um usuário e envia para o e-mail dele o **link de primeiro acesso**, válido por **24 horas**, para ele definir a senha (veja [`POST /auth/first-access`](#post-authfirst-access)). Para um profissional, as especialidades e a jornada de trabalho são salvas junto: se algo der errado, nada é salvo (nem o usuário).
+
+O e-mail é enviado **depois** que o cadastro é salvo, e a resposta não espera o envio. Se o envio falhar, o cadastro continua salvo, a falha fica registrada na auditoria e **todos os administradores ativos** recebem uma [notificação](#notificações) `ERROR` para reenviar o link em [`POST /users/:id/first-access-link`](#post-usersidfirst-access-link).
 
 **Body:**
 
@@ -453,7 +459,7 @@ curl -X POST http://localhost:3000/users \
 }
 ```
 
-> O campo `firstAccessToken` só aparece com `NODE_ENV=development`.
+> O campo `firstAccessToken` só aparece com `NODE_ENV=development`, para testar o primeiro acesso sem abrir o e-mail. Em produção ele não existe: o token chega só pelo e-mail.
 
 **Cadastro de um profissional:**
 
@@ -918,6 +924,41 @@ curl -X DELETE http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 
 | `400`  | ID inválido, ou tentativa de excluir a própria conta |
 | `404`  | Usuário não encontrado                               |
 | `409`  | O usuário possui histórico ou agendamentos           |
+
+---
+
+#### `POST /users/:id/first-access-link`
+
+Reenvia o link de primeiro acesso: gera um novo token, válido por **24 horas**, e o envia para o e-mail do usuário. **O link anterior deixa de valer.** Use quando o usuário não recebeu o e-mail, o link expirou ou o envio no cadastro falhou (os administradores recebem uma [notificação](#notificações) nesse caso).
+
+Só vale para usuários **ativos** que **ainda não definiram a senha**. Quem já definiu a senha e a esqueceu usa [`POST /auth/forgot-password`](#post-authforgot-password).
+
+Diferente do cadastro, esta rota **espera o envio**. Se o servidor de e-mail não responder ou recusar a mensagem, a resposta é `503` e nada muda: nenhum token novo é criado e o link anterior continua valendo.
+
+**Parâmetros de rota:**
+
+| Parâmetro | Tipo | Descrição     |
+| --------- | ---- | ------------- |
+| `id`      | UUID | ID do usuário |
+
+**Body:** nenhum.
+
+```bash
+curl -X POST http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7/first-access-link   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `204 No Content`:** sem corpo. O e-mail foi aceito pelo servidor de e-mail.
+
+**Erros:**
+
+| Status | Quando |
+| ------ | ------ |
+| `400`  | ID inválido (`"ID inválido"`) |
+| `404`  | Usuário não encontrado |
+| `409`  | Usuário inativo (`"Usuário inativo. Ative o usuário antes de reenviar o link de primeiro acesso."`) |
+| `409`  | O usuário já definiu a senha (`"Este usuário já definiu a senha. Para trocá-la, ele pode usar \"Esqueci minha senha\"."`) |
+| `429`  | Mais de 5 reenvios por minuto |
+| `503`  | O e-mail não pôde ser enviado (`"Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos."`). O link anterior continua valendo |
 
 ---
 
@@ -2453,7 +2494,7 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 
 Avisos para o usuário logado, criados **pela própria API** quando algo acontece. Não há rota para criar notificações. Todas as rotas de `/notifications` exigem autenticação e valem para qualquer perfil, mas cada usuário só vê e marca **as próprias**: notificações de outra pessoa respondem `404`. Notificações **não são excluídas**: marcar como lida não remove a notificação, que continua na listagem completa.
 
-Cada usuário recebe só as notificações ligadas ao seu perfil e às suas atividades: o profissional, as dos próprios agendamentos; administradores e recepcionistas, as ações dos profissionais.
+Cada usuário recebe só as notificações ligadas ao seu perfil e às suas atividades: o profissional, as dos próprios agendamentos; administradores e recepcionistas, as ações dos profissionais; administradores, também as falhas de envio do e-mail de primeiro acesso.
 
 Os exemplos usam o profissional **Kenji Kishimoto** e a notificação de id `6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e`, sobre o [agendamento de exemplo](#agendamentos).
 
@@ -2478,6 +2519,14 @@ Os exemplos usam o profissional **Kenji Kishimoto** e a notificação de id `6e2
 | O profissional marcou que o cliente não compareceu  | `WARNING` | Cliente não compareceu |
 
 A mensagem inclui o profissional, ex.: `"Mariana Costa — Coloração completa, 20/11/2026 às 14:00, com Kenji Kishimoto."`. Essas mesmas mudanças feitas por administradores ou recepcionistas não notificam a equipe.
+
+**Para administradores** (todos os ativos, inclusive quem fez o cadastro):
+
+| Evento                                                           | Tipo    | Título                                 |
+| ---------------------------------------------------------------- | ------- | -------------------------------------- |
+| O e-mail com o link de primeiro acesso de um usuário novo falhou | `ERROR` | E-mail de primeiro acesso não enviado  |
+
+A mensagem diz para quem o link não foi enviado, ex.: `"Não foi possível enviar o link de primeiro acesso para Ana Souza (ana.souza@exemplo.com). Reenvie o link na tela de Usuários."`. O reenvio é feito em [`POST /users/:id/first-access-link`](#post-usersidfirst-access-link).
 
 - Quem fez a mudança não é notificado sobre a própria ação (ex.: o profissional que marca "não compareceu").
 - Mudar só as observações ou o início automático do atendimento não geram notificação. Concluir o atendimento só notifica a equipe, e só quando é o profissional quem conclui.
@@ -2884,6 +2933,7 @@ Alguns erros trazem campos extras além desses três, sempre documentados na rot
 | `POST /auth/first-access`     | 5 requisições/minuto   |
 | `POST /auth/reset-password`   | 5 requisições/minuto   |
 | `POST /auth/forgot-password`  | 3 requisições/minuto   |
+| `POST /users/:id/first-access-link` | 5 requisições/minuto |
 | Demais rotas                  | 100 requisições/minuto |
 
 Além do limite por IP, o login tem um **bloqueio por e-mail**: após 5 falhas para o mesmo e-mail em 15 minutos, novas tentativas com ele são recusadas com `429` por 15 minutos, de qualquer IP. Esse `429` não traz `Retry-After`; a mensagem diz quantos minutos faltam. Veja [`POST /auth/login`](#post-authlogin).
