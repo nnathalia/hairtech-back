@@ -30,9 +30,9 @@ export class NotificationService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
   /**
-   * Creates the drafts for the users behind the professional profiles, skipping whoever made
-   * the change (nobody is notified about their own action). actorUserId is null for changes
-   * the system makes by itself.
+   * Creates the drafts for the users behind the professional profiles who still have the
+   * PROFESSIONAL role, skipping whoever made the change (nobody is notified about their own
+   * action). actorUserId is null for changes the system makes by itself.
    */
   async notifyProfessionals(
     drafts: NotificationDraft[],
@@ -40,10 +40,15 @@ export class NotificationService {
   ): Promise<void> {
     if (!drafts.length) return;
     const owners = await this.db
-      .select({ id: professionals.id, userId: professionals.userId })
+      .select({ id: professionals.id, userId: professionals.userId, role: users.role })
       .from(professionals)
+      .innerJoin(users, eq(professionals.userId, users.id))
       .where(inArray(professionals.id, [...new Set(drafts.map((d) => d.professionalId))]));
-    const userIdOf = new Map(owners.map((row) => [row.id, row.userId]));
+    // The profile row stays when the user's role changes: an ex-professional isn't notified
+    // about appointments they no longer attend (staff ones come through notifyStaff)
+    const userIdOf = new Map(
+      owners.filter((row) => row.role === 'PROFESSIONAL').map((row) => [row.id, row.userId]),
+    );
 
     const rows = drafts
       .map((draft) => ({ draft, userId: userIdOf.get(draft.professionalId) }))

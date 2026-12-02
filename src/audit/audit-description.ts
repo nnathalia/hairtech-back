@@ -26,8 +26,16 @@ export function changedFields(body: unknown): string[] {
     .map((key) => FIELD_LABELS[key]);
 }
 
-/** The audit description of a successful request. */
-export function describe(options: AuditOptions, context: AuditContext, body: unknown): string {
+/**
+ * The audit description of a successful request. `notes` are the details the route added with
+ * addAuditNote (e.g. "perfil: Recepcionista → Profissional"), appended at the end.
+ */
+export function describe(
+  options: AuditOptions,
+  context: AuditContext,
+  body: unknown,
+  notes: readonly string[] = [],
+): string {
   const target = (options.target ?? defaultTarget)(context) ?? 'registro';
   let description = target;
   if (options.kind === 'update') {
@@ -39,6 +47,7 @@ export function describe(options: AuditOptions, context: AuditContext, body: unk
       description += ` — novo status: ${options.statusLabel?.(status) ?? status}`;
     }
   }
+  for (const note of notes) description += ` — ${note}`;
   return description.length <= DESCRIPTION_MAX_LENGTH
     ? description
     : `${description.slice(0, DESCRIPTION_MAX_LENGTH - 1)}…`;

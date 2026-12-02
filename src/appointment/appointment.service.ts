@@ -494,7 +494,8 @@ export class AppointmentService {
 
   /**
    * The rules about who and what: the service exists (and is active, when asked); the
-   * professional exists, is active and has the service's specialty (400 otherwise). Returns the
+   * professional exists, still has the PROFESSIONAL role, is active and has the service's
+   * specialty (400 otherwise). Returns the
    * service's duration and price.
    */
   private async checkProfessionalAndService(
@@ -514,7 +515,7 @@ export class AppointmentService {
         .where(eq(services.id, serviceId))
         .limit(1),
       this.db
-        .select({ active: users.active })
+        .select({ active: users.active, role: users.role })
         .from(professionals)
         .innerJoin(users, eq(professionals.userId, users.id))
         .where(eq(professionals.id, professionalId))
@@ -537,6 +538,11 @@ export class AppointmentService {
           ? 'O ID informado é do usuário, não do perfil profissional. Use professional.id'
           : 'O profissional informado não existe',
       );
+    }
+    // The profile row stays when the user's role changes (past appointments point to it), so
+    // being a professional is decided by the role: an ex-professional takes no new bookings
+    if (professional[0].role !== 'PROFESSIONAL') {
+      throw new BadRequestException('O usuário informado não tem mais o perfil Profissional');
     }
     if (!professional[0].active)
       throw new BadRequestException('O profissional informado está inativo');

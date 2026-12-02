@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { SQL } from 'drizzle-orm';
 import type { AccessTokenService } from '../access-token/access-token.service';
+import { collectAuditNotes } from '../audit/audit-notes';
 import type { DrizzleDB } from '../db/database.constants';
 import type { AccountMailService } from '../mail/account-mail.service';
 import type { User } from '../db/schema';
@@ -59,6 +60,8 @@ describe('UserService.update', () => {
   let updateError: unknown;
   const revokeAll = jest.fn();
   const updateProfessional = jest.fn();
+  const createProfessional = jest.fn();
+  const hasProfile = jest.fn();
   const assertSpecialtiesExist = jest.fn();
   // Rows of the upcoming appointments query (RN38), resolved by its last call (orderBy)
   const upcomingAppointments = jest.fn();
@@ -69,6 +72,8 @@ describe('UserService.update', () => {
     revokeAll.mockReset();
     upcomingAppointments.mockReset().mockResolvedValue([]);
     updateProfessional.mockReset();
+    createProfessional.mockReset();
+    hasProfile.mockReset().mockResolvedValue(false);
     assertSpecialtiesExist.mockReset().mockResolvedValue(undefined);
 
     // db.update(users).set(changes).where(...).returning(), inside db.transaction(...)
@@ -103,8 +108,12 @@ describe('UserService.update', () => {
       new ConfigService({ APP_TIME_ZONE: 'America/Sao_Paulo' }),
       {
         update: updateProfessional,
+        create: createProfessional,
+        hasProfile,
         assertSpecialtiesExist,
-        findByUserIds: () => Promise.resolve(new Map([[KENJI.id, KENJI_PROFILE]])),
+        // Every professional asked for has Kenji's profile
+        findByUserIds: (ids: string[]) =>
+          Promise.resolve(new Map(ids.map((userId) => [userId, KENJI_PROFILE]))),
       } as unknown as ProfessionalService,
       {} as AccountMailService,
     );
@@ -346,6 +355,182 @@ describe('UserService.update', () => {
       ).rejects.toThrow(
         new BadRequestException('Uma ou mais especialidades informadas não existem'),
       );
+    });
+  });
+
+  describe('role change (RN31)', () => {
+    const PROFESSIONAL_DATA = { specialtyIds: [SPECIALTY_ID], workDays: ['MONDAY' as const] };
+    const ONLY_PROFESSIONALS = new BadRequestException(
+      'Especialidades e dias de atendimento são só para usuários com perfil Profissional',
+    );
+
+    it('changes ADMIN to RECEPTIONIST, signing the user out and auditing both profiles', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue({ ...ANA, role: 'ADMIN' });
+
+      const { result, notes } = await collectAuditNotes(() =>
+        service.update(ANA.id, { role: 'RECEPTIONIST' }, ADMIN_ID),
+      );
+
+      expect(saved?.role).toBe('RECEPTIONIST');
+      // session_version + 1: login tokens issued with the old role stop working
+      expect(saved?.sessionVersion).toBeInstanceOf(SQL);
+      expect(result).toMatchObject({ role: 'RECEPTIONIST', professional: null });
+      expect(notes).toEqual(['perfil: Administrador → Recepcionista']);
+      // Neither profile is a professional: nothing to check or create
+      expect(hasProfile).not.toHaveBeenCalled();
+      expect(upcomingAppointments).not.toHaveBeenCalled();
+      expect(revokeAll).not.toHaveBeenCalled();
+    });
+
+    it('changes RECEPTIONIST to ADMIN', async () => {
+      const { result, notes } = await collectAuditNotes(() =>
+        service.update(ANA.id, { role: 'ADMIN' }, ADMIN_ID),
+      );
+      expect(saved).toEqual({ role: 'ADMIN', sessionVersion: expect.any(SQL) });
+      expect(result.role).toBe('ADMIN');
+      expect(notes).toEqual(['perfil: Recepcionista → Administrador']);
+    });
+
+    it('treats the current role as no change (not even the session)', async () => {
+      const { result, notes } = await collectAuditNotes(() =>
+        service.update(ANA.id, { role: 'RECEPTIONIST' }, ADMIN_ID),
+      );
+      expect(saved).toBeUndefined();
+      expect(result.role).toBe('RECEPTIONIST');
+      expect(notes).toEqual([]);
+    });
+
+    it('does not let an admin change their own role', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue({ ...ANA, id: ADMIN_ID, role: 'ADMIN' });
+      await expect(service.update(ADMIN_ID, { role: 'RECEPTIONIST' }, ADMIN_ID)).rejects.toThrow(
+        new BadRequestException('Você não pode alterar o seu próprio perfil de acesso'),
+      );
+      expect(saved).toBeUndefined();
+    });
+
+    it('lets an admin send their own current role along with other fields', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue({ ...ANA, id: ADMIN_ID, role: 'ADMIN' });
+      await service.update(ADMIN_ID, { name: 'Ana Souza Lima', role: 'ADMIN' }, ADMIN_ID);
+      expect(saved).toEqual({ name: 'Ana Souza Lima' });
+    });
+
+    it('requires the professional data to turn someone who never was one into a professional', async () => {
+      await expect(service.update(ANA.id, { role: 'PROFESSIONAL' }, ADMIN_ID)).rejects.toThrow(
+        new BadRequestException(
+          'Para mudar o perfil para Profissional, informe as especialidades e os dias de ' +
+            'atendimento (campo professional, com specialtyIds e workDays)',
+        ),
+      );
+      await expect(
+        service.update(
+          ANA.id,
+          { role: 'PROFESSIONAL', professional: { specialtyIds: [SPECIALTY_ID] } },
+          ADMIN_ID,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(hasProfile).toHaveBeenCalledWith(ANA.id);
+      expect(saved).toBeUndefined();
+      expect(createProfessional).not.toHaveBeenCalled();
+    });
+
+    it('creates the professional profile in the same transaction as the new role', async () => {
+      const { result, notes } = await collectAuditNotes(() =>
+        service.update(ANA.id, { role: 'PROFESSIONAL', professional: PROFESSIONAL_DATA }, ADMIN_ID),
+      );
+
+      expect(assertSpecialtiesExist).toHaveBeenCalledWith([SPECIALTY_ID]);
+      expect(saved).toEqual({ role: 'PROFESSIONAL', sessionVersion: expect.any(SQL) });
+      expect(createProfessional).toHaveBeenCalledWith(expect.anything(), ANA.id, PROFESSIONAL_DATA);
+      expect(updateProfessional).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ role: 'PROFESSIONAL', professional: KENJI_PROFILE });
+      expect(notes).toEqual(['perfil: Recepcionista → Profissional']);
+    });
+
+    it('reuses the profile from before when the user was a professional already', async () => {
+      hasProfile.mockResolvedValue(true);
+
+      const result = await service.update(ANA.id, { role: 'PROFESSIONAL' }, ADMIN_ID);
+
+      expect(saved?.role).toBe('PROFESSIONAL');
+      expect(createProfessional).not.toHaveBeenCalled();
+      expect(updateProfessional).not.toHaveBeenCalled();
+      expect(result.professional).toEqual(KENJI_PROFILE);
+    });
+
+    it('applies the professional data sent when reusing the profile from before', async () => {
+      hasProfile.mockResolvedValue(true);
+      const professional = { workDays: ['FRIDAY' as const] };
+
+      await service.update(ANA.id, { role: 'PROFESSIONAL', professional }, ADMIN_ID);
+
+      expect(createProfessional).not.toHaveBeenCalled();
+      expect(updateProfessional).toHaveBeenCalledWith(expect.anything(), ANA.id, professional);
+    });
+
+    it('does not let a professional with upcoming appointments change role (RN38)', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue(KENJI);
+      upcomingAppointments.mockResolvedValue([
+        {
+          id: '1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f',
+          date: '2026-12-07',
+          startTime: '09:00:00',
+          status: 'CONFIRMED',
+          customer: { name: 'Mariana Costa' },
+          service: { name: 'Corte Feminino' },
+        },
+      ]);
+
+      // Same 409 as deactivating, with the list of appointments, saying what was attempted
+      await expect(
+        service.update(KENJI.id, { role: 'RECEPTIONIST' }, ADMIN_ID),
+      ).rejects.toMatchObject({
+        response: {
+          message:
+            'Este profissional tem 1 agendamento futuro (Agendado, Confirmado ou Em andamento) ' +
+            'e não pode deixar o perfil Profissional. Cancele ou transfira esses agendamentos antes.',
+          statusCode: 409,
+          appointments: [
+            expect.objectContaining({
+              id: '1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f',
+              startTime: '09:00',
+            }),
+          ],
+        },
+      });
+      expect(saved).toBeUndefined();
+    });
+
+    it('changes a professional without upcoming appointments, keeping the profile row', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue(KENJI);
+
+      const { result, notes } = await collectAuditNotes(() =>
+        service.update(KENJI.id, { role: 'RECEPTIONIST' }, ADMIN_ID),
+      );
+
+      expect(upcomingAppointments).toHaveBeenCalled();
+      expect(saved).toEqual({ role: 'RECEPTIONIST', sessionVersion: expect.any(SQL) });
+      // Nothing is deleted: past appointments still point to the profile
+      expect(updateProfessional).not.toHaveBeenCalled();
+      expect(createProfessional).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ role: 'RECEPTIONIST', professional: null });
+      expect(notes).toEqual(['perfil: Profissional → Recepcionista']);
+    });
+
+    it('rejects professional data when the final role is not PROFESSIONAL', async () => {
+      jest.spyOn(service, 'findById').mockResolvedValue(KENJI);
+      await expect(
+        service.update(
+          KENJI.id,
+          { role: 'RECEPTIONIST', professional: { workDays: ['MONDAY'] } },
+          ADMIN_ID,
+        ),
+      ).rejects.toThrow(ONLY_PROFESSIONALS);
+      jest.spyOn(service, 'findById').mockResolvedValue(ANA);
+      await expect(
+        service.update(ANA.id, { role: 'ADMIN', professional: {} }, ADMIN_ID),
+      ).rejects.toThrow(ONLY_PROFESSIONALS);
+      expect(upcomingAppointments).not.toHaveBeenCalled();
+      expect(saved).toBeUndefined();
     });
   });
 });

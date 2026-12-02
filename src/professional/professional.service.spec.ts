@@ -229,6 +229,36 @@ describe('ProfessionalService', () => {
     });
   });
 
+  describe('list: ex-professionals', () => {
+    it('lists only users whose role is still PROFESSIONAL, even without filters', async () => {
+      const wheres: unknown[] = [];
+      jest.spyOn(db, 'select').mockImplementation(
+        () =>
+          query(
+            () => Promise.resolve(selects.shift() ?? []),
+            (w) => wheres.push(w),
+          ) as never,
+      );
+      selects = [[]];
+
+      await expect(service.list({})).resolves.toEqual([]);
+
+      // The profile row stays when the role changes, so the role decides who is listed
+      const list = render(wheres[0]);
+      expect(list.sql).toContain('"users"."role" = $');
+      expect(list.params).toEqual(expect.arrayContaining([true, 'PROFESSIONAL']));
+    });
+  });
+
+  describe('hasProfile', () => {
+    it('tells whether the user has a professional profile row', async () => {
+      selects = [[{ id: KENJI_PRO }]];
+      await expect(service.hasProfile(KENJI_USER)).resolves.toBe(true);
+      selects = [[]];
+      await expect(service.hasProfile(CARLA_USER)).resolves.toBe(false);
+    });
+  });
+
   describe('assertSpecialtiesExist', () => {
     it('passes when every specialty exists', async () => {
       selects = [[{ id: COLORISTA }, { id: MANICURE }]];

@@ -100,30 +100,40 @@ export class UserController {
   @ApiOperation({
     summary: 'Editar usuário',
     description:
-      'Edita nome, e-mail, status e, para profissionais, especialidades, dias de ' +
-      'atendimento (cada lista enviada substitui a atual; dias que continuam mantêm o ' +
-      'horário e dias novos seguem o turno padrão). Envie só os campos que vão mudar ' +
-      '(pelo menos um). A senha não é editável aqui: só o próprio usuário a define. Com ' +
-      '"active": false o acesso é bloqueado na hora, as sessões abertas do usuário são ' +
+      'Edita nome, e-mail, status, perfil de acesso (role) e, para profissionais, ' +
+      'especialidades e dias de atendimento (cada lista enviada substitui a atual; dias que ' +
+      'continuam mantêm o horário e dias novos seguem o turno padrão). Envie só os campos que ' +
+      'vão mudar (pelo menos um). A senha não é editável aqui: só o próprio usuário a define. ' +
+      'Com "active": false o acesso é bloqueado na hora, as sessões abertas do usuário são ' +
       'encerradas e os tokens pendentes de primeiro acesso e de recuperação de senha são ' +
       'invalidados. Profissionais com agendamentos futuros não podem ser inativados: o 409 ' +
-      'traz a relação desses agendamentos em "appointments".',
+      'traz a relação desses agendamentos em "appointments". ' +
+      'Troca de perfil (RN31): o administrador não pode alterar o próprio perfil; para ' +
+      'PROFESSIONAL, quem nunca foi profissional precisa enviar professional com specialtyIds ' +
+      'e workDays (o perfil profissional é criado junto) e quem já foi volta com o perfil ' +
+      'profissional anterior; um PROFESSIONAL com agendamentos futuros não pode mudar de ' +
+      'perfil (o mesmo 409 com "appointments"), e o ex-profissional deixa de aparecer em ' +
+      'GET /professionals e de receber agendamentos. A troca encerra as sessões abertas do ' +
+      'usuário e fica na auditoria com o perfil anterior e o novo.',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponseDto })
   @ApiBadRequestResponse({
     description:
-      'ID ou campos inválidos, nenhum campo enviado, tentativa de inativar a própria conta, ' +
-      'professional enviado para quem não é PROFESSIONAL ou especialidade inexistente',
+      'ID ou campos inválidos, perfil inválido, nenhum campo enviado, tentativa de inativar ' +
+      'a própria conta ou de alterar o próprio perfil, professional enviado quando o perfil ' +
+      'final não é PROFESSIONAL, mudança para PROFESSIONAL sem specialtyIds e workDays (quem ' +
+      'não tem perfil profissional anterior) ou especialidade inexistente',
   })
   @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
   @ApiConflictResponse({
     type: UserConflictResponseDto,
     description:
       'E-mail já cadastrado, edição simultânea do mesmo usuário, dia retirado com ' +
-      'agendamentos futuros, dias novos sem turno padrão configurado, ou profissional com ' +
-      'agendamentos futuros sendo inativado. Só neste último caso o corpo traz também ' +
-      '"appointments": a relação desses agendamentos, em ordem de data e horário.',
+      'agendamentos futuros, dias novos (ou perfil profissional novo) sem turno padrão ' +
+      'configurado, ou profissional com agendamentos futuros sendo inativado ou mudando de ' +
+      'perfil. Só neste último caso o corpo traz também "appointments": a relação desses ' +
+      'agendamentos, em ordem de data e horário.',
   })
   update(
     @UuidParam() id: string,
