@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
+import { collectAuditNotes } from '../audit/audit-notes';
 import type { AuditService } from '../audit/audit.service';
 import type { SessionUser } from '../auth/types/jwt-payload';
 import type { DrizzleDB } from '../db/database.constants';
@@ -118,7 +119,7 @@ describe('automatic start of confirmed appointments (RN40)', () => {
       action: 'Alterar status',
       description:
         `Mariana Costa — Coloração completa, 2026-12-07 14:00 (${APPOINTMENT_ID}) — ` +
-        'novo status: Em andamento (automático)',
+        'novo status: Em andamento (automático) — status anterior: Confirmado',
     });
   });
 
@@ -216,6 +217,16 @@ describe('automatic start of confirmed appointments (RN40)', () => {
       raw = { ...raw, status: 'IN_PROGRESS', date: '2020-01-01' };
       await service.updateStatus(APPOINTMENT_ID, 'NO_SHOW', ADMIN);
       expect(saved).toEqual({ status: 'NO_SHOW' });
+    });
+  });
+
+  describe('audit of a manual status change (RF23-NF05)', () => {
+    it('adds the previous status to the audit entry', async () => {
+      raw = { ...raw, status: 'IN_PROGRESS', date: '2020-01-01' };
+      const { notes } = await collectAuditNotes(() =>
+        service.updateStatus(APPOINTMENT_ID, 'NO_SHOW', ADMIN),
+      );
+      expect(notes).toEqual(['status anterior: Em andamento']);
     });
   });
 
