@@ -1,6 +1,9 @@
+import 'reflect-metadata';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { defer, lastValueFrom, of, throwError } from 'rxjs';
@@ -10,6 +13,7 @@ import { changedFields, defaultTarget, describe as describeAudit } from './audit
 import { AUDIT_KEY, type AuditOptions } from './audit.decorator';
 import { AuditInterceptor } from './audit.interceptor';
 import { AuditService } from './audit.service';
+import { ListAuditLogsQueryDto } from './dto/audit-log.dto';
 
 const MARIANA = { id: '2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74', name: 'Mariana Costa' };
 const update: AuditOptions = { module: 'Clientes', action: 'Editar', kind: 'update' };
@@ -105,7 +109,7 @@ describe('AuditService.record', () => {
     failInsert = false;
   });
 
-  it("keeps the user's name and e-mail at the time of the action, in the same INSERT", async () => {
+  it("keeps the user's name, e-mail and role at the time of the action, in the same INSERT", async () => {
     await service.record({ userId: 'u1', module: 'Clientes', action: 'Criar', description: 'x' });
     expect(inserted).toMatchObject({ userId: 'u1', module: 'Clientes', action: 'Criar' });
     // Read from users inside the INSERT itself: no separate query before it
@@ -117,6 +121,9 @@ describe('AuditService.record', () => {
       'coalesce((select "users"."email" from "users" where "users"."id" = $1), $2)',
     );
     expect(email.params).toEqual(['u1', null]);
+    const role = rendered(inserted?.userRole);
+    expect(role.sql).toBe('(select "users"."role" from "users" where "users"."id" = $1)');
+    expect(role.params).toEqual(['u1']);
   });
 
   it('records actions without a user (e.g. login with an unknown e-mail)', async () => {
@@ -127,7 +134,12 @@ describe('AuditService.record', () => {
       action: 'Login falhou',
       description: 'E-mail não cadastrado',
     });
-    expect(inserted).toMatchObject({ userId: null, userName: null, userEmail: 'x@exemplo.com' });
+    expect(inserted).toMatchObject({
+      userId: null,
+      userName: null,
+      userEmail: 'x@exemplo.com',
+      userRole: null,
+    });
   });
 
   it('logs a failure without the description and throws it, so the operation is undone', async () => {
@@ -138,6 +150,60 @@ describe('AuditService.record', () => {
     ).rejects.toThrow('banco fora do ar');
     expect(logError).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(logError.mock.calls)).not.toContain('Mariana');
+  });
+});
+
+describe('AuditService.findAll', () => {
+  const dialect = new PgDialect();
+  let where: SQL | undefined;
+  const row = {
+    id: '0a8c6e4b-2d1f-4e3a-9b5c-7d9f1a3c5e7b',
+    userId: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    userName: 'Ana Souza',
+    userEmail: 'ana.souza@exemplo.com',
+    userRole: 'RECEPTIONIST',
+    module: 'Clientes',
+    action: 'Editar',
+    description: 'x',
+    createdAt: new Date('2026-11-14T15:42:10.123Z'),
+  };
+  const chain = {
+    from: () => chain,
+    where: (value: SQL | undefined) => {
+      where = value;
+      return chain;
+    },
+    orderBy: () => chain,
+    limit: () => chain,
+    offset: () => Promise.resolve([row]),
+  };
+  const db = { $count: () => Promise.resolve(1), select: () => chain } as unknown as DrizzleDB;
+  const service = new AuditService(db, new ConfigService({ APP_TIME_ZONE: 'America/Sao_Paulo' }));
+
+  it("filters by the role at the time of the action and returns it with the user's data", async () => {
+    const result = await service.findAll({ role: 'RECEPTIONIST', page: 1, limit: 20 });
+    const query = dialect.sqlToQuery(where as SQL);
+    expect(query.sql).toContain('"audit_logs"."user_role" = $1');
+    expect(query.params).toEqual(['RECEPTIONIST']);
+    expect(result.data[0].user).toEqual({
+      id: row.userId,
+      name: 'Ana Souza',
+      email: 'ana.souza@exemplo.com',
+      role: 'RECEPTIONIST',
+    });
+  });
+
+  const roleErrors = (role: string) =>
+    validateSync(plainToInstance(ListAuditLogsQueryDto, { role })).flatMap((error) =>
+      Object.values(error.constraints ?? {}),
+    );
+
+  it.each(['ADMIN', 'RECEPTIONIST', 'PROFESSIONAL'])('accepts the role filter %s', (role) => {
+    expect(roleErrors(role)).toEqual([]);
+  });
+
+  it('rejects an unknown role', () => {
+    expect(roleErrors('admin')).toEqual(['Perfil inválido']);
   });
 });
 

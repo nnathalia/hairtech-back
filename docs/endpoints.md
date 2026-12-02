@@ -2794,8 +2794,9 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
   - `"Mariana Costa — Coloração completa, 2026-11-20 14:00 (1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f) — novo status: Cancelado"`
   - `"Segunda-feira: 08:00 às 12:00, 13:00 às 18:00 — campos: Faixas de horário"` (ou `"Segunda-feira: turno padrão (08:00 às 18:00) — ..."` quando o dia volta ao turno)
   - Exclusões trazem só o id: `"ID 2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74"`.
-- Num login com e-mail não cadastrado, não há usuário: `user.id` vem `null` e `user.email` traz o e-mail digitado.
-- Cada registro guarda o nome e o e-mail do usuário **no momento da ação**. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
+- Num login com e-mail não cadastrado, não há usuário: `user.id` e `user.role` vêm `null` e `user.email` traz o e-mail digitado.
+- Cada registro guarda o nome, o e-mail e o perfil (`ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`) do usuário **no momento da ação**: mudar o perfil do usuário depois não altera os registros antigos. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
+- Registros gravados antes de o perfil passar a ser guardado receberam o perfil que o usuário tinha na atualização da API; os de usuários já excluídos ficaram com `user.role` `null`.
 - Marcar notificações como lidas e excluí-las não é auditado (é a caixa de entrada pessoal de cada usuário).
 - Cada alteração e o seu registro são gravados **juntos, na mesma transação**: se o registro não puder ser gravado, a alteração é desfeita e a requisição responde `500` (nada fica salvo pela metade, então tentar de novo é seguro). O mesmo vale para o início automático e para o relatório do faturamento, que só é entregue se o registro for gravado.
 - Os registros de **acesso** (módulo `Autenticação`) são a exceção: uma falha ao gravá-los nunca impede o login, o logout ou a troca de senha, e fica só no log da API.
@@ -2811,6 +2812,7 @@ Lista os registros, dos mais novos para os mais antigos, com paginação e filtr
 | Parâmetro  | Tipo    | Padrão | Descrição                                                      |
 | ---------- | ------- | ------ | -------------------------------------------------------------- |
 | `userId`   | UUID    | —      | Só as ações deste usuário                                      |
+| `role`     | string  | —      | Só as ações de quem tinha este perfil no momento da ação: `ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL` |
 | `module`   | string  | —      | Só deste módulo (nome exato, ex.: `Clientes`)                  |
 | `action`   | string  | —      | Só desta ação (nome exato, ex.: `Login falhou`)                |
 | `dateFrom` | string  | —      | A partir deste dia (`AAAA-MM-DD`, inclusive), no fuso do salão |
@@ -2821,7 +2823,7 @@ Lista os registros, dos mais novos para os mais antigos, com paginação e filtr
 Os dias são interpretados no fuso do salão ([`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)).
 
 ```bash
-curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateTo=2026-11-30" \
+curl "http://localhost:3000/audit-logs?module=Clientes&role=ADMIN&dateFrom=2026-11-01&dateTo=2026-11-30" \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
@@ -2835,7 +2837,8 @@ curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateT
       "user": {
         "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
         "name": "Administrador",
-        "email": "admin@exemplo.com"
+        "email": "admin@exemplo.com",
+        "role": "ADMIN"
       },
       "module": "Clientes",
       "action": "Editar",
@@ -2849,7 +2852,7 @@ curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateT
 
 | Campo         | Descrição                                                                                                             |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `user`        | `id`, `name` e `email` de quem fez a ação, no momento da ação. `id` é `null` se o usuário foi excluído ou não existia |
+| `user`        | `id`, `name`, `email` e `role` (perfil) de quem fez a ação, no momento da ação. `id` é `null` se o usuário foi excluído ou não existia; `role` é `null` quando não havia usuário |
 | `module`      | Módulo afetado                                                                                                        |
 | `action`      | O que foi feito                                                                                                       |
 | `description` | Registro afetado e campos alterados (sem valores)                                                                     |
@@ -2859,7 +2862,7 @@ curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateT
 
 | Status | Quando                                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------ |
-| `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`), ou `dateFrom` depois de `dateTo` |
+| `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`, `"Perfil inválido"`), ou `dateFrom` depois de `dateTo` |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                               |
 
 ---
@@ -3027,7 +3030,7 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 `GET /notifications` é paginado e filtra por lidas (`read`) e por tipo (`type`), das mais novas para as mais antigas. Veja [`GET /notifications`](#get-notifications).
 
-`GET /audit-logs` é paginado e filtra por usuário, módulo, ação e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
+`GET /audit-logs` é paginado e filtra por usuário, perfil do usuário, módulo, ação e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 

@@ -1,8 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationMetaDto, PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { trimString } from '../../common/transforms';
+import { userRoleEnum } from '../../db/schema';
+import type { UserRole } from '../../db/schema';
 import { IsCalendarDate } from '../../common/validators/date-time';
 
 export class ListAuditLogsQueryDto extends PaginationQueryDto {
@@ -10,6 +12,15 @@ export class ListAuditLogsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID('all', { message: 'O usuário deve ser um ID (UUID) válido' })
   userId?: string;
+
+  @ApiPropertyOptional({
+    enum: userRoleEnum.enumValues,
+    example: 'RECEPTIONIST',
+    description: 'Só as ações de usuários com este perfil no momento da ação',
+  })
+  @IsOptional()
+  @IsIn(userRoleEnum.enumValues, { message: 'Perfil inválido' })
+  role?: UserRole;
 
   @ApiPropertyOptional({ example: 'Clientes', description: 'Só deste módulo (nome exato)' })
   @IsOptional()
@@ -67,6 +78,14 @@ class AuditUserDto {
     description: 'E-mail no momento da ação',
   })
   email: string | null;
+
+  @ApiProperty({
+    enum: userRoleEnum.enumValues,
+    example: 'ADMIN',
+    nullable: true,
+    description: 'Perfil no momento da ação; null quando não há usuário',
+  })
+  role: UserRole | null;
 }
 
 export class AuditLogResponseDto {
