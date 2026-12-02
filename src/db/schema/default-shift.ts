@@ -8,7 +8,7 @@ import { check, pgTable, time, uuid } from 'drizzle-orm/pg-core';
  * time ranges of its own (RN26), so editing them changes every day that follows the shift.
  *
  * Ranges can't overlap: checked by the API and by the "default_shift_ranges_no_overlap"
- * exclusion constraint (migration 0019); one may start exactly when the previous one ends.
+ * exclusion constraint (migration 0020); one may start exactly when the previous one ends.
  */
 export const defaultShiftRanges = pgTable(
   'default_shift_ranges',

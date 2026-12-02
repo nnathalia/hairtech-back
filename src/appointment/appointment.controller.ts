@@ -94,10 +94,11 @@ export class AppointmentController {
   @ApiOperation({
     summary: 'Horários disponíveis',
     description:
-      'Lista os horários livres para agendar um serviço com um profissional em um dia: de 30 em ' +
-      '30 minutos a partir do início de cada faixa de horário do profissional, só os em que o ' +
-      'serviço cabe inteiro na faixa e não conflita com outro agendamento. Horários que já ' +
-      'passaram ficam de fora. Profissionais veem só os próprios.',
+      'Lista os horários para agendar um serviço com um profissional em um dia: de 30 em 30 ' +
+      'minutos a partir do início de cada faixa de horário do profissional, só os em que o ' +
+      'serviço cabe inteiro na faixa. Cada horário traz available: false quando conflita com ' +
+      'outro agendamento ou já passou, para ser exibido como indisponível. Profissionais veem ' +
+      'só os próprios.',
   })
   @ApiOkResponse({ type: AvailableSlotsResponseDto })
   @ApiBadRequestResponse({

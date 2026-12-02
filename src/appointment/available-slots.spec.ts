@@ -62,7 +62,7 @@ describe('AppointmentService.availableSlots (RN37)', () => {
     jest.spyOn(service, 'now').mockReturnValue({ date: '2026-11-19', time: '10:00' });
   });
 
-  it('offers every 30 minutes from the start of each range, skipping busy times', async () => {
+  it('lists every 30 minutes from the start of each range, marking busy times (RF19-NF04)', async () => {
     selects = [
       ...checks(),
       FRIDAY,
@@ -92,11 +92,16 @@ describe('AppointmentService.availableSlots (RN37)', () => {
       ],
       // 08:30 would run into 09:00; 11:00 ends exactly at lunch; 13:00 and 13:30 hit 13:30
       slots: [
-        { startTime: '08:00', endTime: '09:00' },
-        { startTime: '10:00', endTime: '11:00' },
-        { startTime: '10:30', endTime: '11:30' },
-        { startTime: '11:00', endTime: '12:00' },
-        { startTime: '14:00', endTime: '15:00' },
+        { startTime: '08:00', endTime: '09:00', available: true },
+        { startTime: '08:30', endTime: '09:30', available: false },
+        { startTime: '09:00', endTime: '10:00', available: false },
+        { startTime: '09:30', endTime: '10:30', available: false },
+        { startTime: '10:00', endTime: '11:00', available: true },
+        { startTime: '10:30', endTime: '11:30', available: true },
+        { startTime: '11:00', endTime: '12:00', available: true },
+        { startTime: '13:00', endTime: '14:00', available: false },
+        { startTime: '13:30', endTime: '14:30', available: false },
+        { startTime: '14:00', endTime: '15:00', available: true },
       ],
     });
   });
@@ -114,17 +119,23 @@ describe('AppointmentService.availableSlots (RN37)', () => {
     // 08:00 ... 11:00 before lunch and 13:00 ... 17:00 after it
     expect(result.slots).toHaveLength(16);
     expect(result.slots.map((slot) => slot.startTime)).not.toContain('11:30');
-    expect(result.slots.at(-1)).toEqual({ startTime: '17:00', endTime: '18:00' });
+    expect(result.slots.at(-1)).toEqual({ startTime: '17:00', endTime: '18:00', available: true });
+    expect(result.slots.every((slot) => slot.available)).toBe(true);
   });
 
-  it('leaves out the times that already passed today', async () => {
+  it('marks the times that already passed today as unavailable', async () => {
     jest.spyOn(service, 'now').mockReturnValue({ date: DATE, time: '10:10' });
     selects = [...checks(), FRIDAY, LUNCH_BREAK, DEFAULT_SHIFT, []];
     const result = await service.availableSlots(
       { professionalId: PRO, serviceId: SERVICE, date: DATE },
       ADMIN,
     );
-    expect(result.slots[0]).toEqual({ startTime: '10:30', endTime: '11:30' });
+    expect(result.slots[0]).toEqual({ startTime: '08:00', endTime: '09:00', available: false });
+    expect(result.slots.find((slot) => slot.available)).toEqual({
+      startTime: '10:30',
+      endTime: '11:30',
+      available: true,
+    });
   });
 
   it('has no slots on a day the professional does not work', async () => {

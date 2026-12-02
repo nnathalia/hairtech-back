@@ -1,6 +1,6 @@
 {
-  "id": "5cc019fc-75ea-4427-a686-e5b4ef158f23",
-  "prevId": "a02d8b82-5a77-40cb-a94c-b3a6599e7cd4",
+  "id": "78ed5c2b-6f08-4160-8888-82cbff759b73",
+  "prevId": "ebcea93d-8559-47b1-a033-e93e66c9c47b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -306,6 +306,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "user_role": {
+          "name": "user_role",
+          "type": "user_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "module": {
           "name": "module",
           "type": "varchar(40)",
@@ -353,6 +360,21 @@
           "columns": [
             {
               "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_logs_user_role_idx": {
+          "name": "audit_logs_user_role_idx",
+          "columns": [
+            {
+              "expression": "user_role",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -533,6 +555,65 @@
         "default_shift_ranges_time_check": {
           "name": "default_shift_ranges_time_check",
           "value": "\"default_shift_ranges\".\"end_time\" > \"default_shift_ranges\".\"start_time\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.default_shifts": {
+      "name": "default_shifts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_time": {
+          "name": "start_time",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_time": {
+          "name": "end_time",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "default_shifts_name_unique": {
+          "name": "default_shifts_name_unique",
+          "columns": [
+            {
+              "expression": "lower(immutable_unaccent(\"name\"))",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "default_shifts_time_check": {
+          "name": "default_shifts_time_check",
+          "value": "\"default_shifts\".\"end_time\" > \"default_shifts\".\"start_time\""
         }
       },
       "isRLSEnabled": false
@@ -822,9 +903,31 @@
           "type": "smallint",
           "primaryKey": false,
           "notNull": true
+        },
+        "default_shift_id": {
+          "name": "default_shift_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "work_schedules_default_shift_id_idx": {
+          "name": "work_schedules_default_shift_id_idx",
+          "columns": [
+            {
+              "expression": "default_shift_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "work_schedules_professional_id_professionals_id_fk": {
           "name": "work_schedules_professional_id_professionals_id_fk",
@@ -837,6 +940,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "work_schedules_default_shift_id_default_shifts_id_fk": {
+          "name": "work_schedules_default_shift_id_default_shifts_id_fk",
+          "tableFrom": "work_schedules",
+          "tableTo": "default_shifts",
+          "columnsFrom": [
+            "default_shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },

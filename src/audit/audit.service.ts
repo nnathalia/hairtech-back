@@ -5,6 +5,7 @@ import { paginationMeta } from '../common/dto/pagination.dto';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { auditLogs, users } from '../db/schema';
+import type { UserRole } from '../db/schema';
 import type { AuditLogListResponseDto, ListAuditLogsQueryDto } from './dto/audit-log.dto';
 
 export interface AuditEntry {
@@ -28,7 +29,7 @@ export class AuditService {
   ) {}
 
   /**
-   * Records an entry, keeping the user's name and e-mail at the time (they stay if the user
+   * Records an entry, keeping the user's name, e-mail and role at the time (they stay if the user
    * is later edited or deleted), in a single INSERT. Runs in the request's transaction when
    * there is one, so a failure rolls back the audited operation; the error is logged and
    * thrown.
@@ -43,11 +44,15 @@ export class AuditService {
           string | null
         >`coalesce((select ${users.email} from ${users} where ${users.id} = ${entry.userId}), ${typedEmail})`
       : typedEmail;
+    const userRole = entry.userId
+      ? sql<UserRole | null>`(select ${users.role} from ${users} where ${users.id} = ${entry.userId})`
+      : null;
     try {
       await this.db.insert(auditLogs).values({
         userId: entry.userId,
         userName,
         userEmail,
+        userRole,
         module: entry.module.slice(0, 40),
         action: entry.action.slice(0, 40),
         description: entry.description,
@@ -64,7 +69,7 @@ export class AuditService {
 
   /** Newest first. Dates are days in the salon's time zone (APP_TIME_ZONE). */
   async findAll(query: ListAuditLogsQueryDto): Promise<AuditLogListResponseDto> {
-    const { userId, module, action, dateFrom, dateTo, page, limit } = query;
+    const { userId, role, module, action, dateFrom, dateTo, page, limit } = query;
     if (dateFrom && dateTo && dateFrom > dateTo) {
       throw new BadRequestException('dateFrom não pode ser depois de dateTo');
     }
@@ -73,6 +78,7 @@ export class AuditService {
 
     const where = and(
       userId ? eq(auditLogs.userId, userId) : undefined,
+      role ? eq(auditLogs.userRole, role) : undefined,
       module ? eq(auditLogs.module, module) : undefined,
       action ? eq(auditLogs.action, action) : undefined,
       dateFrom ? sql`${localDay} >= ${dateFrom}::date` : undefined,
@@ -92,7 +98,7 @@ export class AuditService {
     return {
       data: rows.map((row) => ({
         id: row.id,
-        user: { id: row.userId, name: row.userName, email: row.userEmail },
+        user: { id: row.userId, name: row.userName, email: row.userEmail, role: row.userRole },
         module: row.module,
         action: row.action,
         description: row.description,

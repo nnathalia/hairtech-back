@@ -1003,7 +1003,12 @@ curl "http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74/histo
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-**Resposta `200 OK`:** os agendamentos no mesmo formato de [`GET /appointments`](#get-appointments), todos com `"status": "COMPLETED"`:
+**Resposta `200 OK`:** os agendamentos no mesmo formato de [`GET /appointments`](#get-appointments), todos com `"status": "COMPLETED"`, e um resumo (`summary`) de **todo** o histórico, não só da página:
+
+| Campo                | Tipo   | Descrição                                                                |
+| -------------------- | ------ | ------------------------------------------------------------------------ |
+| `summary.total`      | número | Total de atendimentos concluídos do cliente                              |
+| `summary.totalValue` | número | Soma dos valores (`price`) desses atendimentos, com 2 casas decimais     |
 
 ```json
 {
@@ -1022,11 +1027,12 @@ curl "http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74/histo
       "notes": null
     }
   ],
-  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 },
+  "summary": { "total": 1, "totalValue": 250 }
 }
 ```
 
-Cliente sem atendimentos concluídos: `"data": []` e `"total": 0`.
+Cliente sem atendimentos concluídos: `"data": []`, `"total": 0` e `"summary": { "total": 0, "totalValue": 0 }`.
 
 **Erros:**
 
@@ -2024,7 +2030,7 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | A data e o horário não passaram (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) | `400` `"Não é possível agendar em uma data ou horário que já passou"` |
 | O profissional está livre durante toda a duração do serviço                                                  | `409` `"O profissional já tem um agendamento nesse horário"`          |
 
-> **Horário da jornada:** valem as [faixas de horário](#jornada-de-trabalho) que o profissional cadastrou para o dia ou, sem elas, as faixas do [turno padrão](#turno-padrão). O atendimento precisa caber inteiro em **uma** faixa: pode começar exatamente quando a faixa começa e terminar exatamente quando ela termina (ex.: na faixa das 08:00 às 18:00, um serviço de 120 minutos pode começar até as 16:00), mas não pode atravessar o intervalo entre duas faixas (com 08:00–12:00 e 13:00–18:00, um serviço de 120 minutos às 11:00 é recusado). A mensagem de erro traz as faixas daquele dia. Para oferecer só horários válidos, use [`GET /appointments/available-slots`](#get-appointmentsavailable-slots). Do outro lado, a jornada não pode mudar de um jeito que deixe agendamentos futuros de fora: editar as faixas do [turno padrão](#put-default-shift), retirar um dia do profissional ([`PATCH /users/:id`](#patch-usersid)) ou mudar as faixas do dia ([`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek)) é recusado com `409` enquanto houver agendamentos `SCHEDULED` ou `CONFIRMED` afetados.
+> **Horário da jornada:** valem as [faixas de horário](#jornada-de-trabalho) que o profissional cadastrou para o dia ou, sem elas, as faixas do [turno padrão](#turno-padrão). O atendimento precisa caber inteiro em **uma** faixa: pode começar exatamente quando a faixa começa e terminar exatamente quando ela termina (ex.: na faixa das 08:00 às 18:00, um serviço de 120 minutos pode começar até as 16:00), mas não pode atravessar o intervalo entre duas faixas (com 08:00–12:00 e 13:00–18:00, um serviço de 120 minutos às 11:00 é recusado). A mensagem de erro traz as faixas daquele dia. Para oferecer só horários válidos, use os itens com `available: true` de [`GET /appointments/available-slots`](#get-appointmentsavailable-slots). Do outro lado, a jornada não pode mudar de um jeito que deixe agendamentos futuros de fora: editar as faixas do [turno padrão](#put-default-shift), retirar um dia do profissional ([`PATCH /users/:id`](#patch-usersid)) ou mudar as faixas do dia ([`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek)) é recusado com `409` enquanto houver agendamentos `SCHEDULED` ou `CONFIRMED` afetados.
 
 > O conflito de horários é garantido também pelo banco de dados: mesmo com duas recepcionistas agendando ao mesmo tempo, só um agendamento fica. Agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda, e um atendimento pode começar exatamente quando o anterior termina.
 
@@ -2185,16 +2191,18 @@ curl "http://localhost:3000/appointments?date=2026-11-20&professionalId=d5a1c9e2
 
 #### `GET /appointments/available-slots`
 
-Lista os horários livres para agendar um serviço com um profissional em um dia. Qualquer perfil autenticado; profissionais veem só os próprios horários (o `professionalId` enviado é ignorado).
+Lista os horários para agendar um serviço com um profissional em um dia, indicando quais estão livres e quais estão indisponíveis. Qualquer perfil autenticado; profissionais veem só os próprios horários (o `professionalId` enviado é ignorado).
 
 **Como os horários são calculados:**
 
 - Os candidatos vão **de 30 em 30 minutos a partir do início de cada faixa** de horário do profissional no dia (as [faixas próprias](#jornada-de-trabalho) ou, sem elas, o turno padrão). Com as faixas 08:00–12:00 e 13:00–18:00: 08:00, 08:30, 09:00... e 13:00, 13:30... Uma faixa que começa às 09:15 dá 09:15, 09:45...
-- Um horário só entra quando o serviço inteiro **cabe na mesma faixa** (um serviço de 60 minutos na faixa 08:00–12:00 vai até as 11:00) e **não conflita** com outro agendamento ativo do profissional (agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda).
-- Horários que **já passaram** (no fuso do salão) ficam de fora; para uma data passada, a lista vem vazia.
+- Um horário só entra na lista quando o serviço inteiro **cabe na mesma faixa** (um serviço de 60 minutos na faixa 08:00–12:00 vai até as 11:00).
+- Todos esses horários são retornados, inclusive os ocupados, para que a tela os mostre como indisponíveis em vez de escondê-los (RF19-NF04). Cada um traz `available`:
+  - `false` quando **conflita** com outro agendamento ativo do profissional (agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda) ou **já passou** (no fuso do salão; para uma data passada, todos vêm com `false`);
+  - `true` nos demais.
 - Num dia em que o profissional **não atende**, a resposta é `200` com `workDay: false` e listas vazias.
 
-Os horários seguem as mesmas [regras do agendamento](#agendamentos): um horário da lista pode ser enviado direto em [`POST /appointments`](#post-appointments) (a não ser que outra pessoa agende antes, o que responde `409`).
+Os horários seguem as mesmas [regras do agendamento](#agendamentos): um horário com `available: true` pode ser enviado direto em [`POST /appointments`](#post-appointments) (a não ser que outra pessoa agende antes, o que responde `409`).
 
 **Parâmetros de query:**
 
@@ -2212,6 +2220,8 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
 
 **Resposta `200 OK`:** o Kenji atende com as faixas 08:00–12:00 e 13:00–18:00 e já tem a coloração da Mariana às 14:00 (até 16:00). O serviço tem 120 minutos:
 
+<!-- PENDENTE: confirmar este exemplo com uma chamada real à API (campo available, RF19-NF04) -->
+
 ```json
 {
   "date": "2026-11-20",
@@ -2224,12 +2234,18 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
     { "startTime": "13:00", "endTime": "18:00" }
   ],
   "slots": [
-    { "startTime": "08:00", "endTime": "10:00" },
-    { "startTime": "08:30", "endTime": "10:30" },
-    { "startTime": "09:00", "endTime": "11:00" },
-    { "startTime": "09:30", "endTime": "11:30" },
-    { "startTime": "10:00", "endTime": "12:00" },
-    { "startTime": "16:00", "endTime": "18:00" }
+    { "startTime": "08:00", "endTime": "10:00", "available": true },
+    { "startTime": "08:30", "endTime": "10:30", "available": true },
+    { "startTime": "09:00", "endTime": "11:00", "available": true },
+    { "startTime": "09:30", "endTime": "11:30", "available": true },
+    { "startTime": "10:00", "endTime": "12:00", "available": true },
+    { "startTime": "13:00", "endTime": "15:00", "available": false },
+    { "startTime": "13:30", "endTime": "15:30", "available": false },
+    { "startTime": "14:00", "endTime": "16:00", "available": false },
+    { "startTime": "14:30", "endTime": "16:30", "available": false },
+    { "startTime": "15:00", "endTime": "17:00", "available": false },
+    { "startTime": "15:30", "endTime": "17:30", "available": false },
+    { "startTime": "16:00", "endTime": "18:00", "available": true }
   ]
 }
 ```
@@ -2239,7 +2255,7 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
 | `durationMinutes` | inteiro | Duração do serviço, em minutos                                                              |
 | `workDay`         | boolean | `false` quando o profissional não atende neste dia da semana (as listas vêm vazias)        |
 | `timeRanges`      | lista   | Faixas de horário do profissional no dia, em ordem                                          |
-| `slots`           | lista   | Horários livres, em ordem: `startTime` e `endTime` (início + duração do serviço), `HH:MM` |
+| `slots`           | lista   | Horários em ordem: `startTime` e `endTime` (início + duração do serviço), `HH:MM`, e `available` (`false` quando ocupado ou já passou) |
 
 **Erros:**
 
@@ -2555,8 +2571,9 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
   - `"Mariana Costa — Coloração completa, 2026-11-20 14:00 (1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f) — novo status: Cancelado"`
   - `"Segunda-feira: 08:00 às 12:00, 13:00 às 18:00 — campos: Faixas de horário"` (ou `"Segunda-feira: turno padrão (08:00 às 18:00) — ..."` quando o dia volta ao turno)
   - Exclusões trazem só o id: `"ID 2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74"`.
-- Num login com e-mail não cadastrado, não há usuário: `user.id` vem `null` e `user.email` traz o e-mail digitado.
-- Cada registro guarda o nome e o e-mail do usuário **no momento da ação**. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
+- Num login com e-mail não cadastrado, não há usuário: `user.id` e `user.role` vêm `null` e `user.email` traz o e-mail digitado.
+- Cada registro guarda o nome, o e-mail e o perfil (`ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`) do usuário **no momento da ação**: mudar o perfil do usuário depois não altera os registros antigos. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
+- Registros gravados antes de o perfil passar a ser guardado receberam o perfil que o usuário tinha na atualização da API; os de usuários já excluídos ficaram com `user.role` `null`.
 - Marcar notificações como lidas e excluí-las não é auditado (é a caixa de entrada pessoal de cada usuário).
 - Cada alteração e o seu registro são gravados **juntos, na mesma transação**: se o registro não puder ser gravado, a alteração é desfeita e a requisição responde `500` (nada fica salvo pela metade, então tentar de novo é seguro). O mesmo vale para o início automático e para o relatório do faturamento, que só é entregue se o registro for gravado.
 - Os registros de **acesso** (módulo `Autenticação`) são a exceção: uma falha ao gravá-los nunca impede o login, o logout ou a troca de senha, e fica só no log da API.
@@ -2572,6 +2589,7 @@ Lista os registros, dos mais novos para os mais antigos, com paginação e filtr
 | Parâmetro  | Tipo    | Padrão | Descrição                                                      |
 | ---------- | ------- | ------ | -------------------------------------------------------------- |
 | `userId`   | UUID    | —      | Só as ações deste usuário                                      |
+| `role`     | string  | —      | Só as ações de quem tinha este perfil no momento da ação: `ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL` |
 | `module`   | string  | —      | Só deste módulo (nome exato, ex.: `Clientes`)                  |
 | `action`   | string  | —      | Só desta ação (nome exato, ex.: `Login falhou`)                |
 | `dateFrom` | string  | —      | A partir deste dia (`AAAA-MM-DD`, inclusive), no fuso do salão |
@@ -2582,7 +2600,7 @@ Lista os registros, dos mais novos para os mais antigos, com paginação e filtr
 Os dias são interpretados no fuso do salão ([`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)).
 
 ```bash
-curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateTo=2026-11-30" \
+curl "http://localhost:3000/audit-logs?module=Clientes&role=ADMIN&dateFrom=2026-11-01&dateTo=2026-11-30" \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
@@ -2596,7 +2614,8 @@ curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateT
       "user": {
         "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
         "name": "Administrador",
-        "email": "admin@exemplo.com"
+        "email": "admin@exemplo.com",
+        "role": "ADMIN"
       },
       "module": "Clientes",
       "action": "Editar",
@@ -2610,7 +2629,7 @@ curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateT
 
 | Campo         | Descrição                                                                                                             |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `user`        | `id`, `name` e `email` de quem fez a ação, no momento da ação. `id` é `null` se o usuário foi excluído ou não existia |
+| `user`        | `id`, `name`, `email` e `role` (perfil) de quem fez a ação, no momento da ação. `id` é `null` se o usuário foi excluído ou não existia; `role` é `null` quando não havia usuário |
 | `module`      | Módulo afetado                                                                                                        |
 | `action`      | O que foi feito                                                                                                       |
 | `description` | Registro afetado e campos alterados (sem valores)                                                                     |
@@ -2620,7 +2639,7 @@ curl "http://localhost:3000/audit-logs?module=Clientes&dateFrom=2026-11-01&dateT
 
 | Status | Quando                                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------ |
-| `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`), ou `dateFrom` depois de `dateTo` |
+| `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`, `"Perfil inválido"`), ou `dateFrom` depois de `dateTo` |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                               |
 
 ---
@@ -2788,11 +2807,11 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 `GET /notifications` é paginado e filtra por lidas (`read`) e por tipo (`type`), das mais novas para as mais antigas. Veja [`GET /notifications`](#get-notifications).
 
-`GET /audit-logs` é paginado e filtra por usuário, módulo, ação e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
+`GET /audit-logs` é paginado e filtra por usuário, perfil do usuário, módulo, ação e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 
-`GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo. Veja [`GET /customers/:id/history`](#get-customersidhistory).
+`GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo; o `summary` soma todo o histórico, independente da página. Veja [`GET /customers/:id/history`](#get-customersidhistory).
 
 `GET /users` não é paginado e retorna todos os usuários.
 

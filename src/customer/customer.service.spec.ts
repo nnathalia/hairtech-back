@@ -37,31 +37,46 @@ function query(result: () => Promise<unknown>): unknown {
 }
 
 describe('CustomerService.history (RN08)', () => {
-  // Results of the selects, in order: the customer (findOne), then the history page
+  // Results of the selects, in order: the customer (findOne), the totals, then the history page
   let selects: unknown[][];
-  let total: number;
   let service: CustomerService;
 
   beforeEach(() => {
     selects = [];
-    total = 0;
     const db = {
       select: () => query(() => Promise.resolve(selects.shift() ?? [])),
-      $count: () => Promise.resolve(total),
     } as unknown as DrizzleDB;
     service = new CustomerService(db);
   });
 
-  it('lists the completed appointments, with the end time and pagination', async () => {
-    selects = [[MARIANA], [COMPLETED]];
-    total = 1;
+  it('lists the completed appointments, with the end time, pagination and summary', async () => {
+    selects = [[MARIANA], [{ total: 1, totalValue: '250.00' }], [COMPLETED]];
 
     const result = await service.history(MARIANA.id, { page: 1, limit: 20 }, ADMIN);
 
     expect(result).toEqual({
       data: [{ ...COMPLETED, startTime: '14:00', endTime: '16:00' }],
       meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      summary: { total: 1, totalValue: 250 },
     });
+  });
+
+  it('sums the whole history in the summary, not only the page', async () => {
+    selects = [[MARIANA], [{ total: 3, totalValue: '410.10' }], [COMPLETED]];
+
+    const result = await service.history(MARIANA.id, { page: 1, limit: 1 }, ADMIN);
+
+    expect(result.meta).toEqual({ page: 1, limit: 1, total: 3, totalPages: 3 });
+    expect(result.summary).toEqual({ total: 3, totalValue: 410.1 });
+  });
+
+  it('answers zeroed totals for a customer without completed appointments', async () => {
+    selects = [[MARIANA], [{ total: 0, totalValue: '0' }], []];
+
+    const result = await service.history(MARIANA.id, { page: 1, limit: 20 }, ADMIN);
+
+    expect(result.data).toEqual([]);
+    expect(result.summary).toEqual({ total: 0, totalValue: 0 });
   });
 
   it('answers 404 for a customer the user cannot see', async () => {
