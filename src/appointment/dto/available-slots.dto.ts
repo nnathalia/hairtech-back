@@ -45,6 +45,14 @@ export class AvailableSlotDto {
 
   @ApiProperty({ example: '09:00', description: 'Fim previsto (início + duração do serviço)' })
   endTime: string;
+
+  @ApiProperty({
+    example: true,
+    description:
+      'true quando o horário pode ser agendado; false quando conflita com outro agendamento ' +
+      'ou já passou (deve aparecer como indisponível, RF19-NF04)',
+  })
+  available: boolean;
 }
 
 export class AvailableSlotsResponseDto {
@@ -79,14 +87,14 @@ export class AvailableSlotsResponseDto {
   @ApiProperty({
     type: [AvailableSlotDto],
     example: [
-      { startTime: '08:00', endTime: '09:00' },
-      { startTime: '10:30', endTime: '11:30' },
-      { startTime: '13:00', endTime: '14:00' },
+      { startTime: '08:00', endTime: '09:00', available: true },
+      { startTime: '08:30', endTime: '09:30', available: false },
+      { startTime: '09:00', endTime: '10:00', available: true },
     ],
     description:
-      'Horários livres, de 30 em 30 minutos a partir do início de cada faixa, em que o serviço ' +
-      'cabe inteiro na faixa sem conflitar com outro agendamento. Horários que já passaram ' +
-      'ficam de fora.',
+      'Todos os horários de início, de 30 em 30 minutos a partir do início de cada faixa, em ' +
+      'que o serviço cabe inteiro na faixa. Os que conflitam com outro agendamento ou já ' +
+      'passaram vêm com available: false.',
   })
   slots: AvailableSlotDto[];
 }
