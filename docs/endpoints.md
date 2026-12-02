@@ -2005,8 +2005,8 @@ curl -X DELETE http://localhost:3000/services/b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a
 
 Agendamento de um [serviço](#serviços) para um [cliente](#clientes) com um profissional. Todas as rotas de `/appointments` exigem autenticação:
 
-- `ADMIN` e `RECEPTIONIST` criam, editam, mudam o status e veem todos os agendamentos.
-- `PROFESSIONAL` vê **só os próprios** agendamentos e muda o status deles para `COMPLETED` ou `NO_SHOW`. Não confirma, não inicia e não cancela. Agendamentos de outros profissionais respondem `404`.
+- `ADMIN` e `RECEPTIONIST` criam, editam, mudam o status e veem todos os agendamentos, e consultam os [horários disponíveis](#get-appointmentsavailable-slots).
+- `PROFESSIONAL` vê **só os próprios** agendamentos e muda o status deles para `COMPLETED` ou `NO_SHOW`. Não confirma, não inicia e não cancela. Agendamentos de outros profissionais respondem `404`. Não consulta os horários disponíveis (`403`).
 
 Agendamentos **não são excluídos**: guardam o histórico do salão. Para desistir de um, mude o status para `CANCELED`. Pelo mesmo motivo, cliente, serviço ou profissional com agendamentos não podem ser excluídos (`409`).
 
@@ -2191,7 +2191,7 @@ curl "http://localhost:3000/appointments?date=2026-11-20&professionalId=d5a1c9e2
 
 #### `GET /appointments/available-slots`
 
-Lista os horários para agendar um serviço com um profissional em um dia, indicando quais estão livres e quais estão indisponíveis. Qualquer perfil autenticado; profissionais veem só os próprios horários (o `professionalId` enviado é ignorado).
+Lista os horários para agendar um serviço com um profissional em um dia, indicando quais estão livres e quais estão indisponíveis. Apenas `ADMIN` e `RECEPTIONIST`, que são quem agenda: com o perfil `PROFESSIONAL`, a resposta é `403`, mesmo consultando o próprio perfil profissional.
 
 **Como os horários são calculados:**
 
@@ -2208,7 +2208,7 @@ Os horários seguem as mesmas [regras do agendamento](#agendamentos): um horári
 
 | Parâmetro             | Tipo   | Obrigatório                    | Descrição                                                                                                  |
 | --------------------- | ------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `professionalId`      | UUID   | Sim (`ADMIN`, `RECEPTIONIST`)  | ID do **perfil profissional** (`id` em [`GET /professionals`](#get-professionals)). Para profissionais, é sempre o próprio |
+| `professionalId`      | UUID   | Sim                            | ID do **perfil profissional** (`id` em [`GET /professionals`](#get-professionals))                        |
 | `serviceId`           | UUID   | Sim                            | Serviço ativo: a duração dele decide quais horários cabem                                                 |
 | `date`                | string | Sim                            | Dia, `AAAA-MM-DD`                                                                                          |
 | `ignoreAppointmentId` | UUID   | Não                            | Ao remarcar, o ID do agendamento que está sendo editado: o horário que ele ocupa conta como livre         |
@@ -2262,7 +2262,17 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
 | Status | Quando                                                                                                                                                                                                   |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | Parâmetros inválidos, `professionalId` não enviado (`"Informe o profissional (professionalId)"`), serviço ou profissional inexistente ou inativo, ou profissional sem a especialidade do serviço |
-| `404`  | Profissional sem perfil profissional (`"Perfil profissional não encontrado"`)                                                                                                                         |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                                                                                                                 |
+
+**Resposta `403 Forbidden`** (token de um usuário `PROFESSIONAL`):
+
+```json
+{
+  "message": "Você não tem permissão para acessar este recurso",
+  "error": "Forbidden",
+  "statusCode": 403
+}
+```
 
 ---
 
