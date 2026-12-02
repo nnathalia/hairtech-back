@@ -190,6 +190,20 @@ export class ProfessionalService {
     });
   }
 
+  /**
+   * Whether the user has a row in "professionals", even if their role is no longer
+   * PROFESSIONAL (the profile is kept when the role changes, since past appointments point to
+   * it). Being a professional is decided by users.role, not by this row.
+   */
+  async hasProfile(userId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: professionals.id })
+      .from(professionals)
+      .where(eq(professionals.userId, userId))
+      .limit(1);
+    return Boolean(row);
+  }
+
   /** Every specialty sent must exist (400 otherwise). Call it before opening the transaction. */
   async assertSpecialtiesExist(specialtyIds: string[] | undefined): Promise<void> {
     if (!specialtyIds?.length) return;
@@ -203,7 +217,8 @@ export class ProfessionalService {
   }
 
   /**
-   * Creates the professional profile of a new user, inside the caller's transaction. Every
+   * Creates the professional profile of a user (new, or whose role changed to PROFESSIONAL
+   * without a profile from before), inside the caller's transaction. Every
    * work day starts following the default shift, which must be set (409 otherwise).
    */
   async create(tx: DbExecutor, userId: string, dto: CreateProfessionalDto): Promise<void> {

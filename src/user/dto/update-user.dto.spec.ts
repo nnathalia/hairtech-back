@@ -43,8 +43,44 @@ describe('UpdateUserDto', () => {
     expect(validate({ active: 0 }).messages).toContain('Status inválido');
   });
 
-  it('does not accept a role change', () => {
-    const { dto } = validate({ name: 'Ana Souza', role: 'ADMIN' });
-    expect(dto).not.toHaveProperty('role');
+  it('accepts a new access profile (RN31)', () => {
+    for (const role of ['ADMIN', 'RECEPTIONIST', 'PROFESSIONAL']) {
+      const { dto, messages } = validate({ role });
+      expect(messages).toEqual([]);
+      expect(dto.role).toBe(role);
+    }
+  });
+
+  it('only accepts the known profiles, like create user', () => {
+    expect(validate({ role: 'MANAGER' }).messages).toContain('Perfil inválido');
+    expect(validate({ role: 'professional' }).messages).toContain('Perfil inválido');
+    expect(validate({ role: 1 }).messages).toContain('Perfil inválido');
+  });
+
+  it('accepts the professional data together with the new profile', () => {
+    const { messages } = validate({
+      role: 'PROFESSIONAL',
+      professional: {
+        specialtyIds: ['9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f'],
+        workDays: ['MONDAY', 'TUESDAY'],
+      },
+    });
+    expect(messages).toEqual([]);
+  });
+
+  it('validates the professional data sent with the new profile', () => {
+    const errors = validateSync(
+      plainToInstance(UpdateUserDto, {
+        role: 'PROFESSIONAL',
+        professional: { specialtyIds: [], workDays: ['DOMINGO'] },
+      }),
+    );
+    const nested = errors.flatMap((error) =>
+      (error.children ?? []).flatMap((child) => Object.values(child.constraints ?? {})),
+    );
+    expect(nested).toContain('Selecione ao menos uma especialidade');
+    expect(nested).toEqual(
+      expect.arrayContaining([expect.stringContaining('Cada dia de atendimento deve ser')]),
+    );
   });
 });

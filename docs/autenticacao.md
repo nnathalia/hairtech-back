@@ -18,7 +18,7 @@ curl http://localhost:3000/auth/me \
 ```
 
 - O token vale por `JWT_EXPIRES_IN` segundos (padrão: 24 horas). Com **"manter conectado"** (`"rememberMe": true` no login), vale por `JWT_REMEMBER_EXPIRES_IN` (padrão: 30 dias). A resposta do login informa a validade em `expiresIn`.
-- Mesmo com "manter conectado", o token deixa de valer na hora no logout, na definição ou redefinição da senha ou na inativação do usuário (veja [Sessões](#sessões)).
+- Mesmo com "manter conectado", o token deixa de valer na hora no logout, na definição ou redefinição da senha, na inativação do usuário ou na troca do perfil dele (veja [Sessões](#sessões)).
 - A cada requisição, a API confere no banco se o usuário segue ativo e qual é o perfil atual. Um usuário inativado perde o acesso na hora, mesmo com o token ainda válido.
 - Rotas sem token, ou com token inválido ou expirado, respondem `401`.
 - Rotas que exigem outro perfil respondem `403`.
@@ -31,6 +31,7 @@ Cada login gera um token próprio, então o mesmo usuário pode estar logado em 
 | ------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | O usuário faz [logout](endpoints.md#post-authlogout) (`POST /auth/logout`)                                          | Só a do dispositivo que saiu   |
 | O administrador inativa o usuário (`PATCH /users/:id`)                                                              | Todas, em qualquer dispositivo |
+| O administrador [troca o perfil](endpoints.md#troca-de-perfil) do usuário (`PATCH /users/:id` com `role`)          | Todas, em qualquer dispositivo |
 | O usuário troca a própria senha (`POST /auth/change-password`)                                                      | Todas, menos a atual (que recebe um token novo) |
 | O usuário define a senha no primeiro acesso ou a redefine (`POST /auth/first-access` e `POST /auth/reset-password`) | Todas, em qualquer dispositivo |
 | O token expira (24 horas, ou 30 dias com "manter conectado")                                                        | Só a daquele token             |
@@ -76,6 +77,8 @@ Profissionais (`PROFESSIONAL`) consultam só os clientes dos próprios agendamen
 Nos agendamentos, administradores e recepcionistas fazem tudo. Para escolher o profissional de um agendamento, os dois usam [`GET /professionals`](endpoints.md#get-professionals), que lista os profissionais ativos (com `serviceId`, só os que têm a especialidade do serviço); a recepcionista não acessa `/users`. Os horários disponíveis para agendar ([`GET /appointments/available-slots`](endpoints.md#get-appointmentsavailable-slots)) também são só de administradores e recepcionistas, que são quem agenda; o profissional recebe `403`. Profissionais veem só os próprios agendamentos e mudam o status deles para Em andamento, Concluído ou Não compareceu; não criam, editam, confirmam nem cancelam. O sistema marca Em andamento sozinho no horário de início de um agendamento confirmado, e qualquer perfil (o profissional, só nos próprios) também pode iniciá-lo manualmente, só no dia do agendamento (veja [Agendamentos](endpoints.md#agendamentos)).
 
 Nas notificações, cada usuário, de qualquer perfil, vê e marca como lidas só as próprias (ninguém exclui notificações), e recebe só as ligadas ao seu perfil: o profissional, as dos próprios agendamentos; administradores e recepcionistas, os atendimentos concluídos e as faltas marcados pelos profissionais. Ninguém cria notificações pela API: elas são geradas pelo sistema (veja [Notificações](endpoints.md#notificações)).
+
+O perfil de acesso de cada usuário é definido pelo administrador no cadastro e pode ser alterado depois em `PATCH /users/:id` (RN31; veja [Troca de perfil](endpoints.md#troca-de-perfil)). O administrador não pode alterar o próprio perfil, então sempre sobra pelo menos um administrador ativo. Um profissional só muda de perfil sem agendamentos futuros; ao deixar de ser `PROFESSIONAL`, ele sai da lista de [`GET /professionals`](endpoints.md#get-professionals), não recebe novos agendamentos nem as notificações de profissional, e as permissões passam a ser as do novo perfil. Quem passa a ser profissional precisa de especialidades e dias de atendimento (ou volta com o perfil profissional que já tinha). Quem é profissional é decidido pelo perfil (`role`) atual do usuário, não pela existência de um perfil profissional antigo.
 
 A [auditoria](endpoints.md#auditoria) registra os acessos (login, logout, senha) e todas as alterações feitas nos módulos, com quem fez e quando. Só o administrador consulta.
 

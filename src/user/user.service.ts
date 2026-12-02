@@ -19,7 +19,9 @@ import { isForeignKeyViolation, isUniqueViolation, pgConstraint } from '../db/pg
 import { toHHMM } from '../common/time';
 import { localDateTime } from '../common/validators/date-time';
 import { appointments, customers, professionals, services, users } from '../db/schema';
-import type { User } from '../db/schema';
+import type { User, UserRole } from '../db/schema';
+import { addAuditNote } from '../audit/audit-notes';
+import type { CreateProfessionalDto } from '../professional/dto/professional-input.dto';
 import { ProfessionalService } from '../professional/professional.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import {
@@ -37,6 +39,17 @@ const EMAIL_UNIQUE = 'users_email_unique';
 
 const ONLY_PROFESSIONALS =
   'Especialidades e dias de atendimento são só para usuários com perfil Profissional';
+
+const PROFESSIONAL_DATA_REQUIRED =
+  'Para mudar o perfil para Profissional, informe as especialidades e os dias de atendimento ' +
+  '(campo professional, com specialtyIds e workDays)';
+
+/** Names of the roles shown to the user (audit trail). */
+const ROLE_LABELS: Record<UserRole, string> = {
+  ADMIN: 'Administrador',
+  RECEPTIONIST: 'Recepcionista',
+  PROFESSIONAL: 'Profissional',
+};
 
 @Injectable()
 export class UserService {
@@ -120,17 +133,22 @@ export class UserService {
   }
 
   /**
-   * Edits name, e-mail, status (active) and, for a PROFESSIONAL, their specialties and work
-   * days (each list sent replaces the current one). The password is never set here (RN03).
+   * Edits name, e-mail, status (active), access profile (role, RN31) and, for a PROFESSIONAL,
+   * their specialties and work days (each list sent replaces the current one). The password is
+   * never set here (RN03).
    * Deactivating revokes the user's pending first-access and password-reset tokens and blocks
    * sign-in right away, since the JWT guard checks "active" on every request. A professional
    * with upcoming appointments can't be deactivated (RN38).
+   * Changing the role: never the admin's own; to PROFESSIONAL, the profile from before is
+   * reused or, without one, created from `professional` (specialties and work days required);
+   * from PROFESSIONAL, not while there are upcoming appointments (same rule as deactivating),
+   * and the profile row stays (past appointments point to it). Older login tokens stop working.
    */
   async update(id: string, dto: UpdateUserDto, currentUserId: string): Promise<UserResponseDto> {
-    const { name, email, active, professional } = dto;
+    const { name, email, active, role, professional } = dto;
     const professionalChanges =
       professional?.specialtyIds !== undefined || professional?.workDays !== undefined;
-    if ([name, email, active].every((value) => value === undefined) && !professionalChanges) {
+    if ([name, email, active, role].every((value) => value === undefined) && !professionalChanges) {
       throw new BadRequestException('Informe ao menos um campo para atualizar');
     }
     if (active === false) {
@@ -141,13 +159,27 @@ export class UserService {
     if (!user) {
       throw new NotFoundException('Usuário não encontrado');
     }
-    if (professionalChanges && user.role !== 'PROFESSIONAL') {
+    const roleChanged = role !== undefined && role !== user.role;
+    if (roleChanged) {
+      this.assertNotSelf(id, currentUserId, 'Você não pode alterar o seu próprio perfil de acesso');
+    }
+    const finalRole = role ?? user.role;
+    if (professional !== undefined && finalRole !== 'PROFESSIONAL') {
       throw new BadRequestException(ONLY_PROFESSIONALS);
     }
+    // To PROFESSIONAL: without a profile from before, it's created like in POST /users
+    const newProfile =
+      roleChanged &&
+      finalRole === 'PROFESSIONAL' &&
+      !(await this.professionalService.hasProfile(id))
+        ? this.requiredProfessionalData(professional)
+        : undefined;
     if (email !== undefined && email !== user.email && (await this.findByEmail(email))) {
       throw new ConflictException('E-mail já cadastrado');
     }
-    if (active === false && user.active && user.role === 'PROFESSIONAL') {
+    if (roleChanged && user.role === 'PROFESSIONAL') {
+      await this.assertNoUpcomingAppointments(id, 'deixar o perfil Profissional');
+    } else if (active === false && user.active && user.role === 'PROFESSIONAL') {
       await this.assertNoUpcomingAppointments(id, 'ser inativado');
     }
     if (professionalChanges) {
@@ -158,17 +190,20 @@ export class UserService {
     if (name !== undefined) changes.name = name;
     if (email !== undefined) changes.email = email;
     if (active !== undefined) changes.active = active;
-    // Deactivation: older login tokens stop working (also after reactivating)
-    if (active === false) changes.sessionVersion = NEXT_SESSION_VERSION;
+    if (roleChanged) changes.role = role;
+    // Deactivation or a new role: older login tokens stop working (also after reactivating)
+    if (active === false || roleChanged) changes.sessionVersion = NEXT_SESSION_VERSION;
 
-    // The user's fields and the professional lists are saved together, or not at all
+    // The user's fields and the professional profile are saved together, or not at all
     const updated = await this.saveOrConflict(() =>
       this.db.transaction(async (tx) => {
         let saved: User | undefined = user;
         if (Object.keys(changes).length) {
           [saved] = await tx.update(users).set(changes).where(eq(users.id, id)).returning();
         }
-        if (saved && professionalChanges && professional) {
+        if (saved && newProfile) {
+          await this.professionalService.create(tx, id, newProfile);
+        } else if (saved && professionalChanges && professional) {
           await this.professionalService.update(tx, id, professional);
         }
         return saved;
@@ -181,7 +216,21 @@ export class UserService {
     if (active === false) {
       await this.accessTokenService.revokeAll(id);
     }
+    if (roleChanged) {
+      addAuditNote(`perfil: ${ROLE_LABELS[user.role]} → ${ROLE_LABELS[finalRole]}`);
+    }
     return this.toResponse(updated);
+  }
+
+  /** The data POST /users requires for a PROFESSIONAL, to create the profile of a new one. */
+  private requiredProfessionalData(
+    professional: UpdateUserDto['professional'],
+  ): CreateProfessionalDto {
+    const { specialtyIds, workDays } = professional ?? {};
+    if (!specialtyIds || !workDays) {
+      throw new BadRequestException(PROFESSIONAL_DATA_REQUIRED);
+    }
+    return { specialtyIds, workDays };
   }
 
   /**
@@ -226,7 +275,8 @@ export class UserService {
 
   /**
    * RN38: a professional with upcoming appointments (see findUpcomingAppointments) can't stop
-   * taking them. Answers 409 with how many there are in the message and the list itself in
+   * taking them, either by being deactivated or by leaving the PROFESSIONAL role (RN31).
+   * Answers 409 with how many there are in the message and the list itself in
    * "appointments", so the screen can show what to cancel or transfer first.
    * `blockedAction` ends the message: "... e não pode <blockedAction>." (e.g. "ser inativado").
    */

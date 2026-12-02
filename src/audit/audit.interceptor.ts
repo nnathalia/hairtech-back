@@ -13,6 +13,7 @@ import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { runInTransaction } from '../db/transaction';
 import { describe } from './audit-description';
+import { collectAuditNotes } from './audit-notes';
 import { AUDIT_KEY, type AuditContext, type AuditOptions } from './audit.decorator';
 import { AuditService } from './audit.service';
 
@@ -39,7 +40,9 @@ export class AuditInterceptor implements NestInterceptor {
     return from(
       runInTransaction(this.db, async () => {
         // next.handle() is called here so the route runs inside the transaction
-        const response = await lastValueFrom(next.handle(), { defaultValue: undefined });
+        const { result: response, notes } = await collectAuditNotes(() =>
+          lastValueFrom(next.handle(), { defaultValue: undefined }),
+        );
         await this.auditService.record({
           userId: request.user?.sub ?? null,
           module: options.module,
@@ -48,6 +51,7 @@ export class AuditInterceptor implements NestInterceptor {
             options,
             { params: (request.params ?? {}) as Record<string, string>, response },
             request.body,
+            notes,
           ),
         });
         return response;
@@ -59,9 +63,14 @@ export class AuditInterceptor implements NestInterceptor {
    * A bug in a description must not undo a change that worked: it falls back to the record's
    * id and is logged.
    */
-  private describe(options: AuditOptions, context: AuditContext, body: unknown): string {
+  private describe(
+    options: AuditOptions,
+    context: AuditContext,
+    body: unknown,
+    notes: string[],
+  ): string {
     try {
-      return describe(options, context, body);
+      return describe(options, context, body, notes);
     } catch (error) {
       this.logger.error(
         `Não foi possível descrever a auditoria (${options.module} / ${options.action})`,

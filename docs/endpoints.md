@@ -679,10 +679,11 @@ curl http://localhost:3000/users \
 
 #### `PATCH /users/:id`
 
-Edita o nome, o e-mail, o status e, para profissionais, as especialidades e os dias de atendimento. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) e a senha (`password`) não são editáveis: se forem enviados, são ignorados. O administrador nunca define a senha de ninguém (veja o [fluxo de senha](autenticacao.md#fluxo-de-senha)).
+Edita o nome, o e-mail, o status, o perfil de acesso (`role`) e, para profissionais, as especialidades e os dias de atendimento. Envie só os campos que vão mudar; pelo menos um é obrigatório. A senha (`password`) não é editável: se for enviada, é ignorada. O administrador nunca define a senha de ninguém (veja o [fluxo de senha](autenticacao.md#fluxo-de-senha)).
 
 - **Inativar** (`"active": false`) bloqueia o acesso na hora, encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](autenticacao.md#sessões). Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
 - **Profissionais com agendamentos futuros não podem ser inativados:** se houver agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou algum `IN_PROGRESS` cujo horário ainda não terminou, a resposta é `409`. A mensagem diz quantos são, e o campo `appointments` traz a relação completa deles, em ordem de data e horário (veja o [exemplo abaixo](#resposta-409-ao-inativar-profissional-com-agendamentos-futuros)), para a tela mostrar o que precisa ser cancelado ou transferido. Um `IN_PROGRESS` antigo, que já passou do fim e ninguém concluiu, não impede a inativação nem aparece na lista. Cancele ou transfira esses agendamentos para outro profissional (em [`PATCH /appointments/:id`](#patch-appointmentsid)) antes.
+- **Trocar o perfil** (`role`, RN31): veja [Troca de perfil](#troca-de-perfil), mais abaixo.
 
 **Parâmetros de rota:**
 
@@ -697,7 +698,8 @@ Edita o nome, o e-mail, o status e, para profissionais, as especialidades e os d
 | `name`         | string  | Mesmas regras do cadastro (`POST /users`)                                                                                                                                                                 |
 | `email`        | string  | Mesmas regras do cadastro. Não pode pertencer a outro usuário.                                                                                                                                            |
 | `active`       | boolean | `false` inativa e `true` reativa. Precisa ser booleano (`"false"` é recusado).                                                                                                                            |
-| `professional` | objeto  | Só para usuários `PROFESSIONAL`. Aceita `specialtyIds` e/ou `workDays`, com as mesmas regras do cadastro. **Cada lista enviada substitui a atual**: envie a seleção completa da tela, não só o que mudou. |
+| `role`         | string  | Novo perfil: `ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL` (mesmos valores do cadastro). Enviar o perfil atual não muda nada. Regras em [Troca de perfil](#troca-de-perfil). |
+| `professional` | objeto  | Só quando o perfil final é `PROFESSIONAL` (o atual ou o enviado em `role`); nos outros casos a resposta é `400`. Aceita `specialtyIds` e/ou `workDays`, com as mesmas regras do cadastro. **Cada lista enviada substitui a atual**: envie a seleção completa da tela, não só o que mudou. Ao mudar para `PROFESSIONAL` quem nunca foi profissional, as duas listas são obrigatórias. |
 
 ```bash
 curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
@@ -829,17 +831,124 @@ Trocar os dias de atendimento (as especialidades continuam como estavam). De ter
 { "professional": { "workDays": ["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] } }
 ```
 
+##### Troca de perfil
+
+O administrador pode alterar o perfil de acesso de outro usuário (RN31) enviando `role`:
+
+- **O próprio perfil não pode ser alterado** (`400`). Assim sempre sobra pelo menos um administrador ativo.
+- **Entre `ADMIN` e `RECEPTIONIST`:** basta enviar `role`.
+- **Para `PROFESSIONAL`, quem nunca foi profissional:** envie também `professional` com `specialtyIds` **e** `workDays`, com as mesmas regras do cadastro em [`POST /users`](#post-users). O perfil profissional é criado junto com a troca: se algo der errado, nada é salvo. Os dias seguem o [turno padrão](#turno-padrão), que precisa estar configurado (`409` se não estiver).
+- **Para `PROFESSIONAL`, quem já foi profissional:** o perfil profissional anterior volta como estava (mesmo `professional.id`, especialidades e jornada). `professional` é opcional; se enviado, altera as listas como em uma edição normal.
+- **De `PROFESSIONAL` para outro perfil:** recusado com `409` enquanto houver agendamentos futuros, com a mesma regra da inativação (`SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou `IN_PROGRESS` que ainda não terminou). Cancele ou transfira esses agendamentos antes. O perfil profissional não é apagado: os agendamentos antigos continuam apontando para ele, e o histórico do cliente e o faturamento continuam mostrando o nome. Mas o ex-profissional deixa de aparecer em [`GET /professionals`](#get-professionals), não recebe novos agendamentos, não tem horários em [`GET /appointments/available-slots`](#get-appointmentsavailable-slots) (os dois respondem `400` com `"O usuário informado não tem mais o perfil Profissional"`) e não recebe mais as notificações de profissional. Na resposta, `professional` passa a ser `null`.
+- **`professional` com perfil final diferente de `PROFESSIONAL`** é recusado com `400`, inclusive junto com a troca.
+- **Sessões:** a troca encerra todas as sessões abertas do usuário. Os tokens emitidos antes passam a responder `401` com `"Sessão encerrada. Faça login novamente"`, e ele entra de novo já com o novo perfil. Veja [Sessões](autenticacao.md#sessões).
+- **Auditoria:** a entrada "Usuários / Editar" registra o perfil anterior e o novo, ex.: `"Ana Souza (7c9e6679-7425-40de-944b-e07fc1f90ae7) — campos: Perfil — perfil: Recepcionista → Profissional"`.
+
+Mudar uma recepcionista que nunca foi profissional para profissional:
+
+```bash
+curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"role": "PROFESSIONAL", "professional": {"specialtyIds": ["9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f"], "workDays": ["MONDAY", "TUESDAY"]}}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Ana Souza",
+  "email": "ana.souza@exemplo.com",
+  "role": "PROFESSIONAL",
+  "active": true,
+  "professional": {
+    "id": "9cea9eb3-8a92-49fb-8dd3-c81de9071291",
+    "specialties": [{ "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f", "name": "Colorista" }],
+    "workDays": ["MONDAY", "TUESDAY"],
+    "workSchedule": [
+      {
+        "dayOfWeek": "MONDAY",
+        "dayName": "Segunda-feira",
+        "dayShortName": "Seg",
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+        "customHours": false,
+        "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+        "startTime": "08:00",
+        "endTime": "18:00"
+      },
+      {
+        "dayOfWeek": "TUESDAY",
+        "dayName": "Terça-feira",
+        "dayShortName": "Ter",
+        "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+        "customHours": false,
+        "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+        "startTime": "08:00",
+        "endTime": "18:00"
+      }
+    ]
+  }
+}
+```
+
+Voltar para recepcionista (sem agendamentos futuros). Depois disso, `{"role": "PROFESSIONAL"}` sem `professional` traz de volta o perfil profissional acima, com o mesmo `id`:
+
+```bash
+curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"role": "RECEPTIONIST"}'
+```
+
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Ana Souza",
+  "email": "ana.souza@exemplo.com",
+  "role": "RECEPTIONIST",
+  "active": true,
+  "professional": null
+}
+```
+
+Com um agendamento futuro, a mesma troca responde **`409 Conflict`**, com a relação dos agendamentos em `appointments` (mesmos campos do [409 da inativação](#resposta-409-ao-inativar-profissional-com-agendamentos-futuros)):
+
+```json
+{
+  "message": "Este profissional tem 1 agendamento futuro (Agendado, Confirmado ou Em andamento) e não pode deixar o perfil Profissional. Cancele ou transfira esses agendamentos antes.",
+  "error": "Conflict",
+  "statusCode": 409,
+  "appointments": [
+    {
+      "id": "1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f",
+      "date": "2026-12-07",
+      "startTime": "10:00",
+      "status": "SCHEDULED",
+      "customer": { "name": "Mariana Costa" },
+      "service": { "name": "Coloração completa" }
+    }
+  ]
+}
+```
+
 **Erros:**
 
 | Status | Quando                                                                                                                                                           |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | ID ou campos inválidos (ex.: `"Status inválido"`), nenhum campo enviado (`"Informe ao menos um campo para atualizar"`), ou tentativa de inativar a própria conta |
-| `400`  | `professional` para quem não é profissional ou especialidade inexistente (mesmas mensagens de `POST /users`) |
+| `400`  | ID ou campos inválidos (ex.: `"Status inválido"`, `"Perfil inválido"`), nenhum campo enviado (`"Informe ao menos um campo para atualizar"`), ou tentativa de inativar a própria conta |
+| `400`  | Tentativa de alterar o próprio perfil (`"Você não pode alterar o seu próprio perfil de acesso"`) |
+| `400`  | `professional` quando o perfil final não é `PROFESSIONAL` (`"Especialidades e dias de atendimento são só para usuários com perfil Profissional"`) ou especialidade inexistente (mesmas mensagens de `POST /users`) |
+| `400`  | Mudança para `PROFESSIONAL` de quem nunca foi profissional sem `specialtyIds` e `workDays` (`"Para mudar o perfil para Profissional, informe as especialidades e os dias de atendimento (campo professional, com specialtyIds e workDays)"`) |
 | `404`  | Usuário não encontrado                                                                                                                                           |
 | `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
 | `409`  | Dias novos antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de definir os dias de atendimento dos profissionais"`) |
 | `409`  | Dia retirado com agendamentos futuros, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` |
 | `409`  | Profissional com agendamentos futuros sendo inativado, ex.: `"Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes."`, com a relação dos agendamentos em `appointments` (veja abaixo) |
+| `409`  | Profissional com agendamentos futuros mudando de perfil, ex.: `"Este profissional tem 1 agendamento futuro (Agendado, Confirmado ou Em andamento) e não pode deixar o perfil Profissional. Cancele ou transfira esses agendamentos antes."`, também com `appointments` |
+| `409`  | Mudança para `PROFESSIONAL` (sem perfil profissional anterior) antes de configurar o [turno padrão](#turno-padrão) (mesma mensagem dos dias novos) |
 | `409`  | Outra pessoa salvou os mesmos dados ao mesmo tempo (`"Os dados foram alterados por outra pessoa ao mesmo tempo. Tente de novo"`) |
 
 ##### Resposta `409` ao inativar profissional com agendamentos futuros
@@ -888,7 +997,7 @@ curl -X PATCH http://localhost:3000/users/c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c \
 
 A lista vem completa (não é paginada), e a contagem da mensagem é sempre igual ao tamanho dela. Os outros `409` desta rota continuam só com `message`, `error` e `statusCode`; verifique se `appointments` existe antes de usá-lo.
 
-> O administrador pode editar o próprio nome e e-mail, mas não pode inativar a própria conta.
+> O administrador pode editar o próprio nome e e-mail, mas não pode inativar a própria conta nem alterar o próprio perfil.
 
 ---
 
@@ -2095,6 +2204,7 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | Cliente, serviço e profissional existem                                                                      | `400` (`"O cliente informado não existe"` etc.)                       |
 | `professionalId` é o id do perfil profissional, não o do usuário                                             | `400` `"O ID informado é do usuário, não do perfil profissional. Use professional.id"` |
 | O serviço está ativo (ao escolher o serviço)                                                                 | `400` `"O serviço informado está inativo"`                            |
+| O usuário do profissional ainda tem o perfil `PROFESSIONAL` (veja [Troca de perfil](#troca-de-perfil))       | `400` `"O usuário informado não tem mais o perfil Profissional"`      |
 | O usuário do profissional está ativo                                                                         | `400` `"O profissional informado está inativo"`                       |
 | O profissional tem a especialidade que o serviço exige                                                       | `400` `"O profissional não tem a especialidade exigida pelo serviço"` |
 | O profissional atende no dia da semana da data (o dia está na [jornada](#usuários) dele)                    | `400` `"O profissional não atende neste dia da semana"`               |

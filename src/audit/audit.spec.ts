@@ -10,6 +10,7 @@ import { defer, lastValueFrom, of, throwError } from 'rxjs';
 import type { DrizzleDB } from '../db/database.constants';
 import { afterCommit } from '../db/transaction';
 import { changedFields, defaultTarget, describe as describeAudit } from './audit-description';
+import { addAuditNote } from './audit-notes';
 import { AUDIT_KEY, type AuditOptions } from './audit.decorator';
 import { AuditInterceptor } from './audit.interceptor';
 import { AuditService } from './audit.service';
@@ -76,6 +77,16 @@ describe('audit descriptions', () => {
       { status: 'CANCELED' },
     );
     expect(text).toBe('Agendamento (a1) — novo status: Cancelado');
+  });
+
+  it('appends the notes the route added, e.g. the previous and the new role', () => {
+    const text = describeAudit(
+      { module: 'Usuários', action: 'Editar', kind: 'update' },
+      { params: {}, response: { id: 'u2', name: 'Ana Souza' } },
+      { role: 'PROFESSIONAL' },
+      ['perfil: Recepcionista → Profissional'],
+    );
+    expect(text).toBe('Ana Souza (u2) — campos: Perfil — perfil: Recepcionista → Profissional');
   });
 
   it('cuts very long descriptions', () => {
@@ -282,6 +293,28 @@ describe('AuditInterceptor', () => {
       '409',
     );
     expect(record).not.toHaveBeenCalled();
+  });
+
+  it('adds the notes the route wrote with addAuditNote to the description', async () => {
+    const next: CallHandler = {
+      handle: () =>
+        defer(() => {
+          addAuditNote('perfil: Recepcionista → Profissional');
+          return of(MARIANA);
+        }),
+    };
+    await lastValueFrom(interceptor.intercept(contextFor(update), next));
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description:
+          'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone — ' +
+          'perfil: Recepcionista → Profissional',
+      }),
+    );
+  });
+
+  it('ignores notes outside an audited route', () => {
+    expect(() => addAuditNote('sem auditoria')).not.toThrow();
   });
 
   it('records a 204 route (no response body) by the route id', async () => {
