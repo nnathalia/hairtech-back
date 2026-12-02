@@ -104,3 +104,15 @@ export class ProfessionalResponseDto {
   })
   workSchedule: WorkScheduleDayDto[];
 }
+
+/** One item of GET /professionals: the professional profile with the user's name. */
+export class ProfessionalListItemDto extends ProfessionalResponseDto {
+  @ApiProperty({
+    example: 'c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c',
+    description: 'ID do usuário do profissional',
+  })
+  userId: string;
+
+  @ApiProperty({ example: 'Kenji Kishimoto' })
+  name: string;
+}

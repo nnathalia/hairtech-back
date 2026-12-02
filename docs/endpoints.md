@@ -15,6 +15,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Categorias](#categorias)                  | [`POST /categories`](#post-categories)<br>[`GET /categories`](#get-categories)<br>[`GET /categories/:id`](#get-categoriesid)<br>[`PATCH /categories/:id`](#patch-categoriesid)<br>[`DELETE /categories/:id`](#delete-categoriesid)                                                                              |
 | [Especialidades](#especialidades)          | [`POST /specialties`](#post-specialties)<br>[`GET /specialties`](#get-specialties)<br>[`GET /specialties/:id`](#get-specialtiesid)<br>[`PATCH /specialties/:id`](#patch-specialtiesid)<br>[`DELETE /specialties/:id`](#delete-specialtiesid)                                                                    |
 | [Turnos padrão](#turnos-padrão)            | [`POST /default-shifts`](#post-default-shifts)<br>[`GET /default-shifts`](#get-default-shifts)<br>[`GET /default-shifts/:id`](#get-default-shiftsid)<br>[`PATCH /default-shifts/:id`](#patch-default-shiftsid)<br>[`DELETE /default-shifts/:id`](#delete-default-shiftsid) |
+| [Profissionais](#profissionais)            | [`GET /professionals`](#get-professionals) |
 | [Jornada de trabalho](#jornada-de-trabalho) | [`GET /professionals/me/work-schedule`](#get-professionalsmework-schedule)<br>[`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek) |
 | [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                                  |
 | [Agendamentos](#agendamentos)              | [`POST /appointments`](#post-appointments)<br>[`GET /appointments`](#get-appointments)<br>[`GET /appointments/available-slots`](#get-appointmentsavailable-slots)<br>[`GET /appointments/:id`](#get-appointmentsid)<br>[`PATCH /appointments/:id`](#patch-appointmentsid)<br>[`PATCH /appointments/:id/status`](#patch-appointmentsidstatus)                                               |
@@ -1755,6 +1756,75 @@ curl -X DELETE http://localhost:3000/default-shifts/4f8a2c6e-1b3d-4e5f-9a7c-2d4e
 | `404`  | Turno padrão não encontrado                                                                            |
 | `409`  | O turno está em uso (`"Este turno padrão está em uso por algum profissional e não pode ser excluído"`) |
 
+### Profissionais
+
+Lista os profissionais com quem o salão agenda atendimentos. É a rota que a recepção usa para escolher o profissional de um [agendamento](#agendamentos): o `id` de cada item é o `professionalId` de [`POST /appointments`](#post-appointments) e de [`GET /appointments/available-slots`](#get-appointmentsavailable-slots). Apenas `ADMIN` e `RECEPTIONIST`: sem token, responde `401`; com o perfil `PROFESSIONAL`, `403`. O cadastro e a edição dos profissionais continuam em [Usuários](#usuários), só para o administrador.
+
+#### `GET /professionals`
+
+Lista os profissionais **ativos** em ordem alfabética, com especialidades e jornada. Usuários inativos não aparecem. Não é paginado. Com `serviceId`, traz só os profissionais que têm a especialidade exigida pelo serviço, ou seja, os que podem ser escolhidos para agendá-lo. Apenas `ADMIN` e `RECEPTIONIST`.
+
+**Parâmetros de query** (todos opcionais, podem ser combinados):
+
+| Parâmetro     | Tipo   | Descrição                                                                                                   |
+| ------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
+| `serviceId`   | UUID   | Só os profissionais com a especialidade exigida por este serviço. Aceita serviços inativos                  |
+| `specialtyId` | UUID   | Só os profissionais com esta especialidade                                                                  |
+| `search`      | string | Parte do nome, ignorando maiúsculas e acentos (`joao` encontra `João`). Até 120 caracteres                  |
+
+```bash
+curl "http://localhost:3000/professionals?serviceId=b3f8e2a1-6c4d-4e9f-a7b2-5d1c8e3f9a04" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+**Resposta `200 OK`:** uma lista; vazia quando ninguém atende aos filtros. No exemplo, só o Kenji tem a especialidade Colorista, exigida pela Coloração completa (`workSchedule` mostra só a segunda; os outros dias vêm no mesmo formato):
+
+```json
+[
+  {
+    "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
+    "userId": "c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c",
+    "name": "Kenji Kishimoto",
+    "specialties": [{ "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f", "name": "Colorista" }],
+    "workDays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"],
+    "workSchedule": [
+      {
+        "dayOfWeek": "MONDAY",
+        "dayName": "Segunda-feira",
+        "dayShortName": "Seg",
+        "defaultShift": {
+          "id": "4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c",
+          "name": "Integral",
+          "startTime": "08:00",
+          "endTime": "18:00"
+        },
+        "customHours": false,
+        "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+        "startTime": "08:00",
+        "endTime": "18:00"
+      }
+    ]
+  }
+]
+```
+
+| Campo          | Tipo   | Descrição                                                                                            |
+| -------------- | ------ | ---------------------------------------------------------------------------------------------------- |
+| `id`           | UUID   | ID do **perfil profissional**: use como `professionalId` nos agendamentos                            |
+| `userId`       | UUID   | ID do usuário do profissional                                                                        |
+| `name`         | string | Nome do profissional                                                                                 |
+| `specialties`  | lista  | Especialidades (`id` e `name`), em ordem alfabética                                                  |
+| `workDays`     | lista  | Dias de atendimento, de segunda a domingo                                                            |
+| `workSchedule` | lista  | Horário de cada dia de atendimento, no mesmo formato de [`GET /professionals/me/work-schedule`](#get-professionalsmework-schedule) |
+
+**Erros:**
+
+| Status | Quando                                                                                                   |
+| ------ | -------------------------------------------------------------------------------------------------------- |
+| `400`  | Parâmetro inválido (`"O serviço deve ser um ID (UUID) válido"`, `"A especialidade deve ser um ID (UUID) válido"`) |
+| `400`  | O serviço informado não existe (`"O serviço informado não existe"`)                                     |
+| `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                   |
+
 ### Jornada de trabalho
 
 O profissional logado consulta a própria jornada e cadastra as **faixas de horário** de cada dia de atendimento ("Minha Jornada de Trabalho"). Todas as rotas de `/professionals/me/work-schedule` são **apenas para `PROFESSIONAL`**: sem token, respondem `401`; com outro perfil, `403`.
@@ -2225,7 +2295,7 @@ Cria um agendamento com status `SCHEDULED`. Apenas `ADMIN` e `RECEPTIONIST`.
 | ---------------- | -------------- | ----------- | ----------------------------------------------------------------------------------------------- |
 | `customerId`     | UUID           | Sim         | ID do cliente                                                                                   |
 | `serviceId`      | UUID           | Sim         | ID de um serviço ativo                                                                          |
-| `professionalId` | UUID           | Sim         | ID do **perfil profissional** (`professional.id` em [`GET /users`](#get-users)), não do usuário |
+| `professionalId` | UUID           | Sim         | ID do **perfil profissional** (`id` em [`GET /professionals`](#get-professionals)), não do usuário |
 | `date`           | string         | Sim         | `AAAA-MM-DD`                                                                                    |
 | `startTime`      | string         | Sim         | `HH:MM`, 24 horas                                                                               |
 | `notes`          | string ou null | Não         | Até 1000 caracteres                                                                             |
@@ -2348,7 +2418,7 @@ Os horários seguem as mesmas [regras do agendamento](#agendamentos): um horári
 
 | Parâmetro             | Tipo   | Obrigatório                    | Descrição                                                                                                  |
 | --------------------- | ------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `professionalId`      | UUID   | Sim (`ADMIN`, `RECEPTIONIST`)  | ID do **perfil profissional** (`professional.id`). Para profissionais, é sempre o próprio                 |
+| `professionalId`      | UUID   | Sim (`ADMIN`, `RECEPTIONIST`)  | ID do **perfil profissional** (`id` em [`GET /professionals`](#get-professionals)). Para profissionais, é sempre o próprio |
 | `serviceId`           | UUID   | Sim                            | Serviço ativo: a duração dele decide quais horários cabem                                                 |
 | `date`                | string | Sim                            | Dia, `AAAA-MM-DD`                                                                                          |
 | `ignoreAppointmentId` | UUID   | Não                            | Ao remarcar, o ID do agendamento que está sendo editado: o horário que ele ocupa conta como livre         |
@@ -2942,6 +3012,8 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 `GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo. Veja [`GET /customers/:id/history`](#get-customersidhistory).
 
 `GET /users` não é paginado e retorna todos os usuários.
+
+`GET /professionals` também não é paginado: retorna todos os profissionais ativos e filtra por serviço (`serviceId`), especialidade (`specialtyId`) e nome (`search`), combináveis. Veja [`GET /professionals`](#get-professionals).
 
 **Rate limiting:** os limites são contados por IP, a cada minuto.
 
