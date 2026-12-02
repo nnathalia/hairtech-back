@@ -21,8 +21,9 @@ import {
 const NOT_FOUND = 'Notificação não encontrada';
 
 /**
- * Notifications of the logged-in user. Every query filters by the user's id, so nobody reads,
- * marks or deletes someone else's (404). They are created by the system (NotificationListener).
+ * Notifications of the logged-in user. Every query filters by the user's id, so nobody reads
+ * or marks someone else's (404). They are created by the system (NotificationListener) and
+ * never deleted (RN46).
  */
 @Injectable()
 export class NotificationService {
@@ -134,13 +135,5 @@ export class NotificationService {
       .where(and(eq(notifications.userId, userId), eq(notifications.read, false)))
       .returning({ id: notifications.id });
     return updated.length;
-  }
-
-  async remove(id: string, userId: string): Promise<void> {
-    const [deleted] = await this.db
-      .delete(notifications)
-      .where(and(eq(notifications.id, id), eq(notifications.userId, userId)))
-      .returning({ id: notifications.id });
-    if (!deleted) throw new NotFoundException(NOT_FOUND);
   }
 }
