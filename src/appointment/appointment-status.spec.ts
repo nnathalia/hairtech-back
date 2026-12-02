@@ -41,8 +41,8 @@ describe('appointment status rules', () => {
     }
   });
 
-  it('lets professionals only complete or record a no-show (RN14)', () => {
-    expect(PROFESSIONAL_STATUSES).toEqual(['COMPLETED', 'NO_SHOW']);
+  it('lets professionals only start, complete or record a no-show (RN14)', () => {
+    expect(PROFESSIONAL_STATUSES).toEqual(['IN_PROGRESS', 'COMPLETED', 'NO_SHOW']);
   });
 
   it('lets only scheduled and confirmed appointments be edited', () => {

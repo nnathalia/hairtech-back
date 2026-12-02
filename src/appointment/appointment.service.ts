@@ -32,7 +32,6 @@ import type { AppointmentStatus } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import {
   ACTIVE_STATUSES,
-  AUTOMATIC_STATUSES,
   canChangeStatus,
   EDITABLE_STATUSES,
   PROFESSIONAL_STATUSES,
@@ -68,7 +67,7 @@ interface Booking {
 
 /**
  * Appointments (RF of scheduling). ADMIN and RECEPTIONIST manage every appointment; a
- * PROFESSIONAL sees only their own and moves them to COMPLETED or NO_SHOW.
+ * PROFESSIONAL sees only their own and moves them to IN_PROGRESS, COMPLETED or NO_SHOW.
  * Appointments are never deleted: they are canceled.
  */
 @Injectable()
@@ -249,20 +248,22 @@ export class AppointmentService {
     ) {
       throw new NotFoundException(NOT_FOUND);
     }
-    // Same answer for every profile: nobody chooses In progress (RN40)
-    if (AUTOMATIC_STATUSES.includes(status)) {
-      throw new BadRequestException(
-        'O status Em andamento é atribuído automaticamente no horário de início do agendamento',
-      );
-    }
     if (user.role === 'PROFESSIONAL' && !PROFESSIONAL_STATUSES.includes(status)) {
       throw new ForbiddenException(
-        'Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu',
+        'Profissionais só podem marcar os próprios agendamentos como Em andamento, Concluído ' +
+          'ou Não compareceu',
       );
     }
     if (!canChangeStatus(current.status, status)) {
       throw new BadRequestException(
         `Não é possível mudar o status de ${STATUS_LABELS[current.status]} para ${STATUS_LABELS[status]}`,
+      );
+    }
+    // Manual start (besides the automatic one, RN40) only on the appointment's day: early, or
+    // when the job failed. Another day is almost certainly the wrong appointment
+    if (status === 'IN_PROGRESS' && current.date !== this.now().date) {
+      throw new BadRequestException(
+        'O atendimento só pode ser iniciado manualmente no dia do agendamento',
       );
     }
     // No-show only once the start time has come; before it, a customer who won't come is a

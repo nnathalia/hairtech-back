@@ -2268,9 +2268,11 @@ Em andamento e Não compareceu exigem que o agendamento tenha sido confirmado: u
 
 **Estados finais:** `COMPLETED`, `CANCELED` e `NO_SHOW` não aceitam nenhuma mudança, nem para correção. Antes de chegar a um deles, cada perfil pode mudar o status dentro do que lhe é permitido.
 
-**Início automático:** `IN_PROGRESS` é atribuído **só pelo sistema**. A cada minuto, todo agendamento `CONFIRMED` cujo horário de início já chegou (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) passa para `IN_PROGRESS`, sem ação de ninguém. Ninguém consegue escolher `IN_PROGRESS` em [`PATCH /appointments/:id/status`](#patch-appointmentsidstatus) (`400`). A mudança entra na [auditoria](#auditoria) como `Alterar status`, sem usuário e com "(automático)" na descrição. Agendamentos ainda `SCHEDULED` no horário de início continuam `SCHEDULED`.
+**Início automático:** a cada minuto, todo agendamento `CONFIRMED` cujo horário de início já chegou (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) passa para `IN_PROGRESS`, sem ação de ninguém. A mudança entra na [auditoria](#auditoria) como `Alterar status`, sem usuário e com "(automático)" na descrição. Agendamentos ainda `SCHEDULED` no horário de início continuam `SCHEDULED`.
 
-> **Não compareceu só depois do horário de início:** `NO_SHOW` vale a partir de `IN_PROGRESS` ou de `CONFIRMED`, mas **só quando o horário de início já chegou** (no fuso do salão). Como o início é automático, na prática o agendamento já está `IN_PROGRESS` quando o salão percebe que o cliente não veio. Antes do horário, se o cliente avisa que não vem, o caminho é **cancelar** (`CANCELED`, só `ADMIN` e `RECEPTIONIST`); marcar `NO_SHOW` antes do horário responde `400`. Marcar `NO_SHOW` libera o horário do profissional na agenda.
+**Início manual:** qualquer perfil (o profissional, só nos próprios agendamentos) também pode passar um agendamento `CONFIRMED` para `IN_PROGRESS` em [`PATCH /appointments/:id/status`](#patch-appointmentsidstatus), **só no dia do agendamento** (no fuso do salão), antes ou depois do horário de início. Serve para começar mais cedo ou para quando o início automático falhar. Em outro dia, a resposta é `400`. Se o sistema iniciar o agendamento ao mesmo tempo, quem chegar depois recebe `409`.
+
+> **Não compareceu só depois do horário de início:** `NO_SHOW` vale a partir de `IN_PROGRESS` ou de `CONFIRMED`, mas **só quando o horário de início já chegou** (no fuso do salão). Como o início costuma ser automático, na prática o agendamento já está `IN_PROGRESS` quando o salão percebe que o cliente não veio. Antes do horário, se o cliente avisa que não vem, o caminho é **cancelar** (`CANCELED`, só `ADMIN` e `RECEPTIONIST`); marcar `NO_SHOW` antes do horário responde `400`. Marcar `NO_SHOW` libera o horário do profissional na agenda.
 
 **Resposta:** todas as rotas devolvem o agendamento neste formato:
 
@@ -2536,7 +2538,7 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 
 #### `PATCH /appointments/:id/status`
 
-Muda o status seguindo o [fluxo](#agendamentos). Qualquer usuário logado, com estas restrições para `PROFESSIONAL`: só nos próprios agendamentos e só para `COMPLETED` ou `NO_SHOW`.
+Muda o status seguindo o [fluxo](#agendamentos). Qualquer usuário logado, com estas restrições para `PROFESSIONAL`: só nos próprios agendamentos e só para `IN_PROGRESS`, `COMPLETED` ou `NO_SHOW`. `IN_PROGRESS` manual só vale no dia do agendamento (veja [início manual](#agendamentos)).
 
 **Parâmetros de rota:**
 
@@ -2564,11 +2566,11 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 | Status | Quando                                                                                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `400`  | ID ou status inválido, ou mudança fora do fluxo (ex.: `"Não é possível mudar o status de Agendado para Não compareceu"`)                               |
-| `400`  | `IN_PROGRESS` pedido manualmente, por qualquer perfil (`"O status Em andamento é atribuído automaticamente no horário de início do agendamento"`)      |
+| `400`  | `IN_PROGRESS` fora do dia do agendamento (`"O atendimento só pode ser iniciado manualmente no dia do agendamento"`)                                     |
 | `400`  | `NO_SHOW` antes do horário de início (`"Não compareceu só pode ser marcado a partir do horário de início do agendamento. Antes disso, cancele o agendamento"`) |
-| `403`  | Profissional usando um status que não pode (`"Profissionais só podem marcar os próprios agendamentos como Concluído ou Não compareceu"`)               |
+| `403`  | Profissional usando um status que não pode (`"Profissionais só podem marcar os próprios agendamentos como Em andamento, Concluído ou Não compareceu"`) |
 | `404`  | Agendamento não encontrado (ou de outro profissional, para profissionais)                                                                              |
-| `409`  | O status mudou enquanto era alterado (outra pessoa mudou ao mesmo tempo): busque o agendamento e tente de novo                                         |
+| `409`  | O status mudou enquanto era alterado (outra pessoa ou o início automático mudou ao mesmo tempo): busque o agendamento e tente de novo                 |
 
 ---
 
