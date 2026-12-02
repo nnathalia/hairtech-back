@@ -81,6 +81,8 @@ describe('automatic start of confirmed appointments (RN40)', () => {
           where: () => ({ limit: () => Promise.resolve([raw]) }),
         }),
       }),
+      // startDue runs in a transaction: the work gets the same mock, and a failure rejects it
+      transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
     } as unknown as DrizzleDB;
 
     service = new AppointmentService(
@@ -120,17 +122,25 @@ describe('automatic start of confirmed appointments (RN40)', () => {
     });
   });
 
-  it('keeps going when one started appointment fails, and still counts it', async () => {
-    started = [{ id: 'falha' }, { id: APPOINTMENT_ID }];
-    const findById = jest.spyOn(
-      service as unknown as { findById: (id: string) => Promise<AppointmentResponseDto> },
-      'findById',
-    );
-    findById.mockRejectedValueOnce(new Error('db down')).mockResolvedValueOnce(APPOINTMENT);
+  it('emits the events only after every audit entry is recorded (after the commit)', async () => {
+    started = [{ id: APPOINTMENT_ID }, { id: APPOINTMENT_ID }];
+    record.mockImplementation(() => {
+      expect(emit).not.toHaveBeenCalled();
+      return Promise.resolve();
+    });
 
     await expect(service.startDue()).resolves.toBe(2);
-    expect(emit).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails as a whole, with no event, when an audit entry cannot be recorded', async () => {
+    started = [{ id: APPOINTMENT_ID }, { id: APPOINTMENT_ID }];
+    record.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('banco fora do ar'));
+
+    // The transaction is rolled back: the scheduler logs it and the next run tries again
+    await expect(service.startDue()).rejects.toThrow('banco fora do ar');
+    expect(emit).not.toHaveBeenCalled();
   });
 
   it('does nothing when no appointment is due', async () => {

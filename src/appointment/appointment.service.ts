@@ -20,6 +20,7 @@ import { isoDayOfWeek } from '../common/week-days';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isExclusionViolation, isForeignKeyViolation } from '../db/pg-errors';
+import { afterCommit, runInTransaction } from '../db/transaction';
 import {
   appointments,
   customers,
@@ -100,10 +101,13 @@ export class AppointmentService {
         .returning({ id: appointments.id }),
     );
     const appointment = await this.findById(created.id);
-    this.events.emit(AppointmentEvents.CREATED, {
-      appointment,
-      actorUserId: user.sub,
-    } satisfies AppointmentCreatedEvent);
+    // Only once saved for good: no notification about an appointment that was rolled back
+    afterCommit(() =>
+      this.events.emit(AppointmentEvents.CREATED, {
+        appointment,
+        actorUserId: user.sub,
+      } satisfies AppointmentCreatedEvent),
+    );
     return appointment;
   }
 
@@ -225,11 +229,13 @@ export class AppointmentService {
       );
     }
     const after = await this.findById(id);
-    this.events.emit(AppointmentEvents.UPDATED, {
-      before,
-      after,
-      actorUserId: user.sub,
-    } satisfies AppointmentUpdatedEvent);
+    afterCommit(() =>
+      this.events.emit(AppointmentEvents.UPDATED, {
+        before,
+        after,
+        actorUserId: user.sub,
+      } satisfies AppointmentUpdatedEvent),
+    );
     return after;
   }
 
@@ -287,13 +293,15 @@ export class AppointmentService {
       );
     }
     const appointment = await this.findById(id);
-    this.events.emit(AppointmentEvents.STATUS_CHANGED, {
-      appointment,
-      from: current.status,
-      to: status,
-      actorUserId: user.sub,
-      actorRole: user.role,
-    } satisfies AppointmentStatusChangedEvent);
+    afterCommit(() =>
+      this.events.emit(AppointmentEvents.STATUS_CHANGED, {
+        appointment,
+        from: current.status,
+        to: status,
+        actorUserId: user.sub,
+        actorRole: user.role,
+      } satisfies AppointmentStatusChangedEvent),
+    );
     return appointment;
   }
 
@@ -304,32 +312,35 @@ export class AppointmentService {
    * A single UPDATE ... WHERE status = 'CONFIRMED' changes each appointment once, even with
    * several instances of the API running the job at the same time: only the instance whose
    * UPDATE changed the row gets it back, so events and audit entries are not duplicated.
+   *
+   * The UPDATE and the audit entries are saved in one transaction: if an entry can't be
+   * recorded, nothing changes and the next run tries again. Events go out after the commit.
    */
   async startDue(): Promise<number> {
     const now = this.now();
-    const started = await this.db
-      .update(appointments)
-      .set({ status: 'IN_PROGRESS' })
-      .where(
-        and(
-          eq(appointments.status, 'CONFIRMED'),
-          sql`(${appointments.date} + ${appointments.startTime}) <= (${now.date}::date + ${now.time}::time)`,
-        ),
-      )
-      .returning({ id: appointments.id });
+    return runInTransaction(this.db, async () => {
+      const started = await this.db
+        .update(appointments)
+        .set({ status: 'IN_PROGRESS' })
+        .where(
+          and(
+            eq(appointments.status, 'CONFIRMED'),
+            sql`(${appointments.date} + ${appointments.startTime}) <= (${now.date}::date + ${now.time}::time)`,
+          ),
+        )
+        .returning({ id: appointments.id });
 
-    // The UPDATE is already saved: one appointment failing here must not cost the others
-    // their event and audit entry
-    for (const { id } of started) {
-      try {
+      for (const { id } of started) {
         const appointment = await this.findById(id);
-        this.events.emit(AppointmentEvents.STATUS_CHANGED, {
-          appointment,
-          from: 'CONFIRMED',
-          to: 'IN_PROGRESS',
-          actorUserId: null,
-          actorRole: null,
-        } satisfies AppointmentStatusChangedEvent);
+        afterCommit(() =>
+          this.events.emit(AppointmentEvents.STATUS_CHANGED, {
+            appointment,
+            from: 'CONFIRMED',
+            to: 'IN_PROGRESS',
+            actorUserId: null,
+            actorRole: null,
+          } satisfies AppointmentStatusChangedEvent),
+        );
         // Same description as the manual status change, marked as made by the system
         await this.audit.record({
           userId: null,
@@ -340,15 +351,9 @@ export class AppointmentService {
             `${appointment.date} ${appointment.startTime} (${appointment.id}) — ` +
             `novo status: ${STATUS_LABELS.IN_PROGRESS} (automático)`,
         });
-      } catch (error) {
-        // Only the id: the appointment carries customer names, which stay out of the logs
-        this.logger.error(
-          `Agendamento ${id} iniciado, mas o evento ou a auditoria falhou`,
-          error instanceof Error ? error.stack : undefined,
-        );
       }
-    }
-    return started.length;
+      return started.length;
+    });
   }
 
   /**

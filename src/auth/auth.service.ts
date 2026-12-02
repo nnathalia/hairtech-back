@@ -31,6 +31,7 @@ import {
 import { TokenRevocationService } from './token-revocation.service';
 import type { JwtPayload, SessionUser } from './types/jwt-payload';
 import { AuditService, type AuditEntry } from '../audit/audit.service';
+import { outsideTransaction } from '../db/transaction';
 
 /** 429 for a locked e-mail (RN43), saying in how many minutes it can try again. */
 export function lockedError(blockedUntil: Date, now = new Date()): HttpException {
@@ -59,11 +60,14 @@ export class AuthService {
 
   /**
    * Records an access event without waiting for it: the response time stays the same whether
-   * or not the e-mail exists, and an audit failure never blocks signing in.
+   * or not the e-mail exists, and an audit failure never blocks signing in. It runs outside any
+   * open transaction, since nobody waits for it to finish.
    */
   private recordAccess(entry: Omit<AuditEntry, 'module'>): void {
     // record() logs its own failures; the catch only guards against an unhandled rejection
-    this.audit.record({ module: 'Autenticação', ...entry }).catch(() => undefined);
+    outsideTransaction(() => this.audit.record({ module: 'Autenticação', ...entry })).catch(
+      () => undefined,
+    );
   }
 
   /** Ends only the session of this token (this device); other devices stay signed in. */

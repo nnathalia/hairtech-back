@@ -29,21 +29,21 @@ export class AuditService {
 
   /**
    * Records an entry, keeping the user's name and e-mail at the time (they stay if the user
-   * is later edited or deleted). A failure is logged and never breaks the audited operation.
+   * is later edited or deleted), in a single INSERT. Runs in the request's transaction when
+   * there is one, so a failure rolls back the audited operation; the error is logged and
+   * thrown.
    */
   async record(entry: AuditEntry): Promise<void> {
+    const typedEmail = entry.userEmail ?? null;
+    const userName = entry.userId
+      ? sql<string | null>`(select ${users.name} from ${users} where ${users.id} = ${entry.userId})`
+      : null;
+    const userEmail = entry.userId
+      ? sql<
+          string | null
+        >`coalesce((select ${users.email} from ${users} where ${users.id} = ${entry.userId}), ${typedEmail})`
+      : typedEmail;
     try {
-      let userName: string | null = null;
-      let userEmail = entry.userEmail ?? null;
-      if (entry.userId) {
-        const [user] = await this.db
-          .select({ name: users.name, email: users.email })
-          .from(users)
-          .where(eq(users.id, entry.userId))
-          .limit(1);
-        userName = user?.name ?? null;
-        userEmail = user?.email ?? userEmail;
-      }
       await this.db.insert(auditLogs).values({
         userId: entry.userId,
         userName,
@@ -58,6 +58,7 @@ export class AuditService {
         `Não foi possível registrar a auditoria (${entry.module} / ${entry.action})`,
         error instanceof Error ? error.stack : undefined,
       );
+      throw error;
     }
   }
 
