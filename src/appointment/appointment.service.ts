@@ -361,17 +361,11 @@ export class AppointmentService {
    * 30 minutes from the start of each of the day's ranges where the whole service fits in that
    * range. RF19-NF04: all of them are returned; `available` is false when the time overlaps an
    * active appointment or has already passed, so the screen shows it as taken instead of hiding
-   * it. A day the professional doesn't work has no slots. Professionals see only their own.
+   * it. A day the professional doesn't work has no slots. Only ADMIN and RECEPTIONIST call it
+   * (@Roles on the route), since they are the ones who book.
    */
-  async availableSlots(
-    query: AvailableSlotsQueryDto,
-    user: SessionUser,
-  ): Promise<AvailableSlotsResponseDto> {
-    let professionalId = query.professionalId;
-    if (user.role === 'PROFESSIONAL') {
-      professionalId = await this.ownProfessionalId(user);
-      if (!professionalId) throw new NotFoundException('Perfil profissional não encontrado');
-    }
+  async availableSlots(query: AvailableSlotsQueryDto): Promise<AvailableSlotsResponseDto> {
+    const { professionalId } = query;
     if (!professionalId) throw new BadRequestException('Informe o profissional (professionalId)');
 
     const { durationMinutes } = await this.checkProfessionalAndService(
