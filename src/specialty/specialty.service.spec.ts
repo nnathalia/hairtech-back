@@ -67,6 +67,8 @@ describe('SpecialtyService', () => {
       }),
       // db.delete().where().returning()
       delete: () => ({ where: () => ({ returning }) }),
+      // The delete runs in a savepoint: the work gets the same mock
+      transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
     } as unknown as DrizzleDB;
 
     service = new SpecialtyService(db);

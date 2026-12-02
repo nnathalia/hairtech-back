@@ -111,10 +111,11 @@ export class SpecialtyService {
   async remove(id: string): Promise<void> {
     let deleted: { id: string } | undefined;
     try {
-      [deleted] = await this.db
-        .delete(specialties)
-        .where(eq(specialties.id, id))
-        .returning({ id: specialties.id });
+      // A savepoint: a rejected delete must not abort the request's transaction (see
+      // runInTransaction), so the queries below can still tell what blocks it
+      [deleted] = await this.db.transaction((tx) =>
+        tx.delete(specialties).where(eq(specialties.id, id)).returning({ id: specialties.id }),
+      );
     } catch (error) {
       if (isForeignKeyViolation(error)) {
         throw new ConflictException(
