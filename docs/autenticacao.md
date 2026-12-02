@@ -84,9 +84,9 @@ O [faturamento](endpoints.md#faturamento) (consulta e relatório em PDF) é só 
 
 Um usuário novo não recebe senha. O fluxo é:
 
-1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **72 horas**.
+1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **24 horas**.
 2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token.
-3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **1 hora**, e define uma nova em `POST /auth/reset-password`.
+3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**, e define uma nova em `POST /auth/reset-password`.
 
 Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
 
