@@ -17,6 +17,9 @@ const DEFAULT_SHIFT = [
   { start: '08:00:00', end: '12:00:00' },
   { start: '13:00:00', end: '18:00:00' },
 ];
+// What requireDefaultShiftId finds: a range of the default shift, with the shift's id
+const SHIFT_ID = '5b8e2f4a-1c7d-4e9b-a3f6-0d2c8e4b6a1f';
+const SHIFT = [{ defaultShiftId: SHIFT_ID }];
 const DEFAULT_RANGES = [
   { startTime: '08:00', endTime: '12:00' },
   { startTime: '13:00', endTime: '18:00' },
@@ -275,7 +278,7 @@ describe('ProfessionalService', () => {
 
   describe('create', () => {
     it('creates one work schedule day per work day, all following the default shift', async () => {
-      selects = [DEFAULT_SHIFT];
+      selects = [SHIFT];
 
       await service.create(db, KENJI_USER, {
         specialtyIds: [COLORISTA],
@@ -289,8 +292,8 @@ describe('ProfessionalService', () => {
         {
           op: 'insert',
           values: [
-            { professionalId: KENJI_PRO, dayOfWeek: 1 },
-            { professionalId: KENJI_PRO, dayOfWeek: 7 },
+            { professionalId: KENJI_PRO, dayOfWeek: 1, defaultShiftId: SHIFT_ID },
+            { professionalId: KENJI_PRO, dayOfWeek: 7, defaultShiftId: SHIFT_ID },
           ],
         },
       ]);
@@ -314,7 +317,7 @@ describe('ProfessionalService', () => {
     const NO_CONFLICTS: unknown[] = [];
 
     it('keeps the days that stay, removes only the others and adds new ones following the default shift', async () => {
-      selects = [[{ id: KENJI_PRO }], CURRENT, NO_CONFLICTS, DEFAULT_SHIFT];
+      selects = [[{ id: KENJI_PRO }], CURRENT, NO_CONFLICTS, SHIFT];
 
       await service.update(db, KENJI_USER, { workDays: ['MONDAY', 'TUESDAY'] });
 
@@ -324,7 +327,7 @@ describe('ProfessionalService', () => {
       expect(writes[0].where?.params).toEqual(['row-sat']);
       expect(writes[1]).toEqual({
         op: 'insert',
-        values: [{ professionalId: KENJI_PRO, dayOfWeek: 2 }],
+        values: [{ professionalId: KENJI_PRO, dayOfWeek: 2, defaultShiftId: SHIFT_ID }],
       });
     });
 

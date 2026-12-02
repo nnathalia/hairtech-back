@@ -25,17 +25,39 @@ describe('DefaultShiftService', () => {
   let ops: string[];
   let inserted: unknown;
   let locked: boolean;
+  // The default shift row, once created
+  let shift: { id: string } | undefined;
 
   beforeEach(() => {
     selects = [];
     ops = [];
     inserted = undefined;
     locked = false;
+    shift = undefined;
 
     const db = {
       select: () => query(() => Promise.resolve(selects.shift() ?? [])),
+      // update(defaultShifts).set().returning(): the existing shift, if any
+      update: () => ({
+        set: () => ({
+          returning: () => {
+            ops.push('update shift');
+            return Promise.resolve(shift ? [shift] : []);
+          },
+        }),
+      }),
       insert: () => ({
         values: (rows: unknown) => {
+          // insert(defaultShifts).values({}).returning(): creates the shift
+          if (!Array.isArray(rows)) {
+            return {
+              returning: () => {
+                ops.push('create shift');
+                shift = { id: 'shift-1' };
+                return Promise.resolve([shift]);
+              },
+            };
+          }
           ops.push('insert');
           inserted = rows;
           return Promise.resolve();
@@ -77,17 +99,27 @@ describe('DefaultShiftService', () => {
 
   describe('set (RF18)', () => {
     it('replaces every range, in order, with the table locked', async () => {
+      shift = { id: 'shift-1' };
       const result = await service.set({
         timeRanges: [range('13:00', '18:00'), range('08:00', '12:00')],
       });
 
       expect(locked).toBe(true);
-      expect(ops).toEqual(['delete', 'insert']);
+      expect(ops).toEqual(['update shift', 'delete', 'insert']);
       expect(inserted).toEqual([
-        { startTime: '08:00', endTime: '12:00' },
-        { startTime: '13:00', endTime: '18:00' },
+        { defaultShiftId: 'shift-1', startTime: '08:00', endTime: '12:00' },
+        { defaultShiftId: 'shift-1', startTime: '13:00', endTime: '18:00' },
       ]);
       expect(result).toEqual({ timeRanges: [range('08:00', '12:00'), range('13:00', '18:00')] });
+    });
+
+    it('creates the default shift, the parent of the ranges, the first time it is set', async () => {
+      await service.set({ timeRanges: [range('08:00', '18:00')] });
+
+      expect(ops).toEqual(['update shift', 'create shift', 'delete', 'insert']);
+      expect(inserted).toEqual([
+        { defaultShiftId: 'shift-1', startTime: '08:00', endTime: '18:00' },
+      ]);
     });
 
     it('accepts a range that starts exactly when the previous one ends', async () => {
