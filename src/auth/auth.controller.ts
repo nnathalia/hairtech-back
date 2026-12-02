@@ -2,7 +2,6 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/commo
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
-  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -51,8 +50,10 @@ export class AuthController {
   @ApiBadRequestResponse({
     description: 'E-mail ou senha em formato inválido, ou rememberMe que não seja booleano',
   })
-  @ApiUnauthorizedResponse({ description: 'E-mail ou senha inválidos' })
-  @ApiForbiddenResponse({ description: 'Usuário inativo' })
+  @ApiUnauthorizedResponse({
+    description:
+      'E-mail ou senha inválidos. Também para usuário inativo, para não revelar a situação da conta',
+  })
   login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
     return this.authService.login(dto);
   }
