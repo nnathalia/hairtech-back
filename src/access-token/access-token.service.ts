@@ -6,9 +6,10 @@ import type { DrizzleDB } from '../db/database.constants';
 import { accessTokens } from '../db/schema';
 import type { TokenType } from '../db/schema';
 
+/** How long each token works after it's generated (RF03: 24 hours; RF04/RN04: 30 minutes). */
 const TOKEN_TTL_MS: Record<TokenType, number> = {
-  FIRST_ACCESS: 72 * 60 * 60 * 1000, // 72 hours
-  PASSWORD_RESET: 60 * 60 * 1000, // 1 hour
+  FIRST_ACCESS: 24 * 60 * 60 * 1000, // 24 hours
+  PASSWORD_RESET: 30 * 60 * 1000, // 30 minutes
 };
 
 @Injectable()
