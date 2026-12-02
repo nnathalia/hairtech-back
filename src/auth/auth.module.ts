@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AccessTokenModule } from '../access-token/access-token.module';
+import { AccountMailModule } from '../mail/account-mail.module';
 import { UserModule } from '../user/user.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -15,6 +16,7 @@ import { TokenRevocationService } from './token-revocation.service';
   imports: [
     UserModule,
     AccessTokenModule,
+    AccountMailModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],

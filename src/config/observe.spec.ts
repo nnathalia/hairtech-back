@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
-import { observeOptions } from './observe';
+import { InMemoryMailTransport, SmtpTransport } from '@nestjs/mail';
+import { observeOptions, skipInstrumentation } from './observe';
 
 describe('observeOptions', () => {
   const configWith = (env: Record<string, string>) => new ConfigService(env);
@@ -23,6 +24,12 @@ describe('observeOptions', () => {
 
   it('is off in tests, so test runs never report traffic', () => {
     expect(observeOptions(configWith({ NODE_ENV: 'test' })).enabled).toBe(false);
+  });
+
+  it('leaves the mail transports uninstrumented (its proxy breaks their private fields)', () => {
+    expect(skipInstrumentation(new SmtpTransport({ host: 'localhost' }))).toBe(true);
+    expect(skipInstrumentation(new InMemoryMailTransport())).toBe(true);
+    expect(skipInstrumentation({})).toBe(false);
   });
 
   it('stays on in development', () => {

@@ -21,7 +21,8 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 
 - Login com JWT e controle de acesso por perfil (`ADMIN`, `RECEPTIONIST`, `PROFESSIONAL`)
 - Bloqueio do login por 15 minutos após 5 tentativas malsucedidas para o mesmo e-mail
-- Primeiro acesso e recuperação de senha com token de uso único, e troca da própria senha informando a atual, sempre com confirmação da nova senha
+- Primeiro acesso e recuperação de senha com link de uso único enviado por e-mail (SMTP), reenvio do link de primeiro acesso pelo administrador e troca da própria senha informando a atual, sempre com confirmação da nova senha
+- Falhas no envio do e-mail de primeiro acesso não desfazem o cadastro: ficam na auditoria e notificam os administradores
 - Cadastro, listagem, edição (nome, e-mail, status e perfil de acesso) e exclusão de usuários; a senha é definida só pelo próprio usuário
 - Troca de perfil pelo administrador (exceto o próprio): quem passa a ser profissional ganha especialidades e jornada (ou recupera as que tinha), e um profissional só deixa o perfil sem agendamentos futuros
 - Profissionais com uma ou mais especialidades e uma jornada de trabalho (dias de atendimento), definidas no cadastro do usuário
@@ -49,7 +50,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Rotas da API](docs/endpoints.md)                 | Todas as rotas, com parâmetros, exemplos de requisição e resposta e códigos de erro. Também o padrão de erros, a paginação, os filtros e o rate limiting |
 | [Autenticação e permissões](docs/autenticacao.md) | Login com JWT, sessões, perfis de acesso, fluxo e regras de senha                                                                                        |
-| [Configuração e ambiente](docs/configuracao.md)   | Variáveis de ambiente, monitoramento (NestJS Observe) e Docker                                                                                           |
+| [Configuração e ambiente](docs/configuracao.md)   | Variáveis de ambiente, e-mail (SMTP), monitoramento (NestJS Observe) e Docker                                                                            |
 | [Desenvolvimento](docs/desenvolvimento.md)        | Testes, integração contínua (CI) e estrutura de pastas                                                                                                   |
 
 ## Tecnologias
@@ -70,6 +71,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | Monitoramento    | NestJS Observe (`@nestjs/observe`)                        |
 | Eventos internos | `@nestjs/event-emitter` (agendamentos geram notificações) |
 | Jobs agendados   | `@nestjs/schedule` (início automático dos agendamentos)   |
+| E-mail           | `@nestjs/mail` (SMTP); Mailpit em desenvolvimento          |
 | Relatórios PDF   | `pdfkit` (relatório de faturamento), com as fontes Schibsted Grotesk e Hanken Grotesk (`@fontsource`) |
 
 ## Pré-requisitos
@@ -77,7 +79,8 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - [Node.js](https://nodejs.org) 22.12 ou superior (ou 20.19+). Os pacotes do NestJS 12 são ESM e exigem essas versões.
 - Para rodar os testes (Jest), Node.js 24.9 ou superior. Só a partir dessa versão o Jest carrega os pacotes ESM do NestJS 12. O CI usa o Node 24.
 - npm (vem com o Node.js)
-- [Docker](https://www.docker.com) com Docker Compose, para subir o PostgreSQL
+- [Docker](https://www.docker.com) com Docker Compose, para subir o PostgreSQL e o Mailpit (e-mails de desenvolvimento)
+- Em produção, uma conta num provedor de e-mail com SMTP, como Brevo ou Resend (veja [E-mail](docs/configuracao.md#e-mail))
 - Git
 
 ## Instalação e execução local
@@ -102,11 +105,13 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
 
-4. Suba o PostgreSQL:
+4. Suba o PostgreSQL e o Mailpit:
 
    ```bash
    docker compose up -d
    ```
+
+   Os e-mails de primeiro acesso e de recuperação de senha enviados em desenvolvimento aparecem em `http://localhost:8025`.
 
 5. Crie as tabelas e o administrador inicial:
 

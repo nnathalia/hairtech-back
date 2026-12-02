@@ -39,6 +39,9 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
     errors.push('APP_TIME_ZONE deve ser um fuso horário válido, ex.: America/Sao_Paulo');
   }
 
+  // E-mail (RN03, RN04): tests use an in-memory mailbox, so only they may leave it empty
+  const mail = validateMail(env, nodeEnv === 'test', errors);
+
   if (errors.length) {
     throw new Error(`Configuração inválida no .env:\n- ${errors.join('\n- ')}`);
   }
@@ -50,5 +53,49 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
     JWT_EXPIRES_IN: expiresIn,
     JWT_REMEMBER_EXPIRES_IN: rememberExpiresIn,
     APP_TIME_ZONE: timeZone,
+    ...mail,
   };
+}
+
+/** SMTP server, sender and the front-end address the e-mail links point to. */
+function validateMail(
+  env: Record<string, unknown>,
+  optional: boolean,
+  errors: string[],
+): Record<string, unknown> {
+  const filled = (name: string) => typeof env[name] === 'string' && env[name] !== '';
+
+  if (!optional) {
+    for (const name of ['MAIL_HOST', 'MAIL_FROM', 'FRONTEND_URL']) {
+      if (!filled(name)) errors.push(`${name} é obrigatório`);
+    }
+  }
+
+  const port = Number(env.MAIL_PORT ?? 587);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    errors.push('MAIL_PORT deve ser uma porta entre 1 e 65535');
+  }
+
+  if (filled('MAIL_USER') !== filled('MAIL_PASSWORD')) {
+    errors.push('MAIL_USER e MAIL_PASSWORD devem ser preenchidos juntos (ou ambos vazios)');
+  }
+
+  const frontendUrl = env.FRONTEND_URL;
+  if (filled('FRONTEND_URL') && !isHttpUrl(frontendUrl as string)) {
+    errors.push('FRONTEND_URL deve ser um endereço http(s), ex.: https://app.hairtech.com.br');
+  }
+
+  return {
+    MAIL_PORT: port,
+    // Without the trailing slash, so links are built as `${FRONTEND_URL}/primeiro-acesso`
+    ...(typeof frontendUrl === 'string' && { FRONTEND_URL: frontendUrl.replace(/\/+$/, '') }),
+  };
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
 }

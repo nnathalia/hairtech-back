@@ -91,6 +91,27 @@ export class NotificationService {
     if (rows.length) await this.db.insert(notifications).values(rows);
   }
 
+  /**
+   * Creates each draft for every active ADMIN, including whoever made the change: it's how
+   * the system warns them about something that needs action (e.g. an e-mail not sent).
+   */
+  async notifyAdmins(drafts: StaffNotificationDraft[]): Promise<void> {
+    if (!drafts.length) return;
+    const admins = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.role, 'ADMIN'), eq(users.active, true)));
+    const rows = admins.flatMap(({ id }) =>
+      drafts.map((draft) => ({
+        userId: id,
+        type: draft.type,
+        title: fit(draft.title, TITLE_MAX_LENGTH),
+        message: fit(draft.message, MESSAGE_MAX_LENGTH),
+      })),
+    );
+    if (rows.length) await this.db.insert(notifications).values(rows);
+  }
+
   /** Newest first, with optional read and type filters. */
   async findAll(
     userId: string,

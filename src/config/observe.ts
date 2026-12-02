@@ -1,8 +1,21 @@
 import { ConfigService } from '@nestjs/config';
+import { MailTransport } from '@nestjs/mail';
 import { createObserveModule, type ObserveOptions } from '@nestjs/observe';
 
-/** NestJS Observe: traces, errors and runtime metrics. `ObserveInstrument` goes to NestFactory.create(). */
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+/**
+ * Providers Observe leaves untouched. The proxy it puts around a provider breaks the private
+ * (#) fields of the mail transports ("Cannot read private member"), so no e-mail went out.
+ * Mailer#send still gets its span.
+ */
+export const skipInstrumentation = (instance: unknown): boolean =>
+  instance instanceof MailTransport;
+
+/**
+ * NestJS Observe: traces, errors and runtime metrics. `ObserveInstrument` goes to
+ * NestFactory.create(). skipInstrumentation goes here, not in observeOptions: providers are
+ * instrumented as they are created, before the async options resolve.
+ */
+export const { ObserveModule, ObserveInstrument } = createObserveModule({ skipInstrumentation });
 
 /**
  * Observe options read from the validated environment.

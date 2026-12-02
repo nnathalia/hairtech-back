@@ -4,7 +4,9 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { hash } from 'bcryptjs';
@@ -18,6 +20,7 @@ import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation, pgConstraint } from '../db/pg-errors';
 import { toHHMM } from '../common/time';
 import { localDateTime } from '../common/validators/date-time';
+import { AccountMailService } from '../mail/account-mail.service';
 import { appointments, customers, professionals, services, users } from '../db/schema';
 import type { User, UserRole } from '../db/schema';
 import { addAuditNote } from '../audit/audit-notes';
@@ -53,11 +56,14 @@ const ROLE_LABELS: Record<UserRole, string> = {
 
 @Injectable()
 export class UserService {
+  private readonly logger = new Logger(UserService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly accessTokenService: AccessTokenService,
     private readonly config: ConfigService,
     private readonly professionalService: ProfessionalService,
+    private readonly accountMail: AccountMailService,
   ) {}
 
   /** The user as the API returns it, with the professional profile when they have one. */
@@ -87,9 +93,11 @@ export class UserService {
 
   /**
    * Creates the user and, for a PROFESSIONAL, their specialties and work days, all in one
-   * transaction: either everything is saved or nothing is.
+   * transaction: either everything is saved or nothing is. The first-access link is e-mailed
+   * after the commit; if sending fails the user stays created, and the admins are notified to
+   * resend it (POST /users/:id/first-access-link).
    */
-  async create(dto: CreateUserDto): Promise<CreateUserResponseDto> {
+  async create(dto: CreateUserDto, currentUserId: string): Promise<CreateUserResponseDto> {
     if (dto.role !== 'PROFESSIONAL' && dto.professional !== undefined) {
       throw new BadRequestException(ONLY_PROFESSIONALS);
     }
@@ -115,7 +123,7 @@ export class UserService {
     );
 
     const token = await this.accessTokenService.generate(created.id, 'FIRST_ACCESS');
-    // TODO: send the token by e-mail once the mail module exists
+    this.accountMail.sendFirstAccessInBackground(created, token, currentUserId);
 
     const response: CreateUserResponseDto = { user: await this.toResponse(created) };
     if (this.config.get('NODE_ENV') === 'development') {
@@ -124,11 +132,47 @@ export class UserService {
     return response;
   }
 
+  /**
+   * Generates a new first-access link and e-mails it, invalidating the previous one. Only for
+   * an active user who hasn't set a password yet. Waits for the e-mail: if it can't be sent,
+   * the request fails (503) and, since it runs in the route's transaction, the previous link
+   * keeps working.
+   */
+  async resendFirstAccessLink(id: string): Promise<void> {
+    const user = await this.findById(id);
+    if (!user) {
+      throw new NotFoundException('Usuário não encontrado');
+    }
+    if (!user.active) {
+      throw new ConflictException(
+        'Usuário inativo. Ative o usuário antes de reenviar o link de primeiro acesso.',
+      );
+    }
+    if (user.passwordSetAt) {
+      throw new ConflictException(
+        'Este usuário já definiu a senha. Para trocá-la, ele pode usar "Esqueci minha senha".',
+      );
+    }
+
+    const token = await this.accessTokenService.generate(user.id, 'FIRST_ACCESS');
+    try {
+      await this.accountMail.sendFirstAccess(user, token);
+    } catch (error) {
+      this.logger.error(
+        `Não foi possível reenviar o link de primeiro acesso do usuário ${user.id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new ServiceUnavailableException(
+        'Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.',
+      );
+    }
+  }
+
   /** Sets a new password and signs the user out everywhere (older login tokens stop working). */
   async updatePassword(id: string, passwordHash: string): Promise<void> {
     await this.db
       .update(users)
-      .set({ passwordHash, sessionVersion: NEXT_SESSION_VERSION })
+      .set({ passwordHash, passwordSetAt: new Date(), sessionVersion: NEXT_SESSION_VERSION })
       .where(eq(users.id, id));
   }
 

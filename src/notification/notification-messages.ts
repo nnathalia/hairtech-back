@@ -5,6 +5,7 @@ import type {
 } from '../appointment/appointment.events';
 import type { AppointmentResponseDto } from '../appointment/dto/appointment-response.dto';
 import type { NotificationType } from '../db/schema';
+import type { FirstAccessMailFailedEvent } from '../mail/account-mail.events';
 
 export const TITLE_MAX_LENGTH = 120;
 export const MESSAGE_MAX_LENGTH = 255;
@@ -138,5 +139,20 @@ export function staffStatusMessages({
   if (!notice) return [];
   return [
     { ...notice, message: `${describe(appointment)}, com ${appointment.professional.name}.` },
+  ];
+}
+
+/** The first-access link of a new user wasn't e-mailed: every admin is told to resend it. */
+export function firstAccessMailFailedMessages({
+  user,
+}: FirstAccessMailFailedEvent): StaffNotificationDraft[] {
+  return [
+    {
+      type: 'ERROR',
+      title: 'E-mail de primeiro acesso não enviado',
+      message:
+        `Não foi possível enviar o link de primeiro acesso para ${user.name} (${user.email}). ` +
+        'Reenvie o link na tela de Usuários.',
+    },
   ];
 }

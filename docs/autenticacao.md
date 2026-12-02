@@ -68,7 +68,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `GET /professionals`                                                            |         |                                   |            ✓             |                |
 | `/professionals/me/work-schedule` (todas)                                       |         | Só `PROFESSIONAL` (a própria jornada) |                      |                |
 | `/notifications` (todas)                                                        |         |        ✓ (só as próprias)         |                          |                |
-| `/users` (todas)                                                                |         |                                   |                          |       ✓        |
+| `/users` (todas, inclusive `POST /users/:id/first-access-link`)                 |         |                                   |                          |       ✓        |
 | `GET /audit-logs`                                                               |         |                                   |                          |       ✓        |
 | `GET /billing` e `GET /billing/report`                                          |         |                                   |                          |       ✓        |
 
@@ -88,13 +88,14 @@ O [faturamento](endpoints.md#faturamento) (consulta e relatório em PDF) é só 
 
 Um usuário novo não recebe senha. O fluxo é:
 
-1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **24 horas**.
-2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token e digitando a senha duas vezes (`password` e `confirmPassword`).
-3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**, e define uma nova em `POST /auth/reset-password`, também digitada duas vezes (`password` e `confirmPassword`).
+1. O administrador cadastra o usuário em `POST /users`. A API envia para o e-mail dele um **link de primeiro acesso**, válido por **24 horas**.
+2. O usuário abre o link, que leva à página `/primeiro-acesso?token=...` do front-end, e define a própria senha, digitando-a duas vezes. O front-end envia o token e a senha para `POST /auth/first-access` (`password` e `confirmPassword`).
+3. Se o e-mail não chegar ou o link expirar, o administrador reenvia em [`POST /users/:id/first-access-link`](endpoints.md#post-usersidfirst-access-link). Isso só vale enquanto o usuário não definiu a senha, e o link anterior deixa de valer.
+4. Se esquecer a senha, o usuário pede um **link de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**. O link leva à página `/redefinir-senha?token=...`, e o front-end envia o token e a nova senha, também digitada duas vezes, para `POST /auth/reset-password` (`password` e `confirmPassword`).
 
 Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Cada e-mail recebe no máximo **1 link de recuperação a cada 5 minutos**; os pedidos feitos antes disso têm a mesma resposta, mas não geram token, e o link já enviado continua valendo (veja [`POST /auth/forgot-password`](endpoints.md#post-authforgot-password)). Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
 
-4. Logado, o usuário pode trocar a própria senha em `POST /auth/change-password`, informando a atual e a nova duas vezes (`newPassword` e `confirmNewPassword`) (veja [`POST /auth/change-password`](endpoints.md#post-authchange-password)). Ele continua logado no dispositivo atual, com o token novo que vem na resposta, e as sessões nos outros dispositivos são encerradas.
+5. Logado, o usuário pode trocar a própria senha em `POST /auth/change-password`, informando a atual e a nova duas vezes (`newPassword` e `confirmNewPassword`) (veja [`POST /auth/change-password`](endpoints.md#post-authchange-password)). Ele continua logado no dispositivo atual, com o token novo que vem na resposta, e as sessões nos outros dispositivos são encerradas.
 
 O administrador **não define nem conhece** a senha de ninguém: `PATCH /users/:id` não aceita o campo `password`. A auditoria registra quando uma senha é definida ou trocada, mas nunca guarda a senha.
 
@@ -102,10 +103,13 @@ O administrador **não define nem conhece** a senha de ninguém: `PATCH /users/:
 
 Após **5 tentativas de login malsucedidas** para o mesmo e-mail em **15 minutos**, novas tentativas com esse e-mail são recusadas com `429` por **15 minutos**, de qualquer dispositivo ou IP e mesmo com a senha certa. O bloqueio termina sozinho, e a mensagem diz quantos minutos faltam. Um login com sucesso zera a contagem, e definir a senha pelo link de primeiro acesso ou de recuperação encerra o bloqueio. Detalhes em [`POST /auth/login`](endpoints.md#post-authlogin).
 
-> 🚧 **Em desenvolvimento:** o envio dos tokens por e-mail ainda não foi implementado.
->
-> - Com `NODE_ENV=development`, a API devolve o token na própria resposta: no campo `firstAccessToken` de `POST /users` e no campo `token` de `POST /auth/forgot-password`. O front-end pode usar esses campos para testar o fluxo.
-> - Em produção esses campos não existem. Até o envio por e-mail ficar pronto, o usuário não recebe o token, e o primeiro acesso e a recuperação de senha não funcionam fora do ambiente de desenvolvimento.
+### Envio dos e-mails
+
+Os links de primeiro acesso e de recuperação são enviados por e-mail (SMTP; veja [configuração de e-mail](configuracao.md#e-mail)). Os links apontam para o front-end, no endereço de [`FRONTEND_URL`](configuracao.md#variáveis-de-ambiente).
+
+- **Primeiro acesso:** o e-mail sai depois que o cadastro é salvo, e a resposta de `POST /users` não espera o envio. Se o envio falhar, o cadastro continua salvo, a falha fica na auditoria e os administradores recebem uma [notificação](endpoints.md#notificações) para reenviar o link.
+- **Recuperação de senha:** a resposta de `POST /auth/forgot-password` também não espera o envio, para que o tempo de resposta não revele quais e-mails existem. Uma falha fica no log e na auditoria, e o usuário pode pedir de novo depois de 5 minutos.
+- **Desenvolvimento:** com `NODE_ENV=development`, a API também devolve o token na resposta (campo `firstAccessToken` de `POST /users` e campo `token` de `POST /auth/forgot-password`), para testar sem abrir o e-mail. Em produção esses campos não existem. Localmente, os e-mails ficam no [Mailpit](configuracao.md#execução-com-docker), em `http://localhost:8025`.
 
 ### Regras de senha
 
