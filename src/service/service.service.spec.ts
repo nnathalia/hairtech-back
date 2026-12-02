@@ -82,6 +82,8 @@ describe('ServiceService', () => {
       }),
       delete: () => query(write),
       $count: () => Promise.resolve(appointmentCount),
+      // The delete runs in a savepoint: the work gets the same mock
+      transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
     } as unknown as DrizzleDB;
 
     service = new ServiceService(db);

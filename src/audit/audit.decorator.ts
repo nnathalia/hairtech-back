@@ -25,7 +25,8 @@ export interface AuditOptions {
 }
 
 /**
- * Records the request in the audit trail after it succeeds (see AuditInterceptor). Only the
- * record and the names of the changed fields are written, never values, passwords or tokens.
+ * Runs the route in one transaction with its audit entry (see AuditInterceptor): if the entry
+ * can't be recorded, the change is rolled back. Only the record and the names of the changed
+ * fields are written, never values, passwords or tokens.
  */
 export const Audit = (options: AuditOptions) => SetMetadata(AUDIT_KEY, options);

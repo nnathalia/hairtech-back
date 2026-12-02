@@ -1,8 +1,11 @@
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import { lastValueFrom, of, throwError } from 'rxjs';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import { defer, lastValueFrom, of, throwError } from 'rxjs';
 import type { DrizzleDB } from '../db/database.constants';
+import { afterCommit } from '../db/transaction';
 import { changedFields, defaultTarget, describe as describeAudit } from './audit-description';
 import { AUDIT_KEY, type AuditOptions } from './audit.decorator';
 import { AuditInterceptor } from './audit.interceptor';
@@ -82,16 +85,10 @@ describe('audit descriptions', () => {
 });
 
 describe('AuditService.record', () => {
+  const dialect = new PgDialect();
   let inserted: Record<string, unknown> | undefined;
   let failInsert: boolean;
   const db = {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: () => Promise.resolve([{ name: 'Ana Souza', email: 'ana.souza@exemplo.com' }]),
-        }),
-      }),
-    }),
     insert: () => ({
       values: (row: Record<string, unknown>) => {
         if (failInsert) return Promise.reject(new Error('banco fora do ar'));
@@ -101,19 +98,25 @@ describe('AuditService.record', () => {
     }),
   } as unknown as DrizzleDB;
   const service = new AuditService(db, new ConfigService({ APP_TIME_ZONE: 'America/Sao_Paulo' }));
+  const rendered = (value: unknown) => dialect.sqlToQuery(value as SQL);
 
   beforeEach(() => {
     inserted = undefined;
     failInsert = false;
   });
 
-  it("keeps the user's name and e-mail at the time of the action", async () => {
+  it("keeps the user's name and e-mail at the time of the action, in the same INSERT", async () => {
     await service.record({ userId: 'u1', module: 'Clientes', action: 'Criar', description: 'x' });
-    expect(inserted).toMatchObject({
-      userId: 'u1',
-      userName: 'Ana Souza',
-      userEmail: 'ana.souza@exemplo.com',
-    });
+    expect(inserted).toMatchObject({ userId: 'u1', module: 'Clientes', action: 'Criar' });
+    // Read from users inside the INSERT itself: no separate query before it
+    const name = rendered(inserted?.userName);
+    expect(name.sql).toBe('(select "users"."name" from "users" where "users"."id" = $1)');
+    expect(name.params).toEqual(['u1']);
+    const email = rendered(inserted?.userEmail);
+    expect(email.sql).toBe(
+      'coalesce((select "users"."email" from "users" where "users"."id" = $1), $2)',
+    );
+    expect(email.params).toEqual(['u1', null]);
   });
 
   it('records actions without a user (e.g. login with an unknown e-mail)', async () => {
@@ -127,19 +130,28 @@ describe('AuditService.record', () => {
     expect(inserted).toMatchObject({ userId: null, userName: null, userEmail: 'x@exemplo.com' });
   });
 
-  it('logs a failure instead of throwing, without the description', async () => {
+  it('logs a failure without the description and throws it, so the operation is undone', async () => {
     failInsert = true;
     const logError = jest.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
     await expect(
       service.record({ userId: null, module: 'Clientes', action: 'Criar', description: 'Mariana' }),
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow('banco fora do ar');
     expect(logError).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(logError.mock.calls)).not.toContain('Mariana');
   });
 });
 
 describe('AuditInterceptor', () => {
-  const record = jest.fn().mockResolvedValue(undefined);
+  const record = jest.fn();
+  const committed = jest.fn();
+  let transactions: number;
+  // A transaction that fails when its work fails, as Postgres rolls it back
+  const db = {
+    transaction: (work: (tx: unknown) => Promise<unknown>) => {
+      transactions++;
+      return work(db);
+    },
+  } as unknown as DrizzleDB;
   const contextFor = (options?: AuditOptions) => {
     const handler = () => undefined;
     if (options) Reflect.defineMetadata(AUDIT_KEY, options, handler);
@@ -150,30 +162,86 @@ describe('AuditInterceptor', () => {
       }),
     } as unknown as ExecutionContext;
   };
-  const interceptor = new AuditInterceptor(new Reflector(), { record } as unknown as AuditService);
+  // A route that schedules a side effect for after the commit, as AppointmentService does
+  const route = (response: unknown): CallHandler => ({
+    handle: () =>
+      defer(() => {
+        afterCommit(committed);
+        return of(response);
+      }),
+  });
+  const interceptor = new AuditInterceptor(
+    new Reflector(),
+    { record } as unknown as AuditService,
+    db,
+  );
 
-  beforeEach(() => record.mockClear());
+  beforeEach(() => {
+    record.mockReset().mockResolvedValue(undefined);
+    committed.mockReset();
+    transactions = 0;
+  });
 
-  it('records a marked route after it succeeds', async () => {
-    const next: CallHandler = { handle: () => of(MARIANA) };
-    await lastValueFrom(interceptor.intercept(contextFor(update), next));
+  it('records a marked route in the same transaction, before the commit', async () => {
+    record.mockImplementation(() => {
+      // Still inside the transaction: the after-commit work hasn't run yet
+      expect(committed).not.toHaveBeenCalled();
+      return Promise.resolve();
+    });
+    await expect(
+      lastValueFrom(interceptor.intercept(contextFor(update), route(MARIANA))),
+    ).resolves.toBe(MARIANA);
+    expect(transactions).toBe(1);
     expect(record).toHaveBeenCalledWith({
       userId: 'u1',
       module: 'Clientes',
       action: 'Editar',
       description: 'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone',
     });
+    expect(committed).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails the request when the audit entry cannot be recorded (rollback)', async () => {
+    record.mockRejectedValue(new Error('banco fora do ar'));
+    await expect(
+      lastValueFrom(interceptor.intercept(contextFor(update), route(MARIANA))),
+    ).rejects.toThrow('banco fora do ar');
+    // Rolled back: nothing that waits for the commit runs
+    expect(committed).not.toHaveBeenCalled();
   });
 
   it('does not record a failed request', async () => {
     const next: CallHandler = { handle: () => throwError(() => new Error('409')) };
-    await expect(lastValueFrom(interceptor.intercept(contextFor(update), next))).rejects.toThrow();
+    await expect(lastValueFrom(interceptor.intercept(contextFor(update), next))).rejects.toThrow(
+      '409',
+    );
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('ignores routes without @Audit (e.g. reads)', async () => {
-    const next: CallHandler = { handle: () => of([MARIANA]) };
-    await lastValueFrom(interceptor.intercept(contextFor(), next));
+  it('records a 204 route (no response body) by the route id', async () => {
+    const remove: AuditOptions = { module: 'Clientes', action: 'Excluir', kind: 'delete' };
+    await lastValueFrom(interceptor.intercept(contextFor(remove), route(undefined)));
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ description: 'ID abc' }));
+  });
+
+  it('falls back to the record id when the description fails, keeping the change', async () => {
+    const broken: AuditOptions = {
+      ...update,
+      target: () => {
+        throw new Error('bug');
+      },
+    };
+    const logError = jest.spyOn(interceptor['logger'], 'error').mockImplementation(() => undefined);
+    await expect(
+      lastValueFrom(interceptor.intercept(contextFor(broken), route(MARIANA))),
+    ).resolves.toBe(MARIANA);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ description: 'ID abc' }));
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores routes without @Audit (e.g. reads), with no transaction', async () => {
+    await lastValueFrom(interceptor.intercept(contextFor(), route([MARIANA])));
     expect(record).not.toHaveBeenCalled();
+    expect(transactions).toBe(0);
   });
 });

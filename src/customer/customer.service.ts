@@ -129,10 +129,11 @@ export class CustomerService {
   async remove(id: string): Promise<void> {
     let deleted: { id: string } | undefined;
     try {
-      [deleted] = await this.db
-        .delete(customers)
-        .where(eq(customers.id, id))
-        .returning({ id: customers.id });
+      // A savepoint: a rejected delete must not abort the request's transaction (see
+      // runInTransaction), so the count below can still run
+      [deleted] = await this.db.transaction((tx) =>
+        tx.delete(customers).where(eq(customers.id, id)).returning({ id: customers.id }),
+      );
     } catch (error) {
       if (isForeignKeyViolation(error)) {
         // RN34: tell which records keep it from being deleted
