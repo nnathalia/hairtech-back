@@ -656,7 +656,7 @@ curl http://localhost:3000/users \
 Edita o nome, o e-mail, o status e, para profissionais, as especialidades e os dias de atendimento. Envie só os campos que vão mudar; pelo menos um é obrigatório. O perfil (`role`) e a senha (`password`) não são editáveis: se forem enviados, são ignorados. O administrador nunca define a senha de ninguém (veja o [fluxo de senha](autenticacao.md#fluxo-de-senha)).
 
 - **Inativar** (`"active": false`) bloqueia o acesso na hora, encerra todas as sessões abertas do usuário (ele precisa fazer login de novo) e invalida os tokens pendentes de primeiro acesso e de recuperação de senha. Veja [Sessões](autenticacao.md#sessões). Os dados são mantidos, e o usuário pode ser reativado com `"active": true`.
-- **Profissionais com agendamentos futuros não podem ser inativados:** se houver agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou algum `IN_PROGRESS` cujo horário ainda não terminou, a resposta é `409`. Um `IN_PROGRESS` antigo, que já passou do fim e ninguém concluiu, não impede a inativação. Cancele ou transfira esses agendamentos para outro profissional antes.
+- **Profissionais com agendamentos futuros não podem ser inativados:** se houver agendamentos `SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou algum `IN_PROGRESS` cujo horário ainda não terminou, a resposta é `409`. A mensagem diz quantos são, e o campo `appointments` traz a relação completa deles, em ordem de data e horário (veja o [exemplo abaixo](#resposta-409-ao-inativar-profissional-com-agendamentos-futuros)), para a tela mostrar o que precisa ser cancelado ou transferido. Um `IN_PROGRESS` antigo, que já passou do fim e ninguém concluiu, não impede a inativação nem aparece na lista. Cancele ou transfira esses agendamentos para outro profissional (em [`PATCH /appointments/:id`](#patch-appointmentsid)) antes.
 
 **Parâmetros de rota:**
 
@@ -813,8 +813,54 @@ Trocar os dias de atendimento (as especialidades continuam como estavam). De ter
 | `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
 | `409`  | Dias novos antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de definir os dias de atendimento dos profissionais"`) |
 | `409`  | Dia retirado com agendamentos futuros, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` |
-| `409`  | Profissional com agendamentos futuros sendo inativado, ex.: `"Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes."` |
+| `409`  | Profissional com agendamentos futuros sendo inativado, ex.: `"Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes."`, com a relação dos agendamentos em `appointments` (veja abaixo) |
 | `409`  | Outra pessoa salvou os mesmos dados ao mesmo tempo (`"Os dados foram alterados por outra pessoa ao mesmo tempo. Tente de novo"`) |
+
+##### Resposta `409` ao inativar profissional com agendamentos futuros
+
+```bash
+curl -X PATCH http://localhost:3000/users/c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{"active": false}'
+```
+
+```json
+{
+  "message": "Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes.",
+  "error": "Conflict",
+  "statusCode": 409,
+  "appointments": [
+    {
+      "id": "1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f",
+      "date": "2026-12-07",
+      "startTime": "09:00",
+      "status": "CONFIRMED",
+      "customer": { "name": "Mariana Costa" },
+      "service": { "name": "Corte Feminino" }
+    },
+    {
+      "id": "4e8a2c6f-9b1d-4f3a-8c5e-7d9b1f3a5c7e",
+      "date": "2026-12-08",
+      "startTime": "14:30",
+      "status": "SCHEDULED",
+      "customer": { "name": "Mariana Costa" },
+      "service": { "name": "Coloração completa" }
+    }
+  ]
+}
+```
+
+| Campo de `appointments[]` | Tipo   | Descrição                                                  |
+| ------------------------- | ------ | ---------------------------------------------------------- |
+| `id`                      | UUID   | ID do agendamento (para abrir, remarcar ou cancelar)       |
+| `date`                    | string | `AAAA-MM-DD`                                               |
+| `startTime`               | string | `HH:MM`                                                    |
+| `status`                  | string | `SCHEDULED`, `CONFIRMED` ou `IN_PROGRESS`                  |
+| `customer.name`           | string | Nome do cliente                                            |
+| `service.name`            | string | Nome do serviço                                            |
+
+A lista vem completa (não é paginada), e a contagem da mensagem é sempre igual ao tamanho dela. Os outros `409` desta rota continuam só com `message`, `error` e `statusCode`; verifique se `appointments` existe antes de usá-lo.
 
 > O administrador pode editar o próprio nome e e-mail, mas não pode inativar a própria conta.
 
@@ -2775,6 +2821,8 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
   "statusCode": 400
 }
 ```
+
+Alguns erros trazem campos extras além desses três, sempre documentados na rota. Hoje é o caso do `409` de [`PATCH /users/:id`](#resposta-409-ao-inativar-profissional-com-agendamentos-futuros) ao inativar um profissional com agendamentos futuros, que traz a relação deles em `appointments`.
 
 | Status                      | Significado                                                                  |
 | --------------------------- | ---------------------------------------------------------------------------- |
