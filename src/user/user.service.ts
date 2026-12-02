@@ -18,7 +18,6 @@ import { isForeignKeyViolation, isUniqueViolation, pgConstraint } from '../db/pg
 import { localDateTime } from '../common/validators/date-time';
 import { appointments, professionals, users } from '../db/schema';
 import type { User } from '../db/schema';
-import { DefaultShiftService } from '../default-shift/default-shift.service';
 import { ProfessionalService } from '../professional/professional.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -31,7 +30,7 @@ const NEXT_SESSION_VERSION = sql`${users.sessionVersion} + 1`;
 const EMAIL_UNIQUE = 'users_email_unique';
 
 const ONLY_PROFESSIONALS =
-  'Especialidades, dias de atendimento e turno padrão são só para usuários com perfil Profissional';
+  'Especialidades e dias de atendimento são só para usuários com perfil Profissional';
 
 @Injectable()
 export class UserService {
@@ -40,7 +39,6 @@ export class UserService {
     private readonly accessTokenService: AccessTokenService,
     private readonly config: ConfigService,
     private readonly professionalService: ProfessionalService,
-    private readonly defaultShiftService: DefaultShiftService,
   ) {}
 
   /** The user as the API returns it, with the professional profile when they have one. */
@@ -80,7 +78,6 @@ export class UserService {
       throw new ConflictException('E-mail já cadastrado');
     }
     await this.professionalService.assertSpecialtiesExist(dto.professional?.specialtyIds);
-    await this.defaultShiftService.assertExists(dto.professional?.defaultShiftId);
 
     // Random password: the user can only sign in after setting their own on first access
     const passwordHash = await hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
@@ -126,9 +123,7 @@ export class UserService {
   async update(id: string, dto: UpdateUserDto, currentUserId: string): Promise<UserResponseDto> {
     const { name, email, active, professional } = dto;
     const professionalChanges =
-      professional?.specialtyIds !== undefined ||
-      professional?.workDays !== undefined ||
-      professional?.defaultShiftId !== undefined;
+      professional?.specialtyIds !== undefined || professional?.workDays !== undefined;
     if ([name, email, active].every((value) => value === undefined) && !professionalChanges) {
       throw new BadRequestException('Informe ao menos um campo para atualizar');
     }
@@ -151,7 +146,6 @@ export class UserService {
     }
     if (professionalChanges) {
       await this.professionalService.assertSpecialtiesExist(professional?.specialtyIds);
-      await this.defaultShiftService.assertExists(professional?.defaultShiftId);
     }
 
     const changes: PgUpdateSetSource<typeof users> = {};
@@ -253,7 +247,7 @@ export class UserService {
 
   /**
    * Runs a write, translating what another request may have changed in between: the e-mail
-   * was taken (409) or a specialty or default shift was deleted (400).
+   * was taken (409) or a specialty was deleted (400).
    */
   private async saveOrConflict<T>(write: () => Promise<T>): Promise<T> {
     try {
@@ -269,9 +263,7 @@ export class UserService {
         );
       }
       if (isForeignKeyViolation(error)) {
-        throw new BadRequestException(
-          'Uma ou mais especialidades ou o turno padrão informados não existem',
-        );
+        throw new BadRequestException('Uma ou mais especialidades informadas não existem');
       }
       throw error;
     }

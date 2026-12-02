@@ -9,7 +9,6 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { defaultShifts } from './default-shift';
 import { specialties } from './specialty';
 import { users } from './user';
 
@@ -48,10 +47,10 @@ export const professionalSpecialties = pgTable(
  * Work schedule of each professional: one row per day of the week the admin authorized (one or
  * more, checked by the API). day_of_week follows ISO 8601: 1 = Monday ... 7 = Sunday.
  *
- * Every day has a default shift. When the professional registers time ranges for the day
- * (work_time_ranges), the ranges apply instead of the shift (RN26); without ranges, the day
- * follows the shift, including its edits. "restrict" keeps a default shift in use from being
- * deleted.
+ * When the professional registers time ranges for the day (work_time_ranges), the ranges apply
+ * instead of the salon's default shift (RN26); without ranges, the day follows the default
+ * shift (default_shift_ranges), including its edits. There is a single default shift, so the
+ * day doesn't reference it.
  */
 export const workSchedules = pgTable(
   'work_schedules',
@@ -61,13 +60,9 @@ export const workSchedules = pgTable(
       .notNull()
       .references(() => professionals.id, { onDelete: 'cascade' }),
     dayOfWeek: smallint('day_of_week').notNull(),
-    defaultShiftId: uuid('default_shift_id')
-      .notNull()
-      .references(() => defaultShifts.id, { onDelete: 'restrict' }),
   },
   (t) => [
     unique('work_schedules_professional_day_unique').on(t.professionalId, t.dayOfWeek),
-    index('work_schedules_default_shift_id_idx').on(t.defaultShiftId),
     check('work_schedules_day_check', sql`${t.dayOfWeek} between 1 and 7`),
   ],
 );

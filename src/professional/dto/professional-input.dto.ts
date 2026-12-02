@@ -25,13 +25,8 @@ const WORK_DAYS_DOC: ApiPropertyOptions = {
   example: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'],
   description:
     'Dias da semana em que o profissional atende (pelo menos um, sem repetir). Cada dia ' +
-    'vira um dia da jornada de trabalho, com o horário do turno padrão.',
-};
-
-const DEFAULT_SHIFT_ID_DOC: ApiPropertyOptions = {
-  format: 'uuid',
-  example: '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c',
-  description: 'ID do turno padrão usado nos dias da jornada (veja GET /default-shifts)',
+    'vira um dia da jornada de trabalho, com as faixas do turno padrão do estabelecimento ' +
+    '(que precisa estar configurado).',
 };
 
 /** Rules shared by create (both lists required) and update (each list optional). */
@@ -62,10 +57,6 @@ function IsWorkDays(): PropertyDecorator {
   };
 }
 
-function IsDefaultShiftId(): PropertyDecorator {
-  return IsUUID('all', { message: 'O turno padrão deve ser um ID (UUID) válido' });
-}
-
 /** Professional data sent with POST /users when role is PROFESSIONAL. */
 export class CreateProfessionalDto {
   @ApiProperty(SPECIALTY_IDS_DOC)
@@ -75,10 +66,6 @@ export class CreateProfessionalDto {
   @ApiProperty(WORK_DAYS_DOC)
   @IsWorkDays()
   workDays: WeekDay[];
-
-  @ApiProperty(DEFAULT_SHIFT_ID_DOC)
-  @IsDefaultShiftId()
-  defaultShiftId: string;
 }
 
 /**
@@ -97,21 +84,10 @@ export class UpdateProfessionalDto {
   @ApiPropertyOptional({
     ...WORK_DAYS_DOC,
     description:
-      'Substitui a lista atual (pelo menos um dia, sem repetir). Dias novos entram com o turno ' +
+      'Substitui a lista atual (pelo menos um dia, sem repetir). Dias novos seguem o turno ' +
       'padrão; dias que continuam mantêm o horário que já tinham; dias retirados saem da jornada.',
   })
   @IsOptional()
   @IsWorkDays()
   workDays?: WeekDay[];
-
-  @ApiPropertyOptional({
-    ...DEFAULT_SHIFT_ID_DOC,
-    description:
-      'Troca o turno padrão de todos os dias. Dias em que o profissional cadastrou faixas de ' +
-      'horário continuam usando as faixas. Obrigatório quando workDays traz um dia novo e ' +
-      'nenhum dos dias atuais continua na lista.',
-  })
-  @IsOptional()
-  @IsDefaultShiftId()
-  defaultShiftId?: string;
 }

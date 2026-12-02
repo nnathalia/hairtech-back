@@ -12,9 +12,18 @@ const KENJI_PRO = 'd5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a';
 const CARLA_PRO = 'a9c4e2b7-3d5f-4a1e-9b8c-6d2f4a8e1c3b';
 const COLORISTA = '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f';
 const MANICURE = '3d678f3a-906f-47a8-af17-f44609d4e025';
-const INTEGRAL = '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c';
-const MANHA = '6b1d3f5a-7c9e-4a2b-8d4f-1e3a5c7b9d2f';
-const INTEGRAL_SHIFT = { id: INTEGRAL, name: 'Integral', startTime: '08:00', endTime: '18:00' };
+// The salon's default shift, with a lunch break (RF18)
+const DEFAULT_SHIFT = [
+  { start: '08:00:00', end: '12:00:00' },
+  { start: '13:00:00', end: '18:00:00' },
+];
+const DEFAULT_RANGES = [
+  { startTime: '08:00', endTime: '12:00' },
+  { startTime: '13:00', endTime: '18:00' },
+];
+const DEFAULT_SHIFT_NOT_SET =
+  'O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de ' +
+  'definir os dias de atendimento dos profissionais';
 const KENJI = { sub: KENJI_USER, role: 'PROFESSIONAL' } as SessionUser;
 
 const dialect = new PgDialect();
@@ -99,30 +108,15 @@ describe('ProfessionalService', () => {
           { professionalId: KENJI_PRO, id: MANICURE, name: 'Manicure & Pedicure' },
         ],
         [
-          {
-            id: 'row-kenji-mon',
-            professionalId: KENJI_PRO,
-            dayOfWeek: 1,
-            shiftId: INTEGRAL,
-            shiftName: 'Integral',
-            shiftStart: '08:00:00',
-            shiftEnd: '18:00:00',
-          },
-          {
-            id: 'row-carla-sun',
-            professionalId: CARLA_PRO,
-            dayOfWeek: 7,
-            shiftId: INTEGRAL,
-            shiftName: 'Integral',
-            shiftStart: '08:00:00',
-            shiftEnd: '18:00:00',
-          },
+          { id: 'row-kenji-mon', professionalId: KENJI_PRO, dayOfWeek: 1 },
+          { id: 'row-carla-sun', professionalId: CARLA_PRO, dayOfWeek: 7 },
         ],
         // Carla's own ranges on Sunday, ordered by start
         [
           { workScheduleId: 'row-carla-sun', start: '09:00:00', end: '12:00:00' },
           { workScheduleId: 'row-carla-sun', start: '14:00:00', end: '17:30:00' },
         ],
+        DEFAULT_SHIFT,
       ];
 
       const result = await service.findByUserIds([KENJI_USER, CARLA_USER]);
@@ -139,9 +133,10 @@ describe('ProfessionalService', () => {
             dayOfWeek: 'MONDAY',
             dayName: 'Segunda-feira',
             dayShortName: 'Seg',
-            defaultShift: INTEGRAL_SHIFT,
+            defaultTimeRanges: DEFAULT_RANGES,
+            // Without ranges of its own, the day follows the default shift, lunch included
             customHours: false,
-            timeRanges: [{ startTime: '08:00', endTime: '18:00' }],
+            timeRanges: DEFAULT_RANGES,
             startTime: '08:00',
             endTime: '18:00',
           },
@@ -153,7 +148,7 @@ describe('ProfessionalService', () => {
           dayOfWeek: 'SUNDAY',
           dayName: 'Domingo',
           dayShortName: 'Dom',
-          defaultShift: INTEGRAL_SHIFT,
+          defaultTimeRanges: DEFAULT_RANGES,
           customHours: true,
           timeRanges: [
             { startTime: '09:00', endTime: '12:00' },
@@ -176,18 +171,9 @@ describe('ProfessionalService', () => {
     const KENJI_PROFILE_ROWS = [
       [{ id: KENJI_PRO, userId: KENJI_USER }],
       [{ professionalId: KENJI_PRO, id: COLORISTA, name: 'Colorista' }],
-      [
-        {
-          id: 'row-kenji-mon',
-          professionalId: KENJI_PRO,
-          dayOfWeek: 1,
-          shiftId: INTEGRAL,
-          shiftName: 'Integral',
-          shiftStart: '08:00:00',
-          shiftEnd: '18:00:00',
-        },
-      ],
+      [{ id: 'row-kenji-mon', professionalId: KENJI_PRO, dayOfWeek: 1 }],
       [],
+      DEFAULT_SHIFT,
     ];
 
     it('returns the active professionals with their profile and name, using professional.id', async () => {
@@ -258,11 +244,12 @@ describe('ProfessionalService', () => {
   });
 
   describe('create', () => {
-    it('creates one work schedule day per work day, all with the chosen default shift', async () => {
+    it('creates one work schedule day per work day, all following the default shift', async () => {
+      selects = [DEFAULT_SHIFT];
+
       await service.create(db, KENJI_USER, {
         specialtyIds: [COLORISTA],
         workDays: ['MONDAY', 'SUNDAY'],
-        defaultShiftId: INTEGRAL,
       });
 
       expect(writes.map(({ op, values }) => ({ op, values }))).toEqual([
@@ -272,24 +259,32 @@ describe('ProfessionalService', () => {
         {
           op: 'insert',
           values: [
-            { professionalId: KENJI_PRO, dayOfWeek: 1, defaultShiftId: INTEGRAL },
-            { professionalId: KENJI_PRO, dayOfWeek: 7, defaultShiftId: INTEGRAL },
+            { professionalId: KENJI_PRO, dayOfWeek: 1 },
+            { professionalId: KENJI_PRO, dayOfWeek: 7 },
           ],
         },
       ]);
     });
+
+    it('answers 409 while the default shift is not set, so no day is left without hours', async () => {
+      selects = [[]];
+
+      await expect(
+        service.create(db, KENJI_USER, { specialtyIds: [COLORISTA], workDays: ['MONDAY'] }),
+      ).rejects.toThrow(new ConflictException(DEFAULT_SHIFT_NOT_SET));
+      expect(writes).toEqual([]);
+    });
   });
 
   describe('update', () => {
-    // Monday and Saturday use Integral
     const CURRENT = [
-      { id: 'row-mon', dayOfWeek: 1, defaultShiftId: INTEGRAL },
-      { id: 'row-sat', dayOfWeek: 6, defaultShiftId: INTEGRAL },
+      { id: 'row-mon', dayOfWeek: 1 },
+      { id: 'row-sat', dayOfWeek: 6 },
     ];
     const NO_CONFLICTS: unknown[] = [];
 
-    it('keeps the days that stay, removes only the others and adds new ones with the shift in use', async () => {
-      selects = [[{ id: KENJI_PRO }], CURRENT, NO_CONFLICTS];
+    it('keeps the days that stay, removes only the others and adds new ones following the default shift', async () => {
+      selects = [[{ id: KENJI_PRO }], CURRENT, NO_CONFLICTS, DEFAULT_SHIFT];
 
       await service.update(db, KENJI_USER, { workDays: ['MONDAY', 'TUESDAY'] });
 
@@ -299,8 +294,17 @@ describe('ProfessionalService', () => {
       expect(writes[0].where?.params).toEqual(['row-sat']);
       expect(writes[1]).toEqual({
         op: 'insert',
-        values: [{ professionalId: KENJI_PRO, dayOfWeek: 2, defaultShiftId: INTEGRAL }],
+        values: [{ professionalId: KENJI_PRO, dayOfWeek: 2 }],
       });
+    });
+
+    it('does not check the default shift when no day is added', async () => {
+      selects = [[{ id: KENJI_PRO }], CURRENT, NO_CONFLICTS];
+
+      await service.update(db, KENJI_USER, { workDays: ['MONDAY'] });
+
+      expect(writes.map((w) => w.op)).toEqual(['delete']);
+      expect(selects).toEqual([]);
     });
 
     it('does not remove a day that has future appointments (409)', async () => {
@@ -319,45 +323,6 @@ describe('ProfessionalService', () => {
       expect(writes).toEqual([]);
     });
 
-    it('switches the shift of every day, after adding the new days', async () => {
-      selects = [
-        [{ id: KENJI_PRO }],
-        CURRENT,
-        [{ start: '07:00:00', end: '12:00:00' }], // the new shift
-        NO_CONFLICTS,
-      ];
-
-      await service.update(db, KENJI_USER, {
-        workDays: ['MONDAY', 'SATURDAY', 'WEDNESDAY'],
-        defaultShiftId: MANHA,
-      });
-
-      expect(writes).toHaveLength(2);
-      expect(writes[0]).toEqual({
-        op: 'insert',
-        values: [{ professionalId: KENJI_PRO, dayOfWeek: 3, defaultShiftId: MANHA }],
-      });
-      // Days with their own ranges get the new shift too, but keep using their ranges (RN26)
-      expect(writes[1].values).toEqual({ defaultShiftId: MANHA });
-      expect(writes[1].where?.params).toEqual([KENJI_PRO]);
-    });
-
-    it('does not switch the shift when future appointments would fall outside it (409)', async () => {
-      selects = [
-        [{ id: KENJI_PRO }],
-        [{ start: '07:00:00', end: '12:00:00' }],
-        [{ date: '2026-12-07', startTime: '16:00:00', total: 1 }],
-      ];
-
-      await expect(service.update(db, KENJI_USER, { defaultShiftId: MANHA })).rejects.toThrow(
-        new ConflictException(
-          'Existe 1 agendamento futuro que ficaria fora da jornada do profissional ' +
-            '(o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada.',
-        ),
-      );
-      expect(writes).toEqual([]);
-    });
-
     it('does not touch the schedule when only the specialties are sent', async () => {
       selects = [[{ id: KENJI_PRO }]];
 
@@ -367,13 +332,11 @@ describe('ProfessionalService', () => {
       expect(writes[1].values).toEqual([{ professionalId: KENJI_PRO, specialtyId: COLORISTA }]);
     });
 
-    it('requires a default shift for new days when none of the current days stays', async () => {
-      selects = [[{ id: KENJI_PRO }], CURRENT, NO_CONFLICTS];
+    it('answers 409 for new days while the default shift is not set', async () => {
+      selects = [[{ id: KENJI_PRO }], CURRENT, NO_CONFLICTS, []];
 
       await expect(service.update(db, KENJI_USER, { workDays: ['SUNDAY'] })).rejects.toThrow(
-        new BadRequestException(
-          'Informe o turno padrão (defaultShiftId) para os novos dias de atendimento',
-        ),
+        new ConflictException(DEFAULT_SHIFT_NOT_SET),
       );
     });
 
@@ -388,22 +351,14 @@ describe('ProfessionalService', () => {
 
   describe('setDayTimeRanges (RN23, RN24, RN26, RN29)', () => {
     const PROFILE = [{ id: KENJI_PRO }];
-    // Monday is authorized, with the Integral shift
-    const MONDAY = [
-      {
-        id: 'row-mon',
-        shiftId: INTEGRAL,
-        shiftName: 'Integral',
-        shiftStart: '08:00:00',
-        shiftEnd: '18:00:00',
-      },
-    ];
+    // Monday is authorized
+    const MONDAY = [{ id: 'row-mon' }];
     const NO_RANGES: unknown[] = [];
     const NO_CONFLICTS: unknown[] = [];
     const range = (startTime: string, endTime: string) => ({ startTime, endTime });
 
     it('replaces the ranges of an authorized day, several per day, in order', async () => {
-      selects = [PROFILE, MONDAY, NO_RANGES, NO_CONFLICTS];
+      selects = [PROFILE, MONDAY, NO_RANGES, DEFAULT_SHIFT, NO_CONFLICTS];
 
       const day = await service.setDayTimeRanges(KENJI, 'MONDAY', {
         timeRanges: [range('13:00', '18:00'), range('08:00', '12:00')],
@@ -422,7 +377,7 @@ describe('ProfessionalService', () => {
         dayOfWeek: 'MONDAY',
         dayName: 'Segunda-feira',
         dayShortName: 'Seg',
-        defaultShift: INTEGRAL_SHIFT,
+        defaultTimeRanges: DEFAULT_RANGES,
         customHours: true,
         timeRanges: [range('08:00', '12:00'), range('13:00', '18:00')],
         startTime: '08:00',
@@ -431,7 +386,7 @@ describe('ProfessionalService', () => {
     });
 
     it('accepts a range that starts exactly when the previous one ends', async () => {
-      selects = [PROFILE, MONDAY, NO_RANGES, NO_CONFLICTS];
+      selects = [PROFILE, MONDAY, NO_RANGES, DEFAULT_SHIFT, NO_CONFLICTS];
       await expect(
         service.setDayTimeRanges(KENJI, 'MONDAY', {
           timeRanges: [range('08:00', '12:00'), range('12:00', '14:00')],
@@ -440,15 +395,27 @@ describe('ProfessionalService', () => {
     });
 
     it('goes back to the default shift with an empty list', async () => {
-      selects = [PROFILE, MONDAY, [{ start: '09:00:00', end: '12:00:00' }], NO_CONFLICTS];
+      selects = [
+        PROFILE,
+        MONDAY,
+        [{ start: '09:00:00', end: '12:00:00' }],
+        DEFAULT_SHIFT,
+        NO_CONFLICTS,
+      ];
 
       const day = await service.setDayTimeRanges(KENJI, 'MONDAY', { timeRanges: [] });
 
       expect(writes.map((w) => w.op)).toEqual(['delete']);
-      expect(day).toMatchObject({
-        customHours: false,
-        timeRanges: [range('08:00', '18:00')],
-      });
+      expect(day).toMatchObject({ customHours: false, timeRanges: DEFAULT_RANGES });
+    });
+
+    it('does not let a day go back to the default shift while it is not set (409)', async () => {
+      selects = [PROFILE, MONDAY, [{ start: '09:00:00', end: '12:00:00' }], []];
+
+      await expect(service.setDayTimeRanges(KENJI, 'MONDAY', { timeRanges: [] })).rejects.toThrow(
+        new ConflictException(DEFAULT_SHIFT_NOT_SET),
+      );
+      expect(writes).toEqual([]);
     });
 
     it('refuses overlapping ranges (400, RN24)', async () => {
@@ -493,6 +460,7 @@ describe('ProfessionalService', () => {
         PROFILE,
         MONDAY,
         NO_RANGES,
+        DEFAULT_SHIFT,
         [{ date: '2026-12-07', startTime: '12:30:00', total: 1 }],
       ];
       await expect(

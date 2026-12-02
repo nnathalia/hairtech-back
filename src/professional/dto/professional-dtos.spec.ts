@@ -6,7 +6,6 @@ import { UpdateUserDto } from '../../user/dto/update-user.dto';
 
 const COLORISTA = '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f';
 const MANICURE = '3d678f3a-906f-47a8-af17-f44609d4e025';
-const INTEGRAL = '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c';
 const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 const KENJI = {
@@ -16,7 +15,6 @@ const KENJI = {
   professional: {
     specialtyIds: [COLORISTA, MANICURE],
     workDays: WEEKDAYS,
-    defaultShiftId: INTEGRAL,
   },
 };
 
@@ -34,7 +32,7 @@ describe('CreateUserDto with a professional', () => {
 
   it('requires the professional data for the PROFESSIONAL role', () => {
     expect(check(CreateUserDto, { ...KENJI, professional: undefined })).toContain(
-      'O perfil Profissional exige especialidades, dias de atendimento e turno padrão (campo professional)',
+      'O perfil Profissional exige especialidades e dias de atendimento (campo professional)',
     );
   });
 
@@ -48,7 +46,7 @@ describe('CreateUserDto with a professional', () => {
     expect(
       check(CreateUserDto, {
         ...KENJI,
-        professional: { specialtyIds: [], workDays: [], defaultShiftId: INTEGRAL },
+        professional: { specialtyIds: [], workDays: [] },
       }),
     ).toEqual(
       expect.arrayContaining([
@@ -62,12 +60,11 @@ describe('CreateUserDto with a professional', () => {
     const repeated = {
       specialtyIds: [COLORISTA, COLORISTA],
       workDays: ['MONDAY'],
-      defaultShiftId: INTEGRAL,
     };
     expect(check(CreateUserDto, { ...KENJI, professional: repeated })).toContain(
       'Há especialidades repetidas',
     );
-    const invalid = { specialtyIds: ['abc'], workDays: ['MONDAY'], defaultShiftId: INTEGRAL };
+    const invalid = { specialtyIds: ['abc'], workDays: ['MONDAY'] };
     expect(check(CreateUserDto, { ...KENJI, professional: invalid })).toContain(
       'Cada especialidade deve ser um ID (UUID) válido',
     );
@@ -77,7 +74,7 @@ describe('CreateUserDto with a professional', () => {
     expect(
       check(CreateUserDto, {
         ...KENJI,
-        professional: { specialtyIds: [COLORISTA], workDays, defaultShiftId: INTEGRAL },
+        professional: { specialtyIds: [COLORISTA], workDays },
       }),
     ).toContain(
       'Cada dia de atendimento deve ser um destes: MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY',
@@ -91,23 +88,14 @@ describe('CreateUserDto with a professional', () => {
         professional: {
           specialtyIds: [COLORISTA],
           workDays: ['MONDAY', 'MONDAY'],
-          defaultShiftId: INTEGRAL,
         },
       }),
     ).toContain('Há dias de atendimento repetidos');
   });
 
-  it('requires a valid default shift', () => {
-    const { defaultShiftId: _, ...withoutShift } = KENJI.professional;
-    expect(check(CreateUserDto, { ...KENJI, professional: withoutShift })).toContain(
-      'O turno padrão deve ser um ID (UUID) válido',
-    );
-    expect(
-      check(CreateUserDto, {
-        ...KENJI,
-        professional: { ...KENJI.professional, defaultShiftId: 'x' },
-      }),
-    ).toContain('O turno padrão deve ser um ID (UUID) válido');
+  it('does not ask for a default shift: the salon has a single one (RF18)', () => {
+    expect(KENJI.professional).not.toHaveProperty('defaultShiftId');
+    expect(check(CreateUserDto, KENJI)).toEqual([]);
   });
 });
 
@@ -117,7 +105,6 @@ describe('UpdateUserDto with a professional', () => {
     expect(check(UpdateUserDto, { professional: { workDays: ['SATURDAY', 'SUNDAY'] } })).toEqual(
       [],
     );
-    expect(check(UpdateUserDto, { professional: { defaultShiftId: INTEGRAL } })).toEqual([]);
   });
 
   it('validates the lists that were sent', () => {

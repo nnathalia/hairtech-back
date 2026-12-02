@@ -4,7 +4,6 @@ import { SQL } from 'drizzle-orm';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { DrizzleDB } from '../db/database.constants';
 import type { User } from '../db/schema';
-import type { DefaultShiftService } from '../default-shift/default-shift.service';
 import type { ProfessionalResponseDto } from '../professional/dto/professional-response.dto';
 import type { ProfessionalService } from '../professional/professional.service';
 import type { UpdateUserDto } from './dto/update-user.dto';
@@ -36,12 +35,7 @@ const KENJI_PROFILE: ProfessionalResponseDto = {
       dayOfWeek: 'MONDAY',
       dayName: 'Segunda-feira',
       dayShortName: 'Seg',
-      defaultShift: {
-        id: '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c',
-        name: 'Integral',
-        startTime: '08:00',
-        endTime: '18:00',
-      },
+      defaultTimeRanges: [{ startTime: '08:00', endTime: '18:00' }],
       customHours: false,
       timeRanges: [{ startTime: '08:00', endTime: '18:00' }],
       startTime: '08:00',
@@ -49,7 +43,6 @@ const KENJI_PROFILE: ProfessionalResponseDto = {
     },
   ],
 };
-const SHIFT_ID = '4f8a2c6e-1b3d-4e5f-9a7c-2d4e6f8a0b1c';
 const SPECIALTY_ID = '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f';
 
 describe('UserService.update', () => {
@@ -59,7 +52,6 @@ describe('UserService.update', () => {
   const revokeAll = jest.fn();
   const updateProfessional = jest.fn();
   const assertSpecialtiesExist = jest.fn();
-  const assertShiftExists = jest.fn();
   const countAppointments = jest.fn();
 
   beforeEach(() => {
@@ -69,7 +61,6 @@ describe('UserService.update', () => {
     countAppointments.mockReset().mockResolvedValue(0);
     updateProfessional.mockReset();
     assertSpecialtiesExist.mockReset().mockResolvedValue(undefined);
-    assertShiftExists.mockReset().mockResolvedValue(undefined);
 
     // db.update(users).set(changes).where(...).returning(), inside db.transaction(...)
     const db: Record<string, unknown> = {
@@ -100,7 +91,6 @@ describe('UserService.update', () => {
         assertSpecialtiesExist,
         findByUserIds: () => Promise.resolve(new Map([[KENJI.id, KENJI_PROFILE]])),
       } as unknown as ProfessionalService,
-      { assertExists: assertShiftExists } as unknown as DefaultShiftService,
     );
     jest.spyOn(service, 'findById').mockResolvedValue(ANA);
     jest.spyOn(service, 'findByEmail').mockResolvedValue(null);
@@ -231,28 +221,9 @@ describe('UserService.update', () => {
         service.update(ANA.id, { professional: { workDays: ['MONDAY'] } }, ADMIN_ID),
       ).rejects.toThrow(
         new BadRequestException(
-          'Especialidades, dias de atendimento e turno padrão são só para usuários com perfil Profissional',
+          'Especialidades e dias de atendimento são só para usuários com perfil Profissional',
         ),
       );
-      expect(updateProfessional).not.toHaveBeenCalled();
-    });
-
-    it('accepts only a new default shift, after checking that it exists', async () => {
-      const professional = { defaultShiftId: SHIFT_ID };
-
-      await service.update(KENJI.id, { professional }, ADMIN_ID);
-
-      expect(assertShiftExists).toHaveBeenCalledWith(SHIFT_ID);
-      expect(updateProfessional).toHaveBeenCalledWith(expect.anything(), KENJI.id, professional);
-    });
-
-    it('does not save when the default shift does not exist', async () => {
-      assertShiftExists.mockRejectedValue(
-        new BadRequestException('O turno padrão informado não existe'),
-      );
-      await expect(
-        service.update(KENJI.id, { professional: { defaultShiftId: SHIFT_ID } }, ADMIN_ID),
-      ).rejects.toThrow('O turno padrão informado não existe');
       expect(updateProfessional).not.toHaveBeenCalled();
     });
 
@@ -292,9 +263,7 @@ describe('UserService.update', () => {
       await expect(
         service.update(KENJI.id, { professional: { specialtyIds: [SPECIALTY_ID] } }, ADMIN_ID),
       ).rejects.toThrow(
-        new BadRequestException(
-          'Uma ou mais especialidades ou o turno padrão informados não existem',
-        ),
+        new BadRequestException('Uma ou mais especialidades informadas não existem'),
       );
     });
   });
