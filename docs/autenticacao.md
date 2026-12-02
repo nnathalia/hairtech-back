@@ -64,6 +64,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 | `POST /appointments` e `PATCH /appointments/:id`                                |         |                                   |            ✓             |                |
 | `GET /appointments`, `GET /appointments/:id` e `PATCH /appointments/:id/status` |         | ✓ (profissionais: só os próprios) |                          |                |
 | `GET /appointments/available-slots`                                             |         | ✓ (profissionais: só os próprios) |                          |                |
+| `GET /professionals`                                                            |         |                                   |            ✓             |                |
 | `/professionals/me/work-schedule` (todas)                                       |         | Só `PROFESSIONAL` (a própria jornada) |                      |                |
 | `/notifications` (todas)                                                        |         |        ✓ (só as próprias)         |                          |                |
 | `/users` (todas)                                                                |         |                                   |                          |       ✓        |
@@ -72,7 +73,7 @@ Um token de uma sessão encerrada recebe `401` com a mensagem `"Sessão encerrad
 
 Profissionais (`PROFESSIONAL`) consultam só os clientes dos próprios agendamentos (de qualquer status), para saber quem vão atender, e não podem cadastrar, editar nem excluir. Os demais clientes não aparecem na listagem e respondem `404` em `GET /customers/:id` e no histórico. Para os clientes que pode ver, o profissional consulta o histórico completo, com os atendimentos concluídos de todos os profissionais. Todo profissional tem uma ou mais especialidades e uma jornada de trabalho com um ou mais dias de atendimento e um turno padrão, definidos pelo administrador no cadastro do usuário (veja [Usuários](endpoints.md#usuários)). Nos dias autorizados, o próprio profissional cadastra as faixas de horário em que atende, que valem no lugar do turno padrão; só ele mexe nelas (veja [Jornada de trabalho](endpoints.md#jornada-de-trabalho)). Categorias, especialidades e serviços formam o catálogo do salão: todos consultam, mas só o administrador gerencia. Os [turnos padrão](endpoints.md#turnos-padrão) ficam nas configurações e só o administrador consulta e gerencia. Os demais veem apenas o turno de cada dia, dentro da jornada do profissional.
 
-Nos agendamentos, administradores e recepcionistas fazem tudo. Profissionais veem só os próprios agendamentos e mudam o status deles para Concluído ou Não compareceu; não criam, editam, confirmam nem cancelam. Ninguém marca Em andamento: o sistema faz isso sozinho no horário de início de um agendamento confirmado (veja [Agendamentos](endpoints.md#agendamentos)).
+Nos agendamentos, administradores e recepcionistas fazem tudo. Para escolher o profissional de um agendamento, os dois usam [`GET /professionals`](endpoints.md#get-professionals), que lista os profissionais ativos (com `serviceId`, só os que têm a especialidade do serviço); a recepcionista não acessa `/users`. Profissionais veem só os próprios agendamentos e mudam o status deles para Concluído ou Não compareceu; não criam, editam, confirmam nem cancelam. Ninguém marca Em andamento: o sistema faz isso sozinho no horário de início de um agendamento confirmado (veja [Agendamentos](endpoints.md#agendamentos)).
 
 Nas notificações, cada usuário, de qualquer perfil, vê, marca como lida e exclui só as próprias, e recebe só as ligadas ao seu perfil: o profissional, as dos próprios agendamentos; administradores e recepcionistas, os atendimentos concluídos e as faltas marcados pelos profissionais. Ninguém cria notificações pela API: elas são geradas pelo sistema (veja [Notificações](endpoints.md#notificações)).
 
@@ -84,9 +85,9 @@ O [faturamento](endpoints.md#faturamento) (consulta e relatório em PDF) é só 
 
 Um usuário novo não recebe senha. O fluxo é:
 
-1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **72 horas**.
+1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **24 horas**.
 2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token.
-3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **1 hora**, e define uma nova em `POST /auth/reset-password`.
+3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**, e define uma nova em `POST /auth/reset-password`.
 
 Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
 

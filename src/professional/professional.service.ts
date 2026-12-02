@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, asc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import {
   describeRanges,
   findOverlap,
@@ -17,13 +17,21 @@ import {
   defaultShifts,
   professionals,
   professionalSpecialties,
+  services,
   specialties,
+  users,
   workSchedules,
   workTimeRanges,
 } from '../db/schema';
+import { containsIgnoringAccents } from '../db/sql-helpers';
 import { toHHMM } from '../default-shift/dto/default-shift-response.dto';
+import type { ListProfessionalsQueryDto } from './dto/list-professionals-query.dto';
 import type { CreateProfessionalDto, UpdateProfessionalDto } from './dto/professional-input.dto';
-import type { ProfessionalResponseDto, WorkScheduleDayDto } from './dto/professional-response.dto';
+import type {
+  ProfessionalListItemDto,
+  ProfessionalResponseDto,
+  WorkScheduleDayDto,
+} from './dto/professional-response.dto';
 import type { SetWorkTimeRangesDto } from './dto/work-time-ranges.dto';
 import { assertNoAppointmentsOutside } from './schedule-conflicts';
 import { workDayHours } from './work-day-hours';
@@ -135,6 +143,57 @@ export class ProfessionalService {
       );
     }
     return result;
+  }
+
+  /**
+   * Active professionals, by name, for booking (CSU10, RF19-NF02): with serviceId, only those
+   * with the specialty the service requires (RN06). An unknown service answers 400, like the
+   * booking itself.
+   */
+  async list(query: ListProfessionalsQueryDto): Promise<ProfessionalListItemDto[]> {
+    const specialtyIds = query.specialtyId ? [query.specialtyId] : [];
+    if (query.serviceId) {
+      const [service] = await this.db
+        .select({ specialtyId: services.specialtyId })
+        .from(services)
+        .where(eq(services.id, query.serviceId))
+        .limit(1);
+      if (!service) throw new BadRequestException('O serviço informado não existe');
+      specialtyIds.push(service.specialtyId);
+    }
+
+    const conditions: (SQL | undefined)[] = [
+      eq(users.active, true),
+      eq(users.role, 'PROFESSIONAL'),
+      query.search ? containsIgnoringAccents(users.name, query.search) : undefined,
+      // Every specialty asked for (the service's and specialtyId's), not just one of them
+      ...specialtyIds.map(
+        (specialtyId) =>
+          sql`${professionals.id} in (select ${professionalSpecialties.professionalId} from ${professionalSpecialties} where ${professionalSpecialties.specialtyId} = ${specialtyId})`,
+      ),
+    ];
+    const rows = await this.db
+      .select({ userId: users.id, name: users.name })
+      .from(professionals)
+      .innerJoin(users, eq(professionals.userId, users.id))
+      .where(and(...conditions))
+      .orderBy(asc(users.name), asc(users.id));
+
+    const profiles = await this.findByUserIds(rows.map((row) => row.userId));
+    return rows.flatMap(({ userId, name }) => {
+      const profile = profiles.get(userId);
+      if (!profile) return [];
+      return [
+        {
+          id: profile.id,
+          userId,
+          name,
+          specialties: profile.specialties,
+          workDays: profile.workDays,
+          workSchedule: profile.workSchedule,
+        },
+      ];
+    });
   }
 
   /** Every specialty sent must exist (400 otherwise). Call it before opening the transaction. */
