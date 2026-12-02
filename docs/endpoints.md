@@ -19,7 +19,7 @@ Referência de todas as rotas, com parâmetros, exemplos de requisição e respo
 | [Jornada de trabalho](#jornada-de-trabalho) | [`GET /professionals/me/work-schedule`](#get-professionalsmework-schedule)<br>[`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek) |
 | [Serviços](#serviços)                      | [`POST /services`](#post-services)<br>[`GET /services`](#get-services)<br>[`GET /services/:id`](#get-servicesid)<br>[`PATCH /services/:id`](#patch-servicesid)<br>[`DELETE /services/:id`](#delete-servicesid)                                                                                                  |
 | [Agendamentos](#agendamentos)              | [`POST /appointments`](#post-appointments)<br>[`GET /appointments`](#get-appointments)<br>[`GET /appointments/available-slots`](#get-appointmentsavailable-slots)<br>[`GET /appointments/:id`](#get-appointmentsid)<br>[`PATCH /appointments/:id`](#patch-appointmentsid)<br>[`PATCH /appointments/:id/status`](#patch-appointmentsidstatus)                                               |
-| [Notificações](#notificações)              | [`GET /notifications`](#get-notifications)<br>[`GET /notifications/unread-count`](#get-notificationsunread-count)<br>[`PATCH /notifications/:id/read`](#patch-notificationsidread)<br>[`PATCH /notifications/read-all`](#patch-notificationsread-all)<br>[`DELETE /notifications/:id`](#delete-notificationsid) |
+| [Notificações](#notificações)              | [`GET /notifications`](#get-notifications)<br>[`GET /notifications/unread-count`](#get-notificationsunread-count)<br>[`PATCH /notifications/:id/read`](#patch-notificationsidread)<br>[`PATCH /notifications/read-all`](#patch-notificationsread-all) |
 | [Auditoria](#auditoria)                    | [`GET /audit-logs`](#get-audit-logs)                                                                                                                                                                                                                                                                            |
 | [Faturamento](#faturamento)                | [`GET /billing`](#get-billing)<br>[`GET /billing/report`](#get-billingreport)                                                                                                                                                                                                                                   |
 
@@ -2369,7 +2369,7 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 
 ### Notificações
 
-Avisos para o usuário logado, criados **pela própria API** quando algo acontece. Não há rota para criar notificações. Todas as rotas de `/notifications` exigem autenticação e valem para qualquer perfil, mas cada usuário só vê, marca e exclui **as próprias**: notificações de outra pessoa respondem `404`.
+Avisos para o usuário logado, criados **pela própria API** quando algo acontece. Não há rota para criar notificações. Todas as rotas de `/notifications` exigem autenticação e valem para qualquer perfil, mas cada usuário só vê e marca **as próprias**: notificações de outra pessoa respondem `404`. Notificações **não são excluídas**: marcar como lida não remove a notificação, que continua na listagem completa.
 
 Cada usuário recebe só as notificações ligadas ao seu perfil e às suas atividades: o profissional, as dos próprios agendamentos; administradores e recepcionistas, as ações dos profissionais.
 
@@ -2520,32 +2520,6 @@ curl -X PATCH http://localhost:3000/notifications/read-all \
 
 ---
 
-#### `DELETE /notifications/:id`
-
-Exclui uma notificação do usuário logado.
-
-**Parâmetros de rota:**
-
-| Parâmetro | Tipo | Descrição         |
-| --------- | ---- | ----------------- |
-| `id`      | UUID | ID da notificação |
-
-```bash
-curl -X DELETE http://localhost:3000/notifications/6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-```
-
-**Resposta `204 No Content`:** sem corpo.
-
-**Erros:**
-
-| Status | Quando                                           |
-| ------ | ------------------------------------------------ |
-| `400`  | ID inválido                                      |
-| `404`  | Notificação não encontrada (ou de outro usuário) |
-
----
-
 ### Auditoria
 
 Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN` consulta (os demais recebem `403`). Os registros **não podem ser criados, editados nem excluídos pela API**.
@@ -2574,7 +2548,7 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 - Num login com e-mail não cadastrado, não há usuário: `user.id` e `user.role` vêm `null` e `user.email` traz o e-mail digitado.
 - Cada registro guarda o nome, o e-mail e o perfil (`ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`) do usuário **no momento da ação**: mudar o perfil do usuário depois não altera os registros antigos. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
 - Registros gravados antes de o perfil passar a ser guardado receberam o perfil que o usuário tinha na atualização da API; os de usuários já excluídos ficaram com `user.role` `null`.
-- Marcar notificações como lidas e excluí-las não é auditado (é a caixa de entrada pessoal de cada usuário).
+- Marcar notificações como lidas não é auditado (é a caixa de entrada pessoal de cada usuário).
 - Cada alteração e o seu registro são gravados **juntos, na mesma transação**: se o registro não puder ser gravado, a alteração é desfeita e a requisição responde `500` (nada fica salvo pela metade, então tentar de novo é seguro). O mesmo vale para o início automático e para o relatório do faturamento, que só é entregue se o registro for gravado.
 - Os registros de **acesso** (módulo `Autenticação`) são a exceção: uma falha ao gravá-los nunca impede o login, o logout ou a troca de senha, e fica só no log da API.
 
