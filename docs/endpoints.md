@@ -1100,7 +1100,12 @@ curl "http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74/histo
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-**Resposta `200 OK`:** os agendamentos no mesmo formato de [`GET /appointments`](#get-appointments), todos com `"status": "COMPLETED"`:
+**Resposta `200 OK`:** os agendamentos no mesmo formato de [`GET /appointments`](#get-appointments), todos com `"status": "COMPLETED"`, e um resumo (`summary`) de **todo** o histórico, não só da página:
+
+| Campo                | Tipo   | Descrição                                                                |
+| -------------------- | ------ | ------------------------------------------------------------------------ |
+| `summary.total`      | número | Total de atendimentos concluídos do cliente                              |
+| `summary.totalValue` | número | Soma dos valores (`price`) desses atendimentos, com 2 casas decimais     |
 
 ```json
 {
@@ -1119,11 +1124,12 @@ curl "http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74/histo
       "notes": null
     }
   ],
-  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 },
+  "summary": { "total": 1, "totalValue": 250 }
 }
 ```
 
-Cliente sem atendimentos concluídos: `"data": []` e `"total": 0`.
+Cliente sem atendimentos concluídos: `"data": []`, `"total": 0` e `"summary": { "total": 0, "totalValue": 0 }`.
 
 **Erros:**
 
@@ -2247,7 +2253,7 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | A data e o horário não passaram (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) | `400` `"Não é possível agendar em uma data ou horário que já passou"` |
 | O profissional está livre durante toda a duração do serviço                                                  | `409` `"O profissional já tem um agendamento nesse horário"`          |
 
-> **Horário da jornada:** valem as [faixas de horário](#jornada-de-trabalho) que o profissional cadastrou para o dia ou, sem elas, o horário do [turno padrão](#turnos-padrão) do dia. O atendimento precisa caber inteiro em **uma** faixa: pode começar exatamente quando a faixa começa e terminar exatamente quando ela termina (ex.: na faixa das 08:00 às 18:00, um serviço de 120 minutos pode começar até as 16:00), mas não pode atravessar o intervalo entre duas faixas (com 08:00–12:00 e 13:00–18:00, um serviço de 120 minutos às 11:00 é recusado). A mensagem de erro traz as faixas daquele dia. Para oferecer só horários válidos, use [`GET /appointments/available-slots`](#get-appointmentsavailable-slots). Do outro lado, a jornada não pode mudar de um jeito que deixe agendamentos futuros de fora: editar o horário de um [turno padrão](#patch-default-shiftsid), trocar o turno, retirar um dia do profissional ([`PATCH /users/:id`](#patch-usersid)) ou mudar as faixas do dia ([`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek)) é recusado com `409` enquanto houver agendamentos `SCHEDULED` ou `CONFIRMED` afetados.
+> **Horário da jornada:** valem as [faixas de horário](#jornada-de-trabalho) que o profissional cadastrou para o dia ou, sem elas, o horário do [turno padrão](#turnos-padrão) do dia. O atendimento precisa caber inteiro em **uma** faixa: pode começar exatamente quando a faixa começa e terminar exatamente quando ela termina (ex.: na faixa das 08:00 às 18:00, um serviço de 120 minutos pode começar até as 16:00), mas não pode atravessar o intervalo entre duas faixas (com 08:00–12:00 e 13:00–18:00, um serviço de 120 minutos às 11:00 é recusado). A mensagem de erro traz as faixas daquele dia. Para oferecer só horários válidos, use os itens com `available: true` de [`GET /appointments/available-slots`](#get-appointmentsavailable-slots). Do outro lado, a jornada não pode mudar de um jeito que deixe agendamentos futuros de fora: editar o horário de um [turno padrão](#patch-default-shiftsid), trocar o turno, retirar um dia do profissional ([`PATCH /users/:id`](#patch-usersid)) ou mudar as faixas do dia ([`PUT /professionals/me/work-schedule/:dayOfWeek`](#put-professionalsmework-scheduledayofweek)) é recusado com `409` enquanto houver agendamentos `SCHEDULED` ou `CONFIRMED` afetados.
 
 > O conflito de horários é garantido também pelo banco de dados: mesmo com duas recepcionistas agendando ao mesmo tempo, só um agendamento fica. Agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda, e um atendimento pode começar exatamente quando o anterior termina.
 
@@ -2408,16 +2414,18 @@ curl "http://localhost:3000/appointments?date=2026-11-20&professionalId=d5a1c9e2
 
 #### `GET /appointments/available-slots`
 
-Lista os horários livres para agendar um serviço com um profissional em um dia. Qualquer perfil autenticado; profissionais veem só os próprios horários (o `professionalId` enviado é ignorado).
+Lista os horários para agendar um serviço com um profissional em um dia, indicando quais estão livres e quais estão indisponíveis. Qualquer perfil autenticado; profissionais veem só os próprios horários (o `professionalId` enviado é ignorado).
 
 **Como os horários são calculados:**
 
 - Os candidatos vão **de 30 em 30 minutos a partir do início de cada faixa** de horário do profissional no dia (as [faixas próprias](#jornada-de-trabalho) ou, sem elas, o turno padrão). Com as faixas 08:00–12:00 e 13:00–18:00: 08:00, 08:30, 09:00... e 13:00, 13:30... Uma faixa que começa às 09:15 dá 09:15, 09:45...
-- Um horário só entra quando o serviço inteiro **cabe na mesma faixa** (um serviço de 60 minutos na faixa 08:00–12:00 vai até as 11:00) e **não conflita** com outro agendamento ativo do profissional (agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda).
-- Horários que **já passaram** (no fuso do salão) ficam de fora; para uma data passada, a lista vem vazia.
+- Um horário só entra na lista quando o serviço inteiro **cabe na mesma faixa** (um serviço de 60 minutos na faixa 08:00–12:00 vai até as 11:00).
+- Todos esses horários são retornados, inclusive os ocupados, para que a tela os mostre como indisponíveis em vez de escondê-los (RF19-NF04). Cada um traz `available`:
+  - `false` quando **conflita** com outro agendamento ativo do profissional (agendamentos `CANCELED` e `NO_SHOW` não ocupam a agenda) ou **já passou** (no fuso do salão; para uma data passada, todos vêm com `false`);
+  - `true` nos demais.
 - Num dia em que o profissional **não atende**, a resposta é `200` com `workDay: false` e listas vazias.
 
-Os horários seguem as mesmas [regras do agendamento](#agendamentos): um horário da lista pode ser enviado direto em [`POST /appointments`](#post-appointments) (a não ser que outra pessoa agende antes, o que responde `409`).
+Os horários seguem as mesmas [regras do agendamento](#agendamentos): um horário com `available: true` pode ser enviado direto em [`POST /appointments`](#post-appointments) (a não ser que outra pessoa agende antes, o que responde `409`).
 
 **Parâmetros de query:**
 
@@ -2435,6 +2443,8 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
 
 **Resposta `200 OK`:** o Kenji atende com as faixas 08:00–12:00 e 13:00–18:00 e já tem a coloração da Mariana às 14:00 (até 16:00). O serviço tem 120 minutos:
 
+<!-- PENDENTE: confirmar este exemplo com uma chamada real à API (campo available, RF19-NF04) -->
+
 ```json
 {
   "date": "2026-11-20",
@@ -2447,12 +2457,18 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
     { "startTime": "13:00", "endTime": "18:00" }
   ],
   "slots": [
-    { "startTime": "08:00", "endTime": "10:00" },
-    { "startTime": "08:30", "endTime": "10:30" },
-    { "startTime": "09:00", "endTime": "11:00" },
-    { "startTime": "09:30", "endTime": "11:30" },
-    { "startTime": "10:00", "endTime": "12:00" },
-    { "startTime": "16:00", "endTime": "18:00" }
+    { "startTime": "08:00", "endTime": "10:00", "available": true },
+    { "startTime": "08:30", "endTime": "10:30", "available": true },
+    { "startTime": "09:00", "endTime": "11:00", "available": true },
+    { "startTime": "09:30", "endTime": "11:30", "available": true },
+    { "startTime": "10:00", "endTime": "12:00", "available": true },
+    { "startTime": "13:00", "endTime": "15:00", "available": false },
+    { "startTime": "13:30", "endTime": "15:30", "available": false },
+    { "startTime": "14:00", "endTime": "16:00", "available": false },
+    { "startTime": "14:30", "endTime": "16:30", "available": false },
+    { "startTime": "15:00", "endTime": "17:00", "available": false },
+    { "startTime": "15:30", "endTime": "17:30", "available": false },
+    { "startTime": "16:00", "endTime": "18:00", "available": true }
   ]
 }
 ```
@@ -2462,7 +2478,7 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
 | `durationMinutes` | inteiro | Duração do serviço, em minutos                                                              |
 | `workDay`         | boolean | `false` quando o profissional não atende neste dia da semana (as listas vêm vazias)        |
 | `timeRanges`      | lista   | Faixas de horário do profissional no dia, em ordem                                          |
-| `slots`           | lista   | Horários livres, em ordem: `startTime` e `endTime` (início + duração do serviço), `HH:MM` |
+| `slots`           | lista   | Horários em ordem: `startTime` e `endTime` (início + duração do serviço), `HH:MM`, e `available` (`false` quando ocupado ou já passou) |
 
 **Erros:**
 
@@ -3018,7 +3034,7 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 
-`GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo. Veja [`GET /customers/:id/history`](#get-customersidhistory).
+`GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo; o `summary` soma todo o histórico, independente da página. Veja [`GET /customers/:id/history`](#get-customersidhistory).
 
 `GET /users` não é paginado e retorna todos os usuários.
 

@@ -5,10 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, like, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
-import type { AppointmentListResponseDto } from '../appointment/dto/appointment-response.dto';
 import type { SessionUser } from '../auth/types/jwt-payload';
+import { roundMoney } from '../billing/billing-period';
 import { deletionBlockedMessage } from '../common/deletion-blockers';
 import { paginationMeta, type PaginationQueryDto } from '../common/dto/pagination.dto';
 import { addMinutes, toHHMM } from '../common/time';
@@ -20,6 +20,7 @@ import { appointments, customers, professionals, services, users } from '../db/s
 import { containsIgnoringAccents } from '../db/sql-helpers';
 import type { Customer } from '../db/schema';
 import { CreateCustomerDto } from './dto/create-customer.dto';
+import type { CustomerHistoryResponseDto } from './dto/customer-history-response.dto';
 import {
   CustomerListResponseDto,
   CustomerResponseDto,
@@ -155,17 +156,25 @@ export class CustomerService {
    * RN08: the customer's history, made only of COMPLETED appointments, newest first. The other
    * statuses aren't history. Whoever can see the customer (RN07) sees their whole history, with
    * every professional (product decision); a customer the user can't see answers 404.
+   * RF11: the summary has the count and the sum of the prices of the whole history.
    */
   async history(
     id: string,
     { page, limit }: PaginationQueryDto,
     user: SessionUser,
-  ): Promise<AppointmentListResponseDto> {
+  ): Promise<CustomerHistoryResponseDto> {
     await this.findOne(id, user);
 
     const where = and(eq(appointments.customerId, id), eq(appointments.status, 'COMPLETED'));
-    const [total, rows] = await Promise.all([
-      this.db.$count(appointments, where),
+    const [[totals], rows] = await Promise.all([
+      this.db
+        .select({
+          total: sql<number>`count(*)::int`,
+          // text keeps numeric precision until rounded
+          totalValue: sql<string>`coalesce(sum(${appointments.price}), 0)::text`,
+        })
+        .from(appointments)
+        .where(where),
       this.db
         .select({
           id: appointments.id,
@@ -190,12 +199,14 @@ export class CustomerService {
         .offset((page - 1) * limit),
     ]);
 
+    const total = totals?.total ?? 0;
     return {
       data: rows.map((row) => {
         const startTime = toHHMM(row.startTime);
         return { ...row, startTime, endTime: addMinutes(startTime, row.durationMinutes) };
       }),
       meta: paginationMeta(page, limit, total),
+      summary: { total, totalValue: roundMoney(Number(totals?.totalValue ?? 0)) },
     };
   }
 

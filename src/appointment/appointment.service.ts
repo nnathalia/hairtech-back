@@ -358,9 +358,10 @@ export class AppointmentService {
 
   /**
    * RN37: the times a service can be booked with a professional on a day. Candidates go every
-   * 30 minutes from the start of each of the day's ranges; a time is offered when the whole
-   * service fits in that range, doesn't overlap an active appointment and hasn't passed yet.
-   * A day the professional doesn't work has no slots. Professionals see only their own.
+   * 30 minutes from the start of each of the day's ranges where the whole service fits in that
+   * range. RF19-NF04: all of them are returned; `available` is false when the time overlaps an
+   * active appointment or has already passed, so the screen shows it as taken instead of hiding
+   * it. A day the professional doesn't work has no slots. Professionals see only their own.
    */
   async availableSlots(
     query: AvailableSlotsQueryDto,
@@ -400,15 +401,18 @@ export class AppointmentService {
     });
 
     const now = this.now();
-    const slots = candidateSlots(hours.ranges, durationMinutes)
-      .filter((start) => `${query.date} ${start}` >= `${now.date} ${now.time}`)
-      .filter((start) => {
-        const from = minutesOfDay(start);
-        const to = from + durationMinutes;
-        // Overlap test with "[)" ends, like the appointments_no_overlap constraint
-        return !taken.some((t) => from < t.end && t.start < to);
-      })
-      .map((start) => ({ startTime: start, endTime: addMinutes(start, durationMinutes) }));
+    const slots = candidateSlots(hours.ranges, durationMinutes).map((start) => {
+      const from = minutesOfDay(start);
+      const to = from + durationMinutes;
+      const passed = `${query.date} ${start}` < `${now.date} ${now.time}`;
+      // Overlap test with "[)" ends, like the appointments_no_overlap constraint
+      const busy = taken.some((t) => from < t.end && t.start < to);
+      return {
+        startTime: start,
+        endTime: addMinutes(start, durationMinutes),
+        available: !passed && !busy,
+      };
+    });
 
     return {
       ...empty,
