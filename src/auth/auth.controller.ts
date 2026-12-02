@@ -93,7 +93,8 @@ export class AuthController {
   @ApiOperation({
     summary: 'Alterar a própria senha',
     description:
-      'O usuário logado troca a própria senha informando a atual. A sessão atual continua: a ' +
+      'O usuário logado troca a própria senha informando a atual e a nova duas vezes ' +
+      '(newPassword e confirmNewPassword, que precisam ser iguais). A sessão atual continua: a ' +
       'resposta traz um novo token, que substitui o antigo (o antigo deixa de valer) e expira ' +
       'quando o antigo expiraria. As outras sessões do usuário são encerradas, e os tokens ' +
       'pendentes de primeiro acesso e de recuperação de senha deixam de valer. Qualquer ' +
@@ -102,7 +103,8 @@ export class AuthController {
   @ApiOkResponse({ type: ChangePasswordResponseDto, description: 'Senha alterada' })
   @ApiBadRequestResponse({
     description:
-      'Campos inválidos, nova senha fora das regras, senha atual incorreta ou nova senha igual à atual',
+      'Campos inválidos, nova senha fora das regras, confirmação diferente da nova senha ' +
+      '("As senhas não conferem"), senha atual incorreta ou nova senha igual à atual',
   })
   @ApiUnauthorizedResponse({
     description: 'Token ausente, inválido ou expirado, sessão encerrada, ou usuário inativo',
@@ -121,10 +123,16 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Primeiro acesso',
-    description: 'Define a senha usando o token de primeiro acesso.',
+    description:
+      'Define a senha usando o token de primeiro acesso. A senha é enviada duas vezes ' +
+      '(password e confirmPassword) e as duas precisam ser iguais.',
   })
   @ApiNoContentResponse({ description: 'Senha definida' })
-  @ApiBadRequestResponse({ description: 'Token inválido ou expirado' })
+  @ApiBadRequestResponse({
+    description:
+      'Token inválido ou expirado, senha fora das regras ou confirmação diferente da senha ' +
+      '("As senhas não conferem")',
+  })
   firstAccess(@Body() dto: CreatePasswordDto): Promise<void> {
     return this.authService.setPassword(dto, 'FIRST_ACCESS');
   }
@@ -154,10 +162,16 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Redefinir senha',
-    description: 'Define uma nova senha usando o token de recuperação.',
+    description:
+      'Define uma nova senha usando o token de recuperação. A senha é enviada duas vezes ' +
+      '(password e confirmPassword) e as duas precisam ser iguais.',
   })
   @ApiNoContentResponse({ description: 'Senha redefinida' })
-  @ApiBadRequestResponse({ description: 'Token inválido ou expirado' })
+  @ApiBadRequestResponse({
+    description:
+      'Token inválido ou expirado, senha fora das regras ou confirmação diferente da senha ' +
+      '("As senhas não conferem")',
+  })
   resetPassword(@Body() dto: CreatePasswordDto): Promise<void> {
     return this.authService.setPassword(dto, 'PASSWORD_RESET');
   }

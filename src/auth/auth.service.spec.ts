@@ -201,7 +201,7 @@ describe('AuthService', () => {
 
     it('ends the lock when the password is reset through the e-mail link', async () => {
       await service.setPassword(
-        { token: 'a'.repeat(64), password: 'Tesoura2027' },
+        { token: 'a'.repeat(64), password: 'Tesoura2027', confirmPassword: 'Tesoura2027' },
         'PASSWORD_RESET',
       );
       expect(clear).toHaveBeenCalledWith(ANA.email);
@@ -223,6 +223,7 @@ describe('AuthService', () => {
       await service.changePassword(session, {
         currentPassword: PASSWORD,
         newPassword: 'Tesoura2027',
+        confirmNewPassword: 'Tesoura2027',
       });
 
       // updatePassword bumps session_version: tokens issued before stop working
@@ -247,7 +248,11 @@ describe('AuthService', () => {
 
       const result = await service.changePassword(
         { ...session, exp: inOneHour },
-        { currentPassword: PASSWORD, newPassword: 'Tesoura2027' },
+        {
+          currentPassword: PASSWORD,
+          newPassword: 'Tesoura2027',
+          confirmNewPassword: 'Tesoura2027',
+        },
       );
 
       const claims = jwt.decode<{ sub: string; sessionVersion: number; jti: string; exp: number }>(
@@ -268,6 +273,7 @@ describe('AuthService', () => {
         service.changePassword(session, {
           currentPassword: 'Errada123',
           newPassword: 'Tesoura2027',
+          confirmNewPassword: 'Tesoura2027',
         }),
       ).rejects.toThrow(new BadRequestException('Senha atual incorreta'));
       expect(updatePassword).not.toHaveBeenCalled();
@@ -276,7 +282,11 @@ describe('AuthService', () => {
 
     it('requires a new password different from the current one', async () => {
       await expect(
-        service.changePassword(session, { currentPassword: PASSWORD, newPassword: PASSWORD }),
+        service.changePassword(session, {
+          currentPassword: PASSWORD,
+          newPassword: PASSWORD,
+          confirmNewPassword: PASSWORD,
+        }),
       ).rejects.toThrow(new BadRequestException('A nova senha deve ser diferente da atual'));
       expect(updatePassword).not.toHaveBeenCalled();
     });
@@ -285,6 +295,7 @@ describe('AuthService', () => {
       await service.changePassword(session, {
         currentPassword: PASSWORD,
         newPassword: 'Tesoura2027',
+        confirmNewPassword: 'Tesoura2027',
       });
       const calls = JSON.stringify(record.mock.calls);
       expect(calls).not.toContain(PASSWORD);

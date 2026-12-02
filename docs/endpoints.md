@@ -193,7 +193,7 @@ curl -X POST http://localhost:3000/auth/logout \
 
 #### `POST /auth/change-password`
 
-O usuário logado troca a **própria** senha, informando a atual. Qualquer usuário logado, de qualquer perfil.
+O usuário logado troca a **própria** senha, informando a atual e a nova **duas vezes** (`newPassword` e `confirmNewPassword`, que precisam ser iguais). Qualquer usuário logado, de qualquer perfil.
 
 Ao trocar a senha, **a sessão atual continua**, mas com um **token novo**: a resposta traz o novo `accessToken`, e o token antigo deixa de valer na hora. O front-end deve **substituir o token guardado pelo novo** (no mesmo lugar onde guardava o antigo); se continuar usando o antigo, recebe `401` (`"Sessão encerrada. Faça login novamente"`). O token novo expira quando o antigo expiraria, então o "manter conectado" continua valendo.
 
@@ -203,16 +203,17 @@ A [auditoria](#auditoria) registra que a senha foi alterada (ação `Alterar sen
 
 **Body:**
 
-| Campo             | Tipo   | Obrigatório | Descrição                                                                                                |
-| ----------------- | ------ | ----------- | -------------------------------------------------------------------------------------------------------- |
-| `currentPassword` | string | Sim         | Senha atual                                                                                              |
-| `newPassword`     | string | Sim         | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha). Precisa ser diferente da atual |
+| Campo                | Tipo   | Obrigatório | Descrição                                                                                                                                     |
+| -------------------- | ------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `currentPassword`    | string | Sim         | Senha atual                                                                                                                                   |
+| `newPassword`        | string | Sim         | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha). Precisa ser diferente da atual                                    |
+| `confirmNewPassword` | string | Sim         | Confirmação da nova senha: precisa ser exatamente igual a `newPassword` (veja a [confirmação de senha](autenticacao.md#confirmação-de-senha)) |
 
 ```bash
 curl -X POST http://localhost:3000/auth/change-password \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
   -H "Content-Type: application/json" \
-  -d '{"currentPassword": "Cabelo2026", "newPassword": "Tesoura2027"}'
+  -d '{"currentPassword": "Cabelo2026", "newPassword": "Tesoura2027", "confirmNewPassword": "Tesoura2027"}'
 ```
 
 **Resposta `200 OK`:**
@@ -231,41 +232,64 @@ curl -X POST http://localhost:3000/auth/change-password \
 
 **Erros:**
 
-| Status | Quando                                                                                                                                       |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | Campos ausentes ou inválidos, ou nova senha fora das regras (ex.: `"A senha deve ter pelo menos uma letra minúscula"`)                       |
+| Status | Quando                                                                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Campos ausentes ou inválidos, ou nova senha fora das regras (ex.: `"A senha deve ter pelo menos uma letra minúscula"`)                            |
+| `400`  | Confirmação diferente da nova senha (`"As senhas não conferem"`), ou ausente ou vazia (`"A confirmação da nova senha é obrigatória"`)             |
 | `400`  | Senha atual incorreta (`"Senha atual incorreta"`). É `400`, e não `401`, para o front-end não confundir com sessão encerrada e deslogar o usuário |
-| `400`  | Nova senha igual à atual (`"A nova senha deve ser diferente da atual"`)                                                                      |
-| `401`  | Token ausente, inválido ou expirado, sessão encerrada, ou usuário inativo                                                                    |
-| `429`  | Mais de 5 tentativas por minuto                                                                                                              |
+| `400`  | Nova senha igual à atual (`"A nova senha deve ser diferente da atual"`)                                                                           |
+| `401`  | Token ausente, inválido ou expirado, sessão encerrada, ou usuário inativo                                                                         |
+| `429`  | Mais de 5 tentativas por minuto                                                                                                                   |
+
+**Resposta `400 Bad Request`** (confirmação diferente da nova senha):
+
+```json
+{
+  "message": ["As senhas não conferem"],
+  "error": "Bad Request",
+  "statusCode": 400
+}
+```
 
 ---
 
 #### `POST /auth/first-access`
 
-Define a senha no primeiro acesso, usando o token gerado no cadastro. Rota pública.
+Define a senha no primeiro acesso, usando o token gerado no cadastro. A senha é enviada **duas vezes** (`password` e `confirmPassword`, que precisam ser iguais). Rota pública.
 
 **Body:**
 
-| Campo      | Tipo   | Obrigatório | Descrição                                                                  |
-| ---------- | ------ | ----------- | -------------------------------------------------------------------------- |
-| `token`    | string | Sim         | Token de primeiro acesso (64 caracteres hexadecimais)                      |
-| `password` | string | Sim         | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha) |
+| Campo             | Tipo   | Obrigatório | Descrição                                                                                                                             |
+| ----------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`           | string | Sim         | Token de primeiro acesso (64 caracteres hexadecimais)                                                                                 |
+| `password`        | string | Sim         | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha)                                                            |
+| `confirmPassword` | string | Sim         | Confirmação da senha: precisa ser exatamente igual a `password` (veja a [confirmação de senha](autenticacao.md#confirmação-de-senha)) |
 
 ```bash
 curl -X POST http://localhost:3000/auth/first-access \
   -H "Content-Type: application/json" \
-  -d '{"token": "4f8a1c2e9b7d3a6f0e5c8b1d2a9f7e3c6b0d4a8e1f5c9b2d7a3e6f0c8b4d1a2e", "password": "Cabelo@2026"}'
+  -d '{"token": "4f8a1c2e9b7d3a6f0e5c8b1d2a9f7e3c6b0d4a8e1f5c9b2d7a3e6f0c8b4d1a2e", "password": "Cabelo@2026", "confirmPassword": "Cabelo@2026"}'
 ```
 
 **Resposta `204 No Content`:** sem corpo.
 
 **Erros:**
 
-| Status | Quando                                                                                          |
-| ------ | ----------------------------------------------------------------------------------------------- |
-| `400`  | Senha fora das regras, ou token inválido, expirado ou já usado (`"Token inválido ou expirado"`) |
-| `429`  | Mais de 5 tentativas por minuto                                                                 |
+| Status | Quando                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Senha fora das regras, ou token inválido, expirado ou já usado (`"Token inválido ou expirado"`)                             |
+| `400`  | Confirmação diferente da senha (`"As senhas não conferem"`), ou ausente ou vazia (`"A confirmação de senha é obrigatória"`) |
+| `429`  | Mais de 5 tentativas por minuto                                                                                             |
+
+**Resposta `400 Bad Request`** (confirmação diferente da senha):
+
+```json
+{
+  "message": ["As senhas não conferem"],
+  "error": "Bad Request",
+  "statusCode": 400
+}
+```
 
 ---
 
@@ -310,29 +334,31 @@ curl -X POST http://localhost:3000/auth/forgot-password \
 
 #### `POST /auth/reset-password`
 
-Define uma nova senha usando o token de recuperação. Rota pública.
+Define uma nova senha usando o token de recuperação. A senha é enviada **duas vezes** (`password` e `confirmPassword`, que precisam ser iguais). Rota pública.
 
 **Body:**
 
-| Campo      | Tipo   | Obrigatório | Descrição                                                                  |
-| ---------- | ------ | ----------- | -------------------------------------------------------------------------- |
-| `token`    | string | Sim         | Token de recuperação (64 caracteres hexadecimais)                          |
-| `password` | string | Sim         | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha) |
+| Campo             | Tipo   | Obrigatório | Descrição                                                                                                                             |
+| ----------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`           | string | Sim         | Token de recuperação (64 caracteres hexadecimais)                                                                                     |
+| `password`        | string | Sim         | Nova senha, seguindo as [regras de senha](autenticacao.md#regras-de-senha)                                                            |
+| `confirmPassword` | string | Sim         | Confirmação da senha: precisa ser exatamente igual a `password` (veja a [confirmação de senha](autenticacao.md#confirmação-de-senha)) |
 
 ```bash
 curl -X POST http://localhost:3000/auth/reset-password \
   -H "Content-Type: application/json" \
-  -d '{"token": "d2b6f0a4c8e1b5d9f3a7c0e4b8d2f6a1c5e9b3d7f0a4c8e2b6d1f5a9c3e7b0d4", "password": "Tesoura#2027"}'
+  -d '{"token": "d2b6f0a4c8e1b5d9f3a7c0e4b8d2f6a1c5e9b3d7f0a4c8e2b6d1f5a9c3e7b0d4", "password": "Tesoura#2027", "confirmPassword": "Tesoura#2027"}'
 ```
 
 **Resposta `204 No Content`:** sem corpo.
 
 **Erros:**
 
-| Status | Quando                                                         |
-| ------ | -------------------------------------------------------------- |
-| `400`  | Senha fora das regras, ou token inválido, expirado ou já usado |
-| `429`  | Mais de 5 tentativas por minuto                                |
+| Status | Quando                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Senha fora das regras, ou token inválido, expirado ou já usado (`"Token inválido ou expirado"`)                             |
+| `400`  | Confirmação diferente da senha (`"As senhas não conferem"`), ou ausente ou vazia (`"A confirmação de senha é obrigatória"`) |
+| `429`  | Mais de 5 tentativas por minuto                                                                                             |
 
 ---
 
