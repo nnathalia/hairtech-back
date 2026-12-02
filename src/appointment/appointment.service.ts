@@ -30,6 +30,7 @@ import {
   users,
 } from '../db/schema';
 import type { AppointmentStatus } from '../db/schema';
+import { addAuditNote } from '../audit/audit-notes';
 import { AuditService } from '../audit/audit.service';
 import {
   ACTIVE_STATUSES,
@@ -292,6 +293,9 @@ export class AppointmentService {
         'O status do agendamento mudou enquanto era alterado. Tente de novo',
       );
     }
+    // The audit entry already shows the new status (from the response): add the one it had
+    // before (RF23-NF05)
+    addAuditNote(`status anterior: ${STATUS_LABELS[current.status]}`);
     const appointment = await this.findById(id);
     afterCommit(() =>
       this.events.emit(AppointmentEvents.STATUS_CHANGED, {
@@ -349,7 +353,8 @@ export class AppointmentService {
           description:
             `${appointment.customer.name} — ${appointment.service.name}, ` +
             `${appointment.date} ${appointment.startTime} (${appointment.id}) — ` +
-            `novo status: ${STATUS_LABELS.IN_PROGRESS} (automático)`,
+            `novo status: ${STATUS_LABELS.IN_PROGRESS} (automático) — ` +
+            `status anterior: ${STATUS_LABELS.CONFIRMED}`,
         });
       }
       return started.length;

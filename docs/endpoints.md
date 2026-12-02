@@ -2783,7 +2783,7 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 - A descrição traz o registro afetado (nome e id) e **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
   - `"Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações"`
   - `"Kenji Kishimoto (c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c) — campos: E-mail"`
-  - `"Mariana Costa — Coloração completa, 2026-11-20 14:00 (1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f) — novo status: Cancelado"`
+  - `"Mariana Costa — Coloração completa, 2026-11-20 14:00 (1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f) — novo status: Cancelado — status anterior: Confirmado"` (mudanças de status trazem o status novo e o anterior; no início automático, `"novo status: Em andamento (automático) — status anterior: Confirmado"`)
   - `"Segunda-feira: 08:00 às 12:00, 13:00 às 18:00 — campos: Faixas de horário"` (ou `"Segunda-feira: turno padrão (08:00 às 18:00) — ..."` quando o dia volta ao turno)
   - Exclusões trazem só o id: `"ID 2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74"`.
 - Num login com e-mail não cadastrado, não há usuário: `user.id` e `user.role` vêm `null` e `user.email` traz o e-mail digitado.
