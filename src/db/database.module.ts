@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
 import { DRIZZLE, DrizzleDB } from './database.constants';
+import { transactionAware } from './transaction';
 
 @Global()
 @Module({
@@ -15,7 +16,8 @@ import { DRIZZLE, DrizzleDB } from './database.constants';
         const pool = new Pool({
           connectionString: config.getOrThrow<string>('DATABASE_URL'),
         });
-        return drizzle(pool, { schema });
+        // Queries follow the transaction open in the request, if any (see transaction.ts)
+        return transactionAware(drizzle(pool, { schema }));
       },
     },
   ],
