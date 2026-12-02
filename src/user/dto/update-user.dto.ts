@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsOptional, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, ValidateNested } from 'class-validator';
 import { UpdateProfessionalDto } from '../../professional/dto/professional-input.dto';
 import {
   IsPersonName,
@@ -8,6 +8,8 @@ import {
   NAME_MIN_LENGTH,
 } from '../../common/validators/is-person-name.decorator';
 import { EMAIL_MAX_LENGTH, IsValidEmail } from '../../common/validators/is-valid-email.decorator';
+import { userRoleEnum } from '../../db/schema';
+import type { UserRole } from '../../db/schema';
 import { NAME_DESCRIPTION } from './create-user.dto';
 
 /** Every field is optional, but at least one must be sent (checked in UserService.update). */
@@ -41,11 +43,29 @@ export class UpdateUserDto {
   @IsBoolean({ message: 'Status inválido' })
   active?: boolean;
 
+  // RN31: the admin changes the access profile. The rules (own account, appointments,
+  // professional data) are checked in UserService.update.
+  @ApiPropertyOptional({
+    enum: userRoleEnum.enumValues,
+    example: 'PROFESSIONAL',
+    description:
+      'Novo perfil de acesso (RN31). O administrador não pode alterar o próprio perfil. Para ' +
+      'PROFESSIONAL, quem nunca foi profissional precisa enviar professional com specialtyIds ' +
+      'e workDays; quem já foi volta com o perfil profissional anterior (e pode enviar ' +
+      'professional para alterá-lo). Um PROFESSIONAL com agendamentos futuros (Agendado, ' +
+      'Confirmado ou Em andamento) não pode mudar de perfil. A troca encerra as sessões ' +
+      'abertas do usuário.',
+  })
+  @IsOptional()
+  @IsIn(userRoleEnum.enumValues, { message: 'Perfil inválido' })
+  role?: UserRole;
+
   @ApiPropertyOptional({
     type: UpdateProfessionalDto,
     description:
-      'Só para usuários com perfil PROFESSIONAL. Cada lista enviada substitui a atual ' +
-      '(envie pelo menos uma).',
+      'Só quando o perfil final é PROFESSIONAL (o atual, ou o enviado em role). Cada lista ' +
+      'enviada substitui a atual (envie pelo menos uma). Ao mudar o perfil para PROFESSIONAL ' +
+      'sem perfil profissional anterior, specialtyIds e workDays são obrigatórios.',
   })
   @IsOptional()
   @ValidateNested()
