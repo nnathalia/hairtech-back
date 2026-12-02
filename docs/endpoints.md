@@ -1100,7 +1100,12 @@ curl "http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74/histo
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-**Resposta `200 OK`:** os agendamentos no mesmo formato de [`GET /appointments`](#get-appointments), todos com `"status": "COMPLETED"`:
+**Resposta `200 OK`:** os agendamentos no mesmo formato de [`GET /appointments`](#get-appointments), todos com `"status": "COMPLETED"`, e um resumo (`summary`) de **todo** o histórico, não só da página:
+
+| Campo                | Tipo   | Descrição                                                                |
+| -------------------- | ------ | ------------------------------------------------------------------------ |
+| `summary.total`      | número | Total de atendimentos concluídos do cliente                              |
+| `summary.totalValue` | número | Soma dos valores (`price`) desses atendimentos, com 2 casas decimais     |
 
 ```json
 {
@@ -1119,11 +1124,12 @@ curl "http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74/histo
       "notes": null
     }
   ],
-  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 },
+  "summary": { "total": 1, "totalValue": 250 }
 }
 ```
 
-Cliente sem atendimentos concluídos: `"data": []` e `"total": 0`.
+Cliente sem atendimentos concluídos: `"data": []`, `"total": 0` e `"summary": { "total": 0, "totalValue": 0 }`.
 
 **Erros:**
 
@@ -3015,7 +3021,7 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 
-`GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo. Veja [`GET /customers/:id/history`](#get-customersidhistory).
+`GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo; o `summary` soma todo o histórico, independente da página. Veja [`GET /customers/:id/history`](#get-customersidhistory).
 
 `GET /users` não é paginado e retorna todos os usuários.
 
