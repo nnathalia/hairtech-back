@@ -1,8 +1,7 @@
-import { Controller, Delete, Get, HttpCode, HttpStatus, Patch, Query } from '@nestjs/common';
+import { Controller, Get, Patch, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
-  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -24,7 +23,8 @@ import { NotificationService } from './notification.service';
 
 /**
  * Notifications of the logged-in user (any role). Each user only sees and changes their own;
- * other users' notifications answer 404. They are created by the system, not by these routes.
+ * other users' notifications answer 404. They are created by the system, not by these routes,
+ * and are never deleted: reading one keeps it in the full list (RN46).
  */
 @ApiTags('Notificações')
 @ApiBearerAuth()
@@ -83,19 +83,5 @@ export class NotificationController {
     @CurrentUser() user: SessionUser,
   ): Promise<NotificationResponseDto> {
     return this.notificationService.markRead(id, user.sub);
-  }
-
-  @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({
-    summary: 'Excluir notificação',
-    description: 'Exclui uma notificação do usuário logado.',
-  })
-  @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiNoContentResponse({ description: 'Notificação excluída' })
-  @ApiBadRequestResponse({ description: 'ID inválido' })
-  @ApiNotFoundResponse({ description: 'Notificação não encontrada' })
-  remove(@UuidParam() id: string, @CurrentUser() user: SessionUser): Promise<void> {
-    return this.notificationService.remove(id, user.sub);
   }
 }

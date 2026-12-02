@@ -1,15 +1,18 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import 'reflect-metadata';
+import { BadRequestException, ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuditService } from '../audit/audit.service';
+import { ROLES_KEY } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import type { SessionUser } from '../auth/types/jwt-payload';
 import type { DrizzleDB } from '../db/database.constants';
+import { AppointmentController } from './appointment.controller';
 import { AppointmentService } from './appointment.service';
 
 const PRO = '5f2a9c1e-7b3d-4e6a-8c0f-1d2e3f4a5b6c';
 const SERVICE = '8c4d2e6f-1a3b-4c5d-9e7f-0a1b2c3d4e5f';
-const ADMIN = { sub: '3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f', role: 'ADMIN' } as SessionUser;
-const KENJI = { sub: 'c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c', role: 'PROFESSIONAL' } as SessionUser;
 // A Friday
 const DATE = '2026-11-20';
 
@@ -75,10 +78,11 @@ describe('AppointmentService.availableSlots (RN37)', () => {
       ],
     ];
 
-    const result = await service.availableSlots(
-      { professionalId: PRO, serviceId: SERVICE, date: DATE },
-      ADMIN,
-    );
+    const result = await service.availableSlots({
+      professionalId: PRO,
+      serviceId: SERVICE,
+      date: DATE,
+    });
 
     expect(result).toEqual({
       date: DATE,
@@ -108,10 +112,11 @@ describe('AppointmentService.availableSlots (RN37)', () => {
 
   it('uses the default shift when the day has no ranges of its own (RN26)', async () => {
     selects = [...checks(), FRIDAY, [], DEFAULT_SHIFT, []];
-    const result = await service.availableSlots(
-      { professionalId: PRO, serviceId: SERVICE, date: DATE },
-      ADMIN,
-    );
+    const result = await service.availableSlots({
+      professionalId: PRO,
+      serviceId: SERVICE,
+      date: DATE,
+    });
     expect(result.timeRanges).toEqual([
       { startTime: '08:00', endTime: '12:00' },
       { startTime: '13:00', endTime: '18:00' },
@@ -126,10 +131,11 @@ describe('AppointmentService.availableSlots (RN37)', () => {
   it('marks the times that already passed today as unavailable', async () => {
     jest.spyOn(service, 'now').mockReturnValue({ date: DATE, time: '10:10' });
     selects = [...checks(), FRIDAY, LUNCH_BREAK, DEFAULT_SHIFT, []];
-    const result = await service.availableSlots(
-      { professionalId: PRO, serviceId: SERVICE, date: DATE },
-      ADMIN,
-    );
+    const result = await service.availableSlots({
+      professionalId: PRO,
+      serviceId: SERVICE,
+      date: DATE,
+    });
     expect(result.slots[0]).toEqual({ startTime: '08:00', endTime: '09:00', available: false });
     expect(result.slots.find((slot) => slot.available)).toEqual({
       startTime: '10:30',
@@ -140,15 +146,16 @@ describe('AppointmentService.availableSlots (RN37)', () => {
 
   it('has no slots on a day the professional does not work', async () => {
     selects = [...checks(), []];
-    const result = await service.availableSlots(
-      { professionalId: PRO, serviceId: SERVICE, date: DATE },
-      ADMIN,
-    );
+    const result = await service.availableSlots({
+      professionalId: PRO,
+      serviceId: SERVICE,
+      date: DATE,
+    });
     expect(result).toMatchObject({ workDay: false, timeRanges: [], slots: [] });
   });
 
-  it('requires the professional for admins and receptionists', async () => {
-    await expect(service.availableSlots({ serviceId: SERVICE, date: DATE }, ADMIN)).rejects.toThrow(
+  it('requires the professional', async () => {
+    await expect(service.availableSlots({ serviceId: SERVICE, date: DATE })).rejects.toThrow(
       new BadRequestException('Informe o profissional (professionalId)'),
     );
   });
@@ -156,24 +163,33 @@ describe('AppointmentService.availableSlots (RN37)', () => {
   it('applies the booking rules about the service and the professional', async () => {
     selects = [[{ ...SERVICE_ROW[0], active: false }], ACTIVE_PRO];
     await expect(
-      service.availableSlots({ professionalId: PRO, serviceId: SERVICE, date: DATE }, ADMIN),
+      service.availableSlots({ professionalId: PRO, serviceId: SERVICE, date: DATE }),
     ).rejects.toThrow(new BadRequestException('O serviço informado está inativo'));
   });
+});
 
-  it('shows professionals only their own slots', async () => {
-    const other = 'a9c4e2b7-3d5f-4a1e-9b8c-6d2f4a8e1c3b';
-    selects = [[{ id: PRO }], ...checks(), []];
-    const result = await service.availableSlots(
-      { professionalId: other, serviceId: SERVICE, date: DATE },
-      KENJI,
-    );
-    expect(result.professionalId).toBe(PRO);
+describe('GET /appointments/available-slots: who can call it', () => {
+  // The route handler, as Nest reads its metadata
+  const handler: unknown = Object.getOwnPropertyDescriptor(
+    AppointmentController.prototype,
+    'availableSlots',
+  )?.value;
+  const guard = new RolesGuard(new Reflector());
+  /** The guard's answer for a request by `role` to the available-slots route. */
+  const canActivate = (role: SessionUser['role']) =>
+    guard.canActivate({
+      getHandler: () => handler,
+      getClass: () => AppointmentController,
+      switchToHttp: () => ({ getRequest: () => ({ user: { role } }) }),
+    } as unknown as ExecutionContext);
+
+  it('is only for ADMIN and RECEPTIONIST', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, handler as object)).toEqual(['ADMIN', 'RECEPTIONIST']);
   });
 
-  it('answers 404 to a professional without a profile', async () => {
-    selects = [[]];
-    await expect(service.availableSlots({ serviceId: SERVICE, date: DATE }, KENJI)).rejects.toThrow(
-      NotFoundException,
-    );
+  it('lets admins and receptionists through and refuses professionals with 403', () => {
+    expect(canActivate('ADMIN')).toBe(true);
+    expect(canActivate('RECEPTIONIST')).toBe(true);
+    expect(() => canActivate('PROFESSIONAL')).toThrow(ForbiddenException);
   });
 });
