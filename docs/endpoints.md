@@ -2195,7 +2195,7 @@ Em andamento e Não compareceu exigem que o agendamento tenha sido confirmado: u
 
 **Estados finais:** `COMPLETED`, `CANCELED` e `NO_SHOW` não aceitam nenhuma mudança, nem para correção. Antes de chegar a um deles, cada perfil pode mudar o status dentro do que lhe é permitido.
 
-**Início automático:** a cada minuto, todo agendamento `CONFIRMED` cujo horário de início já chegou (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) passa para `IN_PROGRESS`, sem ação de ninguém. A mudança entra na [auditoria](#auditoria) como `Alterar status`, sem usuário e com "(automático)" na descrição. Agendamentos ainda `SCHEDULED` no horário de início continuam `SCHEDULED`.
+**Início automático:** a cada minuto, todo agendamento `CONFIRMED` cujo horário de início já chegou (no fuso do salão, [`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)) passa para `IN_PROGRESS`, sem ação de ninguém. A mudança entra na [auditoria](#auditoria) como `Alterar status`, sem usuário e com "(automático)" na descrição; se a auditoria falhar, nenhum agendamento muda e a próxima execução tenta de novo. Agendamentos ainda `SCHEDULED` no horário de início continuam `SCHEDULED`.
 
 **Início manual:** qualquer perfil (o profissional, só nos próprios agendamentos) também pode passar um agendamento `CONFIRMED` para `IN_PROGRESS` em [`PATCH /appointments/:id/status`](#patch-appointmentsidstatus), **só no dia do agendamento** (no fuso do salão), antes ou depois do horário de início. Serve para começar mais cedo ou para quando o início automático falhar. Em outro dia, a resposta é `400`. Se o sistema iniciar o agendamento ao mesmo tempo, quem chegar depois recebe `409`.
 
@@ -2708,7 +2708,8 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 - Num login com e-mail não cadastrado, não há usuário: `user.id` vem `null` e `user.email` traz o e-mail digitado.
 - Cada registro guarda o nome e o e-mail do usuário **no momento da ação**. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
 - Marcar notificações como lidas e excluí-las não é auditado (é a caixa de entrada pessoal de cada usuário).
-- Se a gravação de um registro falhar, a operação não é desfeita: a falha fica registrada no log da API.
+- Cada alteração e o seu registro são gravados **juntos, na mesma transação**: se o registro não puder ser gravado, a alteração é desfeita e a requisição responde `500` (nada fica salvo pela metade, então tentar de novo é seguro). O mesmo vale para o início automático e para o relatório do faturamento, que só é entregue se o registro for gravado.
+- Os registros de **acesso** (módulo `Autenticação`) são a exceção: uma falha ao gravá-los nunca impede o login, o logout ou a troca de senha, e fica só no log da API.
 
 Os exemplos usam a administradora `admin@exemplo.com` (id `3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f`).
 
