@@ -86,12 +86,12 @@ O [faturamento](endpoints.md#faturamento) (consulta e relatório em PDF) é só 
 Um usuário novo não recebe senha. O fluxo é:
 
 1. O administrador cadastra o usuário em `POST /users`. A API gera um **token de primeiro acesso**, válido por **24 horas**.
-2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token.
-3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**, e define uma nova em `POST /auth/reset-password`.
+2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token e digitando a senha duas vezes (`password` e `confirmPassword`).
+3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**, e define uma nova em `POST /auth/reset-password`, também digitada duas vezes (`password` e `confirmPassword`).
 
 Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Cada e-mail recebe no máximo **1 link de recuperação a cada 5 minutos**; os pedidos feitos antes disso têm a mesma resposta, mas não geram token, e o link já enviado continua valendo (veja [`POST /auth/forgot-password`](endpoints.md#post-authforgot-password)). Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
 
-4. Logado, o usuário pode trocar a própria senha em `POST /auth/change-password`, informando a atual (veja [`POST /auth/change-password`](endpoints.md#post-authchange-password)). Ele continua logado no dispositivo atual, com o token novo que vem na resposta, e as sessões nos outros dispositivos são encerradas.
+4. Logado, o usuário pode trocar a própria senha em `POST /auth/change-password`, informando a atual e a nova duas vezes (`newPassword` e `confirmNewPassword`) (veja [`POST /auth/change-password`](endpoints.md#post-authchange-password)). Ele continua logado no dispositivo atual, com o token novo que vem na resposta, e as sessões nos outros dispositivos são encerradas.
 
 O administrador **não define nem conhece** a senha de ninguém: `PATCH /users/:id` não aceita o campo `password`. A auditoria registra quando uma senha é definida ou trocada, mas nunca guarda a senha.
 
@@ -113,3 +113,19 @@ Após **5 tentativas de login malsucedidas** para o mesmo e-mail em **15 minutos
 - **Sem emojis**
 
 Caracteres especiais e espaços são permitidos, mas não obrigatórios. Exemplos válidos: `Cabelo2026`, `Cabelo@2026`, `Ação#2026`, `Minha Senha 1`.
+
+### Confirmação de senha
+
+Toda rota que **define uma senha nova** exige que ela seja enviada duas vezes, e as duas precisam ser **exatamente iguais** (maiúsculas, minúsculas e espaços contam). A comparação é feita pela API; o front-end pode conferir antes, mas não substitui a validação da API.
+
+| Rota                                                                  | Campo da senha | Campo da confirmação |
+| --------------------------------------------------------------------- | -------------- | -------------------- |
+| [`POST /auth/first-access`](endpoints.md#post-authfirst-access)       | `password`     | `confirmPassword`    |
+| [`POST /auth/reset-password`](endpoints.md#post-authreset-password)   | `password`     | `confirmPassword`    |
+| [`POST /auth/change-password`](endpoints.md#post-authchange-password) | `newPassword`  | `confirmNewPassword` |
+
+- Confirmação diferente da senha: `400` com `"As senhas não conferem"`.
+- Confirmação ausente ou vazia: `400` com `"A confirmação de senha é obrigatória"` (na troca de senha, `"A confirmação da nova senha é obrigatória"`). Se o campo nem for enviado, a lista de erros traz também `"... deve ser um texto"`, como nos outros campos obrigatórios.
+- As [regras de senha](#regras-de-senha) são conferidas no campo da senha, não na confirmação.
+- Na troca de senha, a confirmação se chama `confirmNewPassword` (e não `confirmPassword`) porque confirma a **nova** senha, nunca a atual (`currentPassword`). Um `confirmPassword` enviado nessa rota é descartado, como todo campo que a rota não conhece.
+- O login (`POST /auth/login`) não pede confirmação.
