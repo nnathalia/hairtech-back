@@ -34,8 +34,8 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros
 - Agendamentos que conferem especialidade, dia de atendimento, faixa de horário e conflito de horários do profissional, com fluxo de status (agendado, confirmado, em andamento, concluído, cancelado, não compareceu) e início automático no horário marcado
 - Listagem dos profissionais ativos para administradores e recepcionistas, com filtro pelos que podem executar um serviço (têm a especialidade exigida)
+- Histórico do cliente com os atendimentos concluídos, o total de atendimentos e o valor acumulado
 - Horários disponíveis para agendar, de 30 em 30 minutos a partir do início de cada faixa do profissional, com os ocupados marcados como indisponíveis
-- Histórico do cliente com os atendimentos concluídos
 - Notificações para os profissionais quando seus agendamentos são criados, remarcados, transferidos, confirmados ou cancelados, e para administradores e recepcionistas quando um profissional conclui um atendimento ou marca falta, com contador de não lidas
 - Faturamento sobre os atendimentos concluídos, com comparação com o período anterior, faturamento por semana e por serviço, profissional e categoria, e relatório em PDF (só para o administrador)
 - Auditoria de acessos e de todas as alterações (quem fez o quê e quando), consultada pelo administrador
