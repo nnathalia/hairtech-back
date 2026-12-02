@@ -32,6 +32,9 @@ import { TokenRevocationService } from './token-revocation.service';
 import type { JwtPayload, SessionUser } from './types/jwt-payload';
 import { AuditService, type AuditEntry } from '../audit/audit.service';
 
+/** RF04-NF05: at most one password-reset request per e-mail every this many minutes. */
+export const RESET_REQUEST_INTERVAL_MINUTES = 5;
+
 /** 429 for a locked e-mail (RN43), saying in how many minutes it can try again. */
 export function lockedError(blockedUntil: Date, now = new Date()): HttpException {
   const minutes = Math.max(1, Math.ceil((blockedUntil.getTime() - now.getTime()) / 60_000));
@@ -248,6 +251,24 @@ export class AuthService {
       });
       return response;
     }
+
+    // RF04-NF05: one request per e-mail every 5 minutes, on top of the per-IP limit, so
+    // rotating IPs can't flood one inbox. A request too soon generates nothing, so the link
+    // already sent keeps working, and gets the same response, so it reveals nothing either
+    const tooSoon = await this.accessTokenService.generatedWithin(
+      user.id,
+      'PASSWORD_RESET',
+      RESET_REQUEST_INTERVAL_MINUTES,
+    );
+    if (tooSoon) {
+      this.recordAccess({
+        userId: user.id,
+        action: 'Recuperar senha',
+        description: `Pedido ignorado: menos de ${RESET_REQUEST_INTERVAL_MINUTES} minutos desde o anterior`,
+      });
+      return response;
+    }
+
     this.recordAccess({
       userId: user.id,
       action: 'Recuperar senha',

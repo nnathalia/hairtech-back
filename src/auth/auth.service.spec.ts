@@ -38,6 +38,8 @@ describe('AuthService', () => {
   const updatePassword = jest.fn();
   const revokeAll = jest.fn();
   const consume = jest.fn();
+  const generate = jest.fn();
+  const generatedWithin = jest.fn();
   // Login lock per e-mail (RN43)
   const blockedUntil = jest.fn();
   const recordFailure = jest.fn();
@@ -55,7 +57,7 @@ describe('AuthService', () => {
         updatePassword,
         toResponse: (user: User) => Promise.resolve(toUserResponse(user)),
       } as unknown as UserService,
-      { revokeAll, consume } as unknown as AccessTokenService,
+      { revokeAll, consume, generate, generatedWithin } as unknown as AccessTokenService,
       jwt,
       new ConfigService({ JWT_EXPIRES_IN: DAY, JWT_REMEMBER_EXPIRES_IN: MONTH }),
       { revoke } as unknown as TokenRevocationService,
@@ -71,6 +73,8 @@ describe('AuthService', () => {
     updatePassword.mockReset();
     revokeAll.mockReset();
     consume.mockReset().mockResolvedValue(ANA.id);
+    generate.mockReset().mockResolvedValue('token-de-recuperacao');
+    generatedWithin.mockReset().mockResolvedValue(false);
     blockedUntil.mockReset().mockResolvedValue(null);
     recordFailure.mockReset().mockResolvedValue(null);
     clear.mockReset();
@@ -285,6 +289,42 @@ describe('AuthService', () => {
       const calls = JSON.stringify(record.mock.calls);
       expect(calls).not.toContain(PASSWORD);
       expect(calls).not.toContain('Tesoura2027');
+    });
+  });
+
+  describe('forgotPassword interval per e-mail (RF04-NF05)', () => {
+    const SAME_RESPONSE = {
+      message:
+        'Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha.',
+    };
+
+    it('generates a link when there was no request in the last 5 minutes', async () => {
+      await expect(service.forgotPassword(ANA.email)).resolves.toEqual(SAME_RESPONSE);
+      expect(generatedWithin).toHaveBeenCalledWith(ANA.id, 'PASSWORD_RESET', 5);
+      expect(generate).toHaveBeenCalledWith(ANA.id, 'PASSWORD_RESET');
+    });
+
+    it('ignores a request within 5 minutes: no new link, same response, audited', async () => {
+      generatedWithin.mockResolvedValue(true);
+      await expect(service.forgotPassword(ANA.email)).resolves.toEqual(SAME_RESPONSE);
+      // The link already sent is not invalidated by a new one
+      expect(generate).not.toHaveBeenCalled();
+      expect(audited()).toEqual([
+        expect.objectContaining({
+          userId: ANA.id,
+          action: 'Recuperar senha',
+          description: 'Pedido ignorado: menos de 5 minutos desde o anterior',
+        }),
+      ]);
+    });
+
+    it('does not check the interval for unknown or inactive e-mails', async () => {
+      currentUser = null;
+      await expect(service.forgotPassword('x@exemplo.com')).resolves.toEqual(SAME_RESPONSE);
+      currentUser = { ...ANA, active: false };
+      await expect(service.forgotPassword(ANA.email)).resolves.toEqual(SAME_RESPONSE);
+      expect(generatedWithin).not.toHaveBeenCalled();
+      expect(generate).not.toHaveBeenCalled();
     });
   });
 

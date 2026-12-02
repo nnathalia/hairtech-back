@@ -135,7 +135,10 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Recuperar senha',
-    description: 'Envia o token de recuperação para o e-mail, se ele estiver cadastrado.',
+    description:
+      'Envia o token de recuperação para o e-mail, se ele estiver cadastrado. Cada e-mail ' +
+      'recebe no máximo 1 link a cada 5 minutos; os pedidos antes disso têm a mesma resposta, ' +
+      'sem novo token.',
   })
   @ApiOkResponse({ type: ForgotPasswordResponseDto })
   @ApiBadRequestResponse({ description: 'E-mail em formato inválido' })
