@@ -89,7 +89,7 @@ Um usuário novo não recebe senha. O fluxo é:
 2. O usuário define a própria senha em `POST /auth/first-access`, usando esse token.
 3. Se esquecer a senha, o usuário pede um **token de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**, e define uma nova em `POST /auth/reset-password`.
 
-Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
+Os tokens são de uso único, e pedir um novo token invalida os anteriores do mesmo tipo. Cada e-mail recebe no máximo **1 link de recuperação a cada 5 minutos**; os pedidos feitos antes disso têm a mesma resposta, mas não geram token, e o link já enviado continua valendo (veja [`POST /auth/forgot-password`](endpoints.md#post-authforgot-password)). Definir ou redefinir a senha também [encerra as sessões abertas](#sessões) do usuário.
 
 4. Logado, o usuário pode trocar a própria senha em `POST /auth/change-password`, informando a atual (veja [`POST /auth/change-password`](endpoints.md#post-authchange-password)). Ele continua logado no dispositivo atual, com o token novo que vem na resposta, e as sessões nos outros dispositivos são encerradas.
 

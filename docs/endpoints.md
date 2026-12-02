@@ -275,6 +275,8 @@ Solicita a recuperação de senha. Rota pública.
 
 A resposta é sempre a mesma, exista o e-mail ou não, para não revelar quais e-mails estão cadastrados. Usuários inativos não recebem token.
 
+Cada e-mail recebe no máximo **1 link de recuperação a cada 5 minutos** (RF04-NF05), de qualquer IP. Um pedido feito menos de 5 minutos depois do anterior recebe a mesma resposta (`200 OK`, mesma mensagem), mas não gera um novo token: o link já enviado continua valendo. O pedido ignorado fica registrado na auditoria. Veja [rate limiting](#paginação-filtros-e-rate-limiting).
+
 **Body:**
 
 | Campo   | Tipo   | Obrigatório | Descrição         |
@@ -3030,6 +3032,8 @@ Em erros de validação (`400`), `message` é uma lista com um item por problema
 | Demais rotas                  | 100 requisições/minuto |
 
 Além do limite por IP, o login tem um **bloqueio por e-mail**: após 5 falhas para o mesmo e-mail em 15 minutos, novas tentativas com ele são recusadas com `429` por 15 minutos, de qualquer IP. Esse `429` não traz `Retry-After`; a mensagem diz quantos minutos faltam. Veja [`POST /auth/login`](#post-authlogin).
+
+A recuperação de senha também tem um **limite por e-mail**: no máximo 1 link a cada 5 minutos para o mesmo e-mail, de qualquer IP. Esse limite não responde `429`: os pedidos feitos antes disso recebem a resposta de sempre, sem gerar token, para não revelar quais e-mails estão cadastrados. Veja [`POST /auth/forgot-password`](#post-authforgot-password).
 
 Ao passar do limite, a API responde `429` com o cabeçalho `Retry-After` (em segundos):
 
