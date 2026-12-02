@@ -172,6 +172,77 @@ describe('ProfessionalService', () => {
     });
   });
 
+  describe('list (CSU10, RN06)', () => {
+    const KENJI_PROFILE_ROWS = [
+      [{ id: KENJI_PRO, userId: KENJI_USER }],
+      [{ professionalId: KENJI_PRO, id: COLORISTA, name: 'Colorista' }],
+      [
+        {
+          id: 'row-kenji-mon',
+          professionalId: KENJI_PRO,
+          dayOfWeek: 1,
+          shiftId: INTEGRAL,
+          shiftName: 'Integral',
+          shiftStart: '08:00:00',
+          shiftEnd: '18:00:00',
+        },
+      ],
+      [],
+    ];
+
+    it('returns the active professionals with their profile and name, using professional.id', async () => {
+      selects = [[{ userId: KENJI_USER, name: 'Kenji Kishimoto' }], ...KENJI_PROFILE_ROWS];
+
+      const result = await service.list({});
+
+      expect(result).toEqual([
+        {
+          id: KENJI_PRO,
+          userId: KENJI_USER,
+          name: 'Kenji Kishimoto',
+          specialties: [{ id: COLORISTA, name: 'Colorista' }],
+          workDays: ['MONDAY'],
+          workSchedule: [expect.objectContaining({ dayOfWeek: 'MONDAY', customHours: false })],
+        },
+      ]);
+    });
+
+    it('filters by the specialty the service requires', async () => {
+      const wheres: unknown[] = [];
+      jest.spyOn(db, 'select').mockImplementation(
+        () =>
+          query(
+            () => Promise.resolve(selects.shift() ?? []),
+            (w) => wheres.push(w),
+          ) as never,
+      );
+      selects = [[{ specialtyId: COLORISTA }], []];
+
+      await expect(service.list({ serviceId: 'svc-coloracao' })).resolves.toEqual([]);
+
+      // The service lookup, then the list, filtered by active, role and the service's specialty
+      expect(render(wheres[0]).params).toEqual(['svc-coloracao']);
+      const list = render(wheres[1]);
+      expect(list.params).toEqual(expect.arrayContaining([true, 'PROFESSIONAL', COLORISTA]));
+      expect(list.sql).toContain('"professional_specialties"');
+    });
+
+    it('answers 400 when the service does not exist', async () => {
+      selects = [[]];
+      await expect(service.list({ serviceId: 'svc-inexistente' })).rejects.toThrow(
+        new BadRequestException('O serviço informado não existe'),
+      );
+    });
+
+    it('returns an empty list without querying the profiles when nobody matches', async () => {
+      selects = [[]];
+      const spy = jest.spyOn(db, 'select');
+
+      await expect(service.list({ search: 'ninguem' })).resolves.toEqual([]);
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('assertSpecialtiesExist', () => {
     it('passes when every specialty exists', async () => {
       selects = [[{ id: COLORISTA }, { id: MANICURE }]];

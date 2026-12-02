@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -32,6 +31,9 @@ import { TokenRevocationService } from './token-revocation.service';
 import type { JwtPayload, SessionUser } from './types/jwt-payload';
 import { AuditService, type AuditEntry } from '../audit/audit.service';
 import { outsideTransaction } from '../db/transaction';
+
+/** RF04-NF05: at most one password-reset request per e-mail every this many minutes. */
+export const RESET_REQUEST_INTERVAL_MINUTES = 5;
 
 /** 429 for a locked e-mail (RN43), saying in how many minutes it can try again. */
 export function lockedError(blockedUntil: Date, now = new Date()): HttpException {
@@ -97,9 +99,11 @@ export class AuthService {
 
     const user = await this.userService.findByEmail(dto.email);
 
-    // Same message in both cases so we don't reveal whether the e-mail exists
+    // Unknown e-mail, wrong password and inactive user all get the same 401 and count toward
+    // the lock, so neither the response nor the lock reveals whether the e-mail exists, whether
+    // the password is right or whether the account is inactive. Only the audit log tells them apart
     const passwordMatches = await compare(dto.password, user?.passwordHash ?? this.dummyHash);
-    if (!user || !passwordMatches) {
+    if (!user || !passwordMatches || !user.active) {
       const lockedNow = await this.loginAttempts.recordFailure(dto.email);
       if (lockedNow) {
         this.recordAccess({
@@ -109,25 +113,8 @@ export class AuthService {
           description: `E-mail bloqueado por ${LOGIN_BLOCK_MINUTES} minutos após ${MAX_LOGIN_FAILURES} falhas`,
         });
       }
-      this.recordAccess(
-        user
-          ? { userId: user.id, action: 'Login falhou', description: 'Senha incorreta' }
-          : {
-              userId: null,
-              userEmail: dto.email,
-              action: 'Login falhou',
-              description: 'E-mail não cadastrado',
-            },
-      );
+      this.recordAccess(this.failedLoginEntry(dto.email, user, passwordMatches));
       throw new UnauthorizedException('E-mail ou senha inválidos');
-    }
-    if (!user.active) {
-      this.recordAccess({
-        userId: user.id,
-        action: 'Login recusado',
-        description: 'Usuário inativo',
-      });
-      throw new ForbiddenException('Usuário inativo');
     }
     await this.loginAttempts.clear(dto.email);
 
@@ -144,6 +131,26 @@ export class AuthService {
       description: dto.rememberMe ? 'Login com "manter conectado"' : 'Login',
     });
     return { accessToken, expiresIn, user: await this.userService.toResponse(user) };
+  }
+
+  /** Audit entry for a refused login: the log keeps the real reason the response hides. */
+  private failedLoginEntry(
+    email: string,
+    user: User | undefined | null,
+    passwordMatches: boolean,
+  ): Omit<AuditEntry, 'module'> {
+    if (!user) {
+      return {
+        userId: null,
+        userEmail: email,
+        action: 'Login falhou',
+        description: 'E-mail não cadastrado',
+      };
+    }
+    if (!passwordMatches) {
+      return { userId: user.id, action: 'Login falhou', description: 'Senha incorreta' };
+    }
+    return { userId: user.id, action: 'Login recusado', description: 'Usuário inativo' };
   }
 
   async me(userId: string): Promise<UserResponseDto> {
@@ -252,6 +259,24 @@ export class AuthService {
       });
       return response;
     }
+
+    // RF04-NF05: one request per e-mail every 5 minutes, on top of the per-IP limit, so
+    // rotating IPs can't flood one inbox. A request too soon generates nothing, so the link
+    // already sent keeps working, and gets the same response, so it reveals nothing either
+    const tooSoon = await this.accessTokenService.generatedWithin(
+      user.id,
+      'PASSWORD_RESET',
+      RESET_REQUEST_INTERVAL_MINUTES,
+    );
+    if (tooSoon) {
+      this.recordAccess({
+        userId: user.id,
+        action: 'Recuperar senha',
+        description: `Pedido ignorado: menos de ${RESET_REQUEST_INTERVAL_MINUTES} minutos desde o anterior`,
+      });
+      return response;
+    }
+
     this.recordAccess({
       userId: user.id,
       action: 'Recuperar senha',
