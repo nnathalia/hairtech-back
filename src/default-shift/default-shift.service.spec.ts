@@ -149,15 +149,40 @@ describe('DefaultShiftService', () => {
     });
 
     it('refuses ranges that would leave future appointments outside the schedule (409)', async () => {
-      selects = [[{ date: '2026-12-07', startTime: '12:30:00', total: 3 }]];
-      await expect(
-        service.set({ timeRanges: [range('08:00', '12:00'), range('13:00', '18:00')] }),
-      ).rejects.toThrow(
+      const conflict = (id: string, date: string, startTime: string, professional: string) => ({
+        id,
+        date,
+        startTime,
+        status: 'CONFIRMED',
+        customer: { name: 'Mariana Costa' },
+        service: { name: 'Coloração completa' },
+        professional: { name: professional },
+      });
+      selects = [
+        [
+          conflict('ag-1', '2026-12-07', '12:30:00', 'Kenji Kishimoto'),
+          conflict('ag-2', '2026-12-07', '12:30:00', 'Carla Mendes'),
+          conflict('ag-3', '2026-12-09', '18:00:00', 'Kenji Kishimoto'),
+        ],
+      ];
+      const error = await service
+        .set({ timeRanges: [range('08:00', '12:00'), range('13:00', '18:00')] })
+        .catch((e: unknown) => e);
+      expect(error).toEqual(
         new ConflictException(
           'Existem 3 agendamentos futuros que ficariam fora da jornada do profissional ' +
             '(o primeiro em 07/12/2026 às 12:30). Remarque ou cancele antes de alterar a jornada.',
         ),
       );
+      // RF18-NF06: the body lists them all, each with its professional (the shift is shared)
+      const body = (error as ConflictException).getResponse() as {
+        appointments: { id: string; professional: { name: string } }[];
+      };
+      expect(body.appointments.map((a) => [a.id, a.professional.name])).toEqual([
+        ['ag-1', 'Kenji Kishimoto'],
+        ['ag-2', 'Carla Mendes'],
+        ['ag-3', 'Kenji Kishimoto'],
+      ]);
       expect(ops).toEqual([]);
     });
   });

@@ -951,7 +951,7 @@ Com um agendamento futuro, a mesma troca responde **`409 Conflict`**, com a rela
 | `404`  | Usuário não encontrado                                                                                                                                           |
 | `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
 | `409`  | Dias novos antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de definir os dias de atendimento dos profissionais"`) |
-| `409`  | Dia retirado com agendamentos futuros, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` |
+| `409`  | Dia retirado com agendamentos futuros, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` (com a relação dos agendamentos em `appointments`, veja [Resposta 409 quando a jornada deixaria agendamentos de fora](#resposta-409-quando-a-jornada-deixaria-agendamentos-de-fora)) |
 | `409`  | Profissional com agendamentos futuros sendo inativado, ex.: `"Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes."`, com a relação dos agendamentos em `appointments` (veja abaixo) |
 | `409`  | Profissional com agendamentos futuros mudando de perfil, ex.: `"Este profissional tem 1 agendamento futuro (Agendado, Confirmado ou Em andamento) e não pode deixar o perfil Profissional. Cancele ou transfira esses agendamentos antes."`, também com `appointments` |
 | `409`  | Mudança para `PROFESSIONAL` (sem perfil profissional anterior) antes de configurar o [turno padrão](#turno-padrão) (mesma mensagem dos dias novos) |
@@ -1001,7 +1001,7 @@ curl -X PATCH http://localhost:3000/users/c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c \
 | `customer.name`           | string | Nome do cliente                                            |
 | `service.name`            | string | Nome do serviço                                            |
 
-A lista vem completa (não é paginada), e a contagem da mensagem é sempre igual ao tamanho dela. Os outros `409` desta rota continuam só com `message`, `error` e `statusCode`; verifique se `appointments` existe antes de usá-lo.
+A lista vem completa (não é paginada), e a contagem da mensagem é sempre igual ao tamanho dela. O `409` do dia retirado também traz `appointments`, com o nome do profissional em cada item (veja [Resposta 409 quando a jornada deixaria agendamentos de fora](#resposta-409-quando-a-jornada-deixaria-agendamentos-de-fora)). Os outros `409` desta rota continuam só com `message`, `error` e `statusCode`; verifique se `appointments` existe antes de usá-lo.
 
 > O administrador pode editar o próprio nome e e-mail, mas não pode inativar a própria conta nem alterar o próprio perfil.
 
@@ -1782,7 +1782,44 @@ curl -X PUT http://localhost:3000/default-shift   -H "Authorization: Bearer eyJh
 | `400`  | Faixa que termina antes de começar (`"A faixa 18:00 às 08:00 termina antes de começar. O fim deve ser depois do início"`)                                                                             |
 | `400`  | Faixas sobrepostas (`"As faixas 08:00 às 12:00 e 11:00 às 18:00 se sobrepõem. Uma faixa pode começar quando a anterior termina, mas não antes"`)                                                     |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                                                                                                                               |
-| `409`  | As novas faixas deixariam agendamentos futuros fora da jornada, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 02/12/2026 às 11:00). Remarque ou cancele antes de alterar a jornada."` |
+| `409`  | As novas faixas deixariam agendamentos futuros fora da jornada, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 02/12/2026 às 11:00). Remarque ou cancele antes de alterar a jornada."`, com a relação dos agendamentos em `appointments` (veja [abaixo](#resposta-409-quando-a-jornada-deixaria-agendamentos-de-fora)) |
+
+#### Resposta 409 quando a jornada deixaria agendamentos de fora
+
+Três alterações são recusadas enquanto houver agendamentos futuros (`SCHEDULED` ou `CONFIRMED` que ainda não começaram) que deixariam de caber inteiros numa faixa de horário do profissional: mudar o [turno padrão](#put-default-shift), mudar as [faixas de um dia](#put-professionalsmework-scheduledayofweek) e retirar um dia de atendimento em [`PATCH /users/:id`](#patch-usersid). Nada é alterado. A mensagem diz quantos são e qual é o primeiro, e o campo `appointments` traz **todos**, em ordem de data e horário, para a tela mostrar o que precisa ser remarcado ou cancelado antes.
+
+Exemplo: o Kenji segue o turno padrão de 08:00–12:00 e 13:00–18:00 e tem a coloração da Mariana às 14:00. Mudar o turno padrão para só 08:00–12:00 responde:
+
+```json
+{
+  "message": "Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 18/12/2026 às 14:00). Remarque ou cancele antes de alterar a jornada.",
+  "error": "Conflict",
+  "statusCode": 409,
+  "appointments": [
+    {
+      "id": "1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f",
+      "date": "2026-12-18",
+      "startTime": "14:00",
+      "status": "SCHEDULED",
+      "customer": { "name": "Mariana Costa" },
+      "service": { "name": "Coloração completa" },
+      "professional": { "name": "Kenji Kishimoto" }
+    }
+  ]
+}
+```
+
+| Campo de cada item  | Tipo   | Descrição                                                             |
+| ------------------- | ------ | --------------------------------------------------------------------- |
+| `id`                | UUID   | ID do agendamento                                                     |
+| `date`              | string | `AAAA-MM-DD`                                                          |
+| `startTime`         | string | `HH:MM`                                                               |
+| `status`            | string | `SCHEDULED` ou `CONFIRMED`                                            |
+| `customer.name`     | string | Nome do cliente                                                       |
+| `service.name`      | string | Nome do serviço                                                       |
+| `professional.name` | string | Nome do profissional (no turno padrão, podem ser vários profissionais) |
+
+A lista vem completa (não é paginada), e a contagem da mensagem é sempre igual ao tamanho dela.
 
 ### Profissionais
 
@@ -1866,7 +1903,7 @@ O profissional logado consulta a própria jornada e cadastra as **faixas de hor�
 | Cada faixa termina depois de começar, no mesmo dia (`HH:MM`, 24 horas)                                   | `400` `"A faixa 14:00 às 13:00 termina antes de começar. O fim deve ser depois do início"`                                  |
 | As faixas do dia não se sobrepõem. Uma faixa pode começar exatamente quando a anterior termina          | `400` `"As faixas 08:00 às 12:00 e 11:00 às 13:00 se sobrepõem. Uma faixa pode começar quando a anterior termina, mas não antes"` |
 | No máximo 10 faixas por dia                                                                               | `400` `"Informe no máximo 10 faixas de horário por dia"`                                                                    |
-| Agendamentos futuros (`SCHEDULED` ou `CONFIRMED`) do dia continuam cabendo inteiros em uma das faixas    | `409` `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 14/12/2026 às 13:00). Remarque ou cancele antes de alterar a jornada."` |
+| Agendamentos futuros (`SCHEDULED` ou `CONFIRMED`) do dia continuam cabendo inteiros em uma das faixas    | `409` `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 14/12/2026 às 13:00). Remarque ou cancele antes de alterar a jornada."` (com a relação dos agendamentos em `appointments`, veja [Resposta 409 quando a jornada deixaria agendamentos de fora](#resposta-409-quando-a-jornada-deixaria-agendamentos-de-fora)) |
 
 > A sobreposição também é barrada pelo banco de dados. Um atendimento precisa caber inteiro em **uma** faixa: não pode atravessar o intervalo entre duas (veja as [regras do agendamento](#agendamentos)). Os horários oferecidos para agendar partem do início de cada faixa, de 30 em 30 minutos ([`GET /appointments/available-slots`](#get-appointmentsavailable-slots)).
 

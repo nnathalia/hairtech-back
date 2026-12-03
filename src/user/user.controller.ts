@@ -132,8 +132,8 @@ export class UserController {
       'E-mail já cadastrado, edição simultânea do mesmo usuário, dia retirado com ' +
       'agendamentos futuros, dias novos (ou perfil profissional novo) sem turno padrão ' +
       'configurado, ou profissional com agendamentos futuros sendo inativado ou mudando de ' +
-      'perfil. Só neste último caso o corpo traz também "appointments": a relação desses ' +
-      'agendamentos, em ordem de data e horário.',
+      'perfil. Nesse caso e no do dia retirado, o corpo traz também "appointments": a ' +
+      'relação desses agendamentos, em ordem de data e horário.',
   })
   update(
     @UuidParam() id: string,

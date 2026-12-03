@@ -1,9 +1,19 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, HttpStatus } from '@nestjs/common';
 import { and, asc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { EDITABLE_STATUSES } from '../appointment/appointment-status';
 import { minutesOfDay, type TimeRange } from '../appointment/work-hours';
+import { toHHMM } from '../common/time';
 import type { DrizzleDB } from '../db/database.constants';
-import { appointments, workSchedules, workTimeRanges } from '../db/schema';
+import {
+  appointments,
+  customers,
+  professionals,
+  services,
+  users,
+  workSchedules,
+  workTimeRanges,
+} from '../db/schema';
+import type { ScheduleConflictResponseDto } from './dto/schedule-conflict.dto';
 
 type Reader = Pick<DrizzleDB, 'select'>;
 
@@ -25,7 +35,9 @@ export interface ScheduleChange {
  * Answers 409 when the change would leave future appointments (SCHEDULED or CONFIRMED that
  * haven't started yet) outside the professional's work schedule. With neither `defaultRanges`
  * nor `ranges`, the days leave the schedule and any future appointment conflicts. The message gives
- * how many there are and the first one, so the user can reschedule or cancel them first.
+ * how many there are and the first one, and "appointments" lists all of them (with customer,
+ * service and professional), so the user can reschedule or cancel them first (RF16-NF03,
+ * RF17-NF05, RF18-NF06).
  */
 export async function assertNoAppointmentsOutside(
   db: Reader,
@@ -52,9 +64,13 @@ export async function assertNoAppointmentsOutside(
 
   const rows = await db
     .select({
+      id: appointments.id,
       date: appointments.date,
       startTime: appointments.startTime,
-      total: sql<number>`count(*) over ()`.mapWith(Number),
+      status: appointments.status,
+      customer: { name: customers.name },
+      service: { name: services.name },
+      professional: { name: users.name },
     })
     .from(appointments)
     .innerJoin(
@@ -65,6 +81,10 @@ export async function assertNoAppointmentsOutside(
         eq(workSchedules.dayOfWeek, sql`extract(isodow from ${appointments.date})`),
       ),
     )
+    .innerJoin(customers, eq(customers.id, appointments.customerId))
+    .innerJoin(services, eq(services.id, appointments.serviceId))
+    .innerJoin(professionals, eq(professionals.id, appointments.professionalId))
+    .innerJoin(users, eq(users.id, professionals.userId))
     .where(
       and(
         change.days,
@@ -74,19 +94,24 @@ export async function assertNoAppointmentsOutside(
         outside,
       ),
     )
-    .orderBy(asc(appointments.date), asc(appointments.startTime))
-    .limit(1);
+    .orderBy(asc(appointments.date), asc(appointments.startTime), asc(appointments.id));
 
-  const [first] = rows;
-  if (!first) return;
+  if (!rows.length) return;
+  const conflicts = rows.map((row) => ({ ...row, startTime: toHHMM(row.startTime) }));
+  const [first] = conflicts;
+  const total = conflicts.length;
   const [year, month, day] = first.date.split('-');
   const which =
-    first.total === 1
-      ? 'Existe 1 agendamento futuro'
-      : `Existem ${first.total} agendamentos futuros`;
-  throw new ConflictException(
-    `${which} que ficaria${first.total === 1 ? '' : 'm'} fora da jornada do profissional ` +
-      `(o primeiro em ${day}/${month}/${year} às ${first.startTime.slice(0, 5)}). ` +
+    total === 1 ? 'Existe 1 agendamento futuro' : `Existem ${total} agendamentos futuros`;
+  const body: ScheduleConflictResponseDto = {
+    message:
+      `${which} que ficaria${total === 1 ? '' : 'm'} fora da jornada do profissional ` +
+      `(o primeiro em ${day}/${month}/${year} às ${first.startTime}). ` +
       'Remarque ou cancele antes de alterar a jornada.',
-  );
+    error: 'Conflict',
+    statusCode: HttpStatus.CONFLICT,
+    appointments: conflicts,
+  };
+  // An object body is sent as is, so it repeats the "error" and "statusCode" of the other 409s
+  throw new ConflictException(body);
 }

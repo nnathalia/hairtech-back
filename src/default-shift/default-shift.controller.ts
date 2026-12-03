@@ -14,6 +14,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { DefaultShiftService } from './default-shift.service';
 import { SetDefaultShiftDto } from './dto/default-shift-input.dto';
 import { DefaultShiftResponseDto } from './dto/default-shift-response.dto';
+import { ScheduleConflictResponseDto } from '../professional/dto/schedule-conflict.dto';
 
 /**
  * Settings: only ADMIN can see and change the default shift. Other users still see its ranges
@@ -56,7 +57,10 @@ export class DefaultShiftController {
     description: 'Faixas inválidas, lista vazia, fim antes do início ou faixas sobrepostas',
   })
   @ApiConflictResponse({
-    description: 'As novas faixas deixariam agendamentos futuros fora da jornada',
+    type: ScheduleConflictResponseDto,
+    description:
+      'As novas faixas deixariam agendamentos futuros fora da jornada. O corpo traz em ' +
+      '"appointments" todos esses agendamentos, com o profissional de cada um',
   })
   set(@Body() dto: SetDefaultShiftDto): Promise<DefaultShiftResponseDto> {
     return this.defaultShiftService.set(dto);
