@@ -24,12 +24,25 @@ import type { CustomerHistoryResponseDto } from './dto/customer-history-response
 import {
   CustomerListResponseDto,
   CustomerResponseDto,
+  NO_VISITS,
   toCustomerResponse,
 } from './dto/customer-response.dto';
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 
 const PHONE_IN_USE = 'Telefone já cadastrado para outro cliente';
+
+/** A row of selectWithVisits as the API returns it: no visits when the left join found none. */
+function toResponseWithVisits(row: {
+  customer: Customer;
+  visits: number | null;
+  lastVisit: string | null;
+}): CustomerResponseDto {
+  return toCustomerResponse(row.customer, {
+    visits: row.visits ?? 0,
+    lastVisit: row.lastVisit ?? null,
+  });
+}
 
 @Injectable()
 export class CustomerService {
@@ -55,43 +68,46 @@ export class CustomerService {
   }
 
   /**
-   * Paginated list in alphabetical order, optionally filtered by part of the name or phone.
-   * A professional sees only the customers of their own appointments (RN07).
+   * Paginated list, optionally filtered by part of the name or phone, in alphabetical order or
+   * by last visit (newest first, customers without visits last). Each customer comes with their
+   * visits (RN08: COMPLETED appointments). A professional sees only the customers of their own
+   * appointments (RN07), but the visits count every professional, like the history.
    */
   async findAll(
-    { search, page, limit }: ListCustomersQueryDto,
+    { search, sort, page, limit }: ListCustomersQueryDto,
     user: SessionUser,
   ): Promise<CustomerListResponseDto> {
     const where = and(this.searchCondition(search), this.visibleTo(user));
+    const stats = this.visitStats();
+    const order =
+      sort === 'lastVisit'
+        ? [sql`${stats.lastVisit} desc nulls last`, asc(customers.name), asc(customers.id)]
+        : [asc(customers.name), asc(customers.id)];
 
     const [total, rows] = await Promise.all([
       this.db.$count(customers, where),
-      this.db
-        .select()
-        .from(customers)
+      this.selectWithVisits(stats)
         .where(where)
-        .orderBy(asc(customers.name), asc(customers.id))
+        .orderBy(...order)
         .limit(limit)
         .offset((page - 1) * limit),
     ]);
 
     return {
-      data: rows.map(toCustomerResponse),
+      data: rows.map(toResponseWithVisits),
       meta: paginationMeta(page, limit, total),
     };
   }
 
   /** A professional only sees the customers of their own appointments (404 for the others). */
   async findOne(id: string, user: SessionUser): Promise<CustomerResponseDto> {
-    const [customer] = await this.db
-      .select()
-      .from(customers)
+    const [row] = await this.selectWithVisits(this.visitStats())
       .where(and(eq(customers.id, id), this.visibleTo(user)))
       .limit(1);
-    if (!customer) {
+    if (!row) {
       throw new NotFoundException('Cliente não encontrado');
     }
-    return toCustomerResponse(customer);
+    return toResponseWithVisits(row);
   }
 
   async update(id: string, dto: UpdateCustomerDto): Promise<CustomerResponseDto> {
@@ -119,7 +135,14 @@ export class CustomerService {
     if (!updated) {
       throw new NotFoundException('Cliente não encontrado');
     }
-    return toCustomerResponse(updated);
+    const [stats] = await this.db
+      .select({
+        visits: sql<number>`count(*)::int`,
+        lastVisit: sql<string | null>`max(${appointments.date})::text`,
+      })
+      .from(appointments)
+      .where(and(eq(appointments.customerId, id), eq(appointments.status, 'COMPLETED')));
+    return toCustomerResponse(updated, stats ?? NO_VISITS);
   }
 
   /**
@@ -208,6 +231,32 @@ export class CustomerService {
       meta: paginationMeta(page, limit, total),
       summary: { total, totalValue: roundMoney(Number(totals?.totalValue ?? 0)) },
     };
+  }
+
+  /**
+   * Visits per customer (RN08: COMPLETED appointments): how many and the date of the last one,
+   * as YYYY-MM-DD text. Customers without visits have no row.
+   */
+  private visitStats() {
+    return this.db
+      .select({
+        customerId: appointments.customerId,
+        visits: sql<number>`count(*)::int`.as('visits'),
+        lastVisit: sql<string>`max(${appointments.date})::text`.as('last_visit'),
+      })
+      .from(appointments)
+      .where(eq(appointments.status, 'COMPLETED'))
+      .groupBy(appointments.customerId)
+      .as('visit_stats');
+  }
+
+  /** Customers with their visits; the left join keeps customers without any. */
+  private selectWithVisits(stats: ReturnType<CustomerService['visitStats']>) {
+    return this.db
+      .select({ customer: customers, visits: stats.visits, lastVisit: stats.lastVisit })
+      .from(customers)
+      .leftJoin(stats, eq(stats.customerId, customers.id))
+      .$dynamic();
   }
 
   /**

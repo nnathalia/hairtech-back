@@ -84,7 +84,20 @@ describe('ListCustomersQueryDto', () => {
   it('defaults to page 1 with 20 items', () => {
     const { dto, messages } = check(ListCustomersQueryDto, {});
     expect(messages).toEqual([]);
-    expect(dto).toMatchObject({ page: 1, limit: 20 });
+    expect(dto).toMatchObject({ page: 1, limit: 20, sort: 'name' });
+  });
+
+  it('accepts sorting by name or by last visit', () => {
+    expect(check(ListCustomersQueryDto, { sort: 'name' }).messages).toEqual([]);
+    const { dto, messages } = check(ListCustomersQueryDto, { sort: 'lastVisit' });
+    expect(messages).toEqual([]);
+    expect(dto.sort).toBe('lastVisit');
+  });
+
+  it('rejects an unknown sort', () => {
+    expect(check(ListCustomersQueryDto, { sort: 'visits' }).messages).toContain(
+      'A ordenação deve ser uma destas: name, lastVisit',
+    );
   });
 
   it('converts query string numbers', () => {
