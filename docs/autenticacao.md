@@ -103,6 +103,14 @@ O administrador **não define nem conhece** a senha de ninguém: `PATCH /users/:
 
 Após **5 tentativas de login malsucedidas** para o mesmo e-mail em **15 minutos**, novas tentativas com esse e-mail são recusadas com `429` por **15 minutos**, de qualquer dispositivo ou IP e mesmo com a senha certa. O bloqueio termina sozinho, e a mensagem diz quantos minutos faltam. Um login com sucesso zera a contagem, e definir a senha pelo link de primeiro acesso ou de recuperação encerra o bloqueio. Detalhes em [`POST /auth/login`](endpoints.md#post-authlogin).
 
+### Limite de operações de senha
+
+As senhas são guardadas e conferidas com **bcrypt** (custo 12), pelo pacote nativo `bcrypt`. Cada operação leva cerca de 0,2 s de CPU e roda no pool de threads do Node, fora da thread que atende as outras rotas: logins simultâneos não deixam o resto da API lento. A API define o pool com **16 threads** (variável [`UV_THREADPOOL_SIZE`](configuracao.md#variáveis-de-ambiente)).
+
+Além dos limites por IP e do bloqueio por e-mail, existe um **limite global**: com **32 operações de senha** em andamento ao mesmo tempo, somando todos os usuários e IPs, as próximas são recusadas na hora com `429` e a mensagem `"Muitas operações de senha em andamento. Tente novamente em alguns segundos."`. Assim, um ataque vindo de muitos IPs não faz a fila (e a espera de quem está entrando) crescer sem limite. Esse `429` não conta como falha no [bloqueio de login](#bloqueio-de-login) e não traz `Retry-After`; o front-end pode tentar de novo depois de alguns segundos.
+
+Vale para as rotas que calculam ou conferem senha: `POST /auth/login`, `POST /auth/change-password`, `POST /auth/first-access`, `POST /auth/reset-password` e `POST /users` (que gera a senha provisória). Os números que levaram a esses valores estão no [relatório do teste de carga](relatorio-teste-de-carga.md).
+
 ### Envio dos e-mails
 
 Os links de primeiro acesso e de recuperação são enviados por e-mail (SMTP; veja [configuração de e-mail](configuracao.md#e-mail)). Os links apontam para o front-end, no endereço de [`FRONTEND_URL`](configuracao.md#variáveis-de-ambiente).

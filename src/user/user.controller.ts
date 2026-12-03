@@ -71,6 +71,11 @@ export class UserController {
   @ApiConflictResponse({
     description: 'E-mail já cadastrado, ou profissional cadastrado sem turno padrão configurado',
   })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Muitas requisições do mesmo IP, ou muitas operações de senha em andamento no servidor ' +
+      '(tente de novo em alguns segundos)',
+  })
   create(
     @Body() dto: CreateUserDto,
     @CurrentUser() user: SessionUser,

@@ -9,12 +9,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { hash } from 'bcryptjs';
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { randomBytes } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
-import { BCRYPT_ROUNDS } from '../auth/password/password-policy';
+import { hashPassword } from '../auth/password/password-hasher';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation, pgConstraint } from '../db/pg-errors';
@@ -125,7 +124,7 @@ export class UserService {
     await this.professionalService.assertSpecialtiesExist(dto.professional?.specialtyIds);
 
     // Random password: the user can only sign in after setting their own on first access
-    const passwordHash = await hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
+    const passwordHash = await hashPassword(randomBytes(32).toString('hex'));
 
     const created = await this.saveOrConflict(() =>
       this.db.transaction(async (tx) => {

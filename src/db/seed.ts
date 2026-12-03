@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { hash } from 'bcryptjs';
+import { hash } from 'bcrypt';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';

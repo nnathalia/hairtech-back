@@ -35,8 +35,9 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiTooManyRequestsResponse({
     description:
-      'Muitas tentativas: mais de 5 por minuto do mesmo IP, ou e-mail bloqueado por 15 minutos ' +
-      'após 5 falhas em 15 minutos',
+      'Muitas tentativas: mais de 5 por minuto do mesmo IP, e-mail bloqueado por 15 minutos ' +
+      'após 5 falhas em 15 minutos, ou servidor com muitas operações de senha em andamento ' +
+      '(tente de novo em alguns segundos; não conta como falha)',
   })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -87,7 +88,11 @@ export class AuthController {
 
   @Post('change-password')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Muitas tentativas (tente novamente em 1 minuto), ou muitas operações de senha em ' +
+      'andamento no servidor (tente de novo em alguns segundos)',
+  })
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
@@ -119,7 +124,11 @@ export class AuthController {
   @Public()
   @Post('first-access')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Muitas tentativas (tente novamente em 1 minuto), ou muitas operações de senha em ' +
+      'andamento no servidor (tente de novo em alguns segundos)',
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Primeiro acesso',
@@ -159,7 +168,11 @@ export class AuthController {
   @Public()
   @Post('reset-password')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiTooManyRequestsResponse({ description: 'Muitas tentativas, tente novamente em 1 minuto' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Muitas tentativas (tente novamente em 1 minuto), ou muitas operações de senha em ' +
+      'andamento no servidor (tente de novo em alguns segundos)',
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Redefinir senha',
