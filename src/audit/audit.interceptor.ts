@@ -80,7 +80,7 @@ export class AuditInterceptor implements NestInterceptor {
       );
       return {
         target: normalizeTarget({ id: context.params.id ?? null, name: null }),
-        description: 'registro',
+        description: `${options.action}.`,
       };
     }
   }

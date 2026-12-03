@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -22,7 +32,12 @@ import { UuidParam } from '../common/decorators/uuid-param.decorator';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UserConflictResponseDto } from './dto/upcoming-appointments-conflict.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { CreateUserResponseDto, UserResponseDto } from './dto/user-response.dto';
+import { PaginationQueryDto } from '../common/dto/pagination.dto';
+import {
+  CreateUserResponseDto,
+  UserListResponseDto,
+  UserResponseDto,
+} from './dto/user-response.dto';
 import { UserService } from './user.service';
 import { Audit } from '../audit/audit.decorator';
 
@@ -70,7 +85,12 @@ export class UserController {
 
   @Post(':id/first-access-link')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @Audit({ module: 'Usuários', action: 'Reenviar primeiro acesso', kind: 'update' })
+  @Audit({
+    module: 'Usuários',
+    action: 'Reenviar primeiro acesso',
+    kind: 'update',
+    summary: 'Reenviou o link de primeiro acesso.',
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Reenviar link de primeiro acesso',
@@ -94,10 +114,16 @@ export class UserController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar usuários' })
-  @ApiOkResponse({ type: [UserResponseDto] })
-  findAll(): Promise<UserResponseDto[]> {
-    return this.userService.findAll();
+  @ApiOperation({
+    summary: 'Listar usuários',
+    description:
+      'Lista os usuários em ordem alfabética de nome, com o perfil profissional de quem é ' +
+      'PROFESSIONAL. Paginado (page e limit, padrão 20 e máximo 100 por página).',
+  })
+  @ApiOkResponse({ type: UserListResponseDto })
+  @ApiBadRequestResponse({ description: 'Paginação inválida (ex.: limite acima de 100)' })
+  findAll(@Query() query: PaginationQueryDto): Promise<UserListResponseDto> {
+    return this.userService.findAll(query);
   }
 
   @Patch(':id')

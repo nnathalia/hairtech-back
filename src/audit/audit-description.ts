@@ -44,11 +44,40 @@ export function changedFields(body: unknown): string[] {
     .map((key) => FIELD_LABELS[key]);
 }
 
+/** "telefone", "telefone e observações", "telefone, observações e senha" */
+export function joinFields(labels: readonly string[]): string {
+  const words = labels.map((label) => label.charAt(0).toLowerCase() + label.slice(1));
+  if (words.length <= 1) return words.join('');
+  return `${words.slice(0, -1).join(', ')} e ${words[words.length - 1]}`;
+}
+
+/** The main sentence, e.g. `Alterou telefone e observações de "Mariana Costa".` */
+function sentence(options: AuditOptions, context: AuditContext, body: unknown, name: string) {
+  if (options.summary) return options.summary;
+  const record = name ? `"${name}"` : 'um registro';
+  switch (options.kind) {
+    case 'create':
+      return `Cadastrou ${record}.`;
+    case 'delete':
+      return `Excluiu ${record}.`;
+    case 'status': {
+      const status = (context.response as { status?: unknown } | undefined)?.status;
+      return typeof status === 'string'
+        ? `Alterou o status de ${record} para ${options.statusLabel?.(status) ?? status}.`
+        : `Alterou o status de ${record}.`;
+    }
+    case 'update': {
+      const fields = [...new Set(changedFields(body))];
+      return fields.length ? `Alterou ${joinFields(fields)} de ${record}.` : `Editou ${record}.`;
+    }
+  }
+}
+
 /**
- * The audit entry of a successful request: the record it was on and a description that starts
- * with the record's name (never its id, which goes in `target`). `notes` are the details the
- * route added with addAuditNote (e.g. "perfil: Recepcionista → Profissional"), appended at the
- * end.
+ * The audit entry of a successful request: the record it was on and a description written as
+ * sentences, naming the record in quotes (never by its id, which goes in `target`). `notes` are
+ * the sentences the route added with addAuditNote (e.g. "Perfil mudou de Recepcionista para
+ * Profissional."), appended at the end.
  */
 export function describe(
   options: AuditOptions,
@@ -57,17 +86,7 @@ export function describe(
   notes: readonly string[] = [],
 ): { target: AuditTarget; description: string } {
   const target = normalizeTarget((options.target ?? defaultTarget)(context));
-  let description = target.name ?? 'registro';
-  if (options.kind === 'update') {
-    const fields = changedFields(body);
-    if (fields.length) description += `; campos: ${[...new Set(fields)].join(', ')}`;
-  } else if (options.kind === 'status') {
-    const status = (context.response as { status?: unknown } | undefined)?.status;
-    if (typeof status === 'string') {
-      description += `; novo status: ${options.statusLabel?.(status) ?? status}`;
-    }
-  }
-  for (const note of notes) description += `; ${note}`;
+  const description = [sentence(options, context, body, target.name ?? ''), ...notes].join(' ');
   return {
     target,
     description:

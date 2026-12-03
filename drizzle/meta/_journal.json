@@ -183,6 +183,20 @@
       "when": 1796326912073,
       "tag": "0025_audit_target",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796329827860,
+      "tag": "0026_audit_description_sentences",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796330028901,
+      "tag": "0027_audit_mail_failure_target",
+      "breakpoints": true
     }
   ]
 }

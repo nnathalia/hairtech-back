@@ -17,6 +17,7 @@ import { hashPassword } from '../auth/password/password-hasher';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { isForeignKeyViolation, isUniqueViolation, pgConstraint } from '../db/pg-errors';
+import { PaginationQueryDto, paginationMeta } from '../common/dto/pagination.dto';
 import { toHHMM } from '../common/time';
 import { localDateTime } from '../common/validators/date-time';
 import { AccountMailService } from '../mail/account-mail.service';
@@ -31,7 +32,12 @@ import {
   UserConflictResponseDto,
 } from './dto/upcoming-appointments-conflict.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { CreateUserResponseDto, toUserResponse, UserResponseDto } from './dto/user-response.dto';
+import {
+  CreateUserResponseDto,
+  toUserResponse,
+  UserListResponseDto,
+  UserResponseDto,
+} from './dto/user-response.dto';
 
 /** Bumps users.session_version, which invalidates every login token issued before. */
 const NEXT_SESSION_VERSION = sql`${users.sessionVersion} + 1`;
@@ -82,12 +88,24 @@ export class UserService {
     return user ?? null;
   }
 
-  async findAll(): Promise<UserResponseDto[]> {
-    const rows = await this.db.select().from(users).orderBy(users.name);
+  /** Paginated list in alphabetical order; only the page's professionals have their profile loaded. */
+  async findAll({ page, limit }: PaginationQueryDto): Promise<UserListResponseDto> {
+    const [total, rows] = await Promise.all([
+      this.db.$count(users),
+      this.db
+        .select()
+        .from(users)
+        .orderBy(asc(users.name), asc(users.id))
+        .limit(limit)
+        .offset((page - 1) * limit),
+    ]);
     const profiles = await this.professionalService.findByUserIds(
       rows.filter((u) => u.role === 'PROFESSIONAL').map((u) => u.id),
     );
-    return rows.map((u) => toUserResponse(u, profiles.get(u.id) ?? null));
+    return {
+      data: rows.map((u) => toUserResponse(u, profiles.get(u.id) ?? null)),
+      meta: paginationMeta(page, limit, total),
+    };
   }
 
   /**
@@ -260,7 +278,7 @@ export class UserService {
       await this.accessTokenService.revokeAll(id);
     }
     if (roleChanged) {
-      addAuditNote(`perfil: ${ROLE_LABELS[user.role]} → ${ROLE_LABELS[finalRole]}`);
+      addAuditNote(`Perfil mudou de ${ROLE_LABELS[user.role]} para ${ROLE_LABELS[finalRole]}.`);
     }
     return this.toResponse(updated);
   }

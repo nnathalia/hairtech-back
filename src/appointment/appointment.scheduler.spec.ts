@@ -117,10 +117,13 @@ describe('automatic start of confirmed appointments (RN40)', () => {
       userId: null,
       module: 'Agendamentos',
       action: 'Alterar status',
-      target: { id: APPOINTMENT_ID, name: 'Mariana Costa, Coloração completa, 2026-12-07 14:00' },
+      target: {
+        id: APPOINTMENT_ID,
+        name: 'Mariana Costa, Coloração completa, 07/12/2026 às 14:00',
+      },
       description:
-        'Mariana Costa, Coloração completa, 2026-12-07 14:00; ' +
-        'novo status: Em andamento (automático); status anterior: Confirmado',
+        'Status de "Mariana Costa, Coloração completa, 07/12/2026 às 14:00" alterado ' +
+        'automaticamente para Em andamento. Status anterior: Confirmado.',
     });
   });
 
@@ -227,7 +230,7 @@ describe('automatic start of confirmed appointments (RN40)', () => {
       const { notes } = await collectAuditNotes(() =>
         service.updateStatus(APPOINTMENT_ID, 'NO_SHOW', ADMIN),
       );
-      expect(notes).toEqual(['status anterior: Em andamento']);
+      expect(notes).toEqual(['Status anterior: Em andamento.']);
     });
   });
 
