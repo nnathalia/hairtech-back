@@ -15,6 +15,7 @@ import type { User } from '../db/schema';
 import type { ProfessionalResponseDto } from '../professional/dto/professional-response.dto';
 import type { ProfessionalService } from '../professional/professional.service';
 import type { UpdateUserDto } from './dto/update-user.dto';
+import { toUserResponse } from './dto/user-response.dto';
 import { UserService } from './user.service';
 
 const ADMIN_ID = '3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f';
@@ -53,6 +54,16 @@ const KENJI_PROFILE: ProfessionalResponseDto = {
   ],
 };
 const SPECIALTY_ID = '9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f';
+
+describe('toUserResponse', () => {
+  it('reports the first access as pending while the user has not set a password', () => {
+    expect(toUserResponse({ ...ANA, passwordSetAt: null }).firstAccessPending).toBe(true);
+  });
+
+  it('reports the first access as done once the user has set a password', () => {
+    expect(toUserResponse(ANA).firstAccessPending).toBe(false);
+  });
+});
 
 describe('UserService.update', () => {
   let service: UserService;
@@ -131,6 +142,7 @@ describe('UserService.update', () => {
       email: ANA.email,
       role: 'RECEPTIONIST',
       active: true,
+      firstAccessPending: false,
       professional: null,
     });
     expect(revokeAll).not.toHaveBeenCalled();
