@@ -12,7 +12,7 @@ import type { AuthenticatedRequest } from '../auth/types/jwt-payload';
 import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { runInTransaction } from '../db/transaction';
-import { describe } from './audit-description';
+import { describe, normalizeTarget } from './audit-description';
 import { collectAuditNotes } from './audit-notes';
 import { AUDIT_KEY, type AuditContext, type AuditOptions } from './audit.decorator';
 import { AuditService } from './audit.service';
@@ -43,16 +43,18 @@ export class AuditInterceptor implements NestInterceptor {
         const { result: response, notes } = await collectAuditNotes(() =>
           lastValueFrom(next.handle(), { defaultValue: undefined }),
         );
+        const { target, description } = this.describe(
+          options,
+          { params: (request.params ?? {}) as Record<string, string>, response },
+          request.body,
+          notes,
+        );
         await this.auditService.record({
           userId: request.user?.sub ?? null,
           module: options.module,
           action: options.action,
-          description: this.describe(
-            options,
-            { params: (request.params ?? {}) as Record<string, string>, response },
-            request.body,
-            notes,
-          ),
+          target,
+          description,
         });
         return response;
       }),
@@ -60,15 +62,15 @@ export class AuditInterceptor implements NestInterceptor {
   }
 
   /**
-   * A bug in a description must not undo a change that worked: it falls back to the record's
-   * id and is logged.
+   * A bug in a description must not undo a change that worked: it falls back to the route's
+   * record id and is logged.
    */
   private describe(
     options: AuditOptions,
     context: AuditContext,
     body: unknown,
     notes: string[],
-  ): string {
+  ): ReturnType<typeof describe> {
     try {
       return describe(options, context, body, notes);
     } catch (error) {
@@ -76,7 +78,10 @@ export class AuditInterceptor implements NestInterceptor {
         `Não foi possível descrever a auditoria (${options.module} / ${options.action})`,
         error instanceof Error ? error.stack : undefined,
       );
-      return context.params.id ? `ID ${context.params.id}` : 'registro';
+      return {
+        target: normalizeTarget({ id: context.params.id ?? null, name: null }),
+        description: 'registro',
+      };
     }
   }
 }

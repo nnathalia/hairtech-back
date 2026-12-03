@@ -6,6 +6,8 @@ import { DRIZZLE } from '../db/database.constants';
 import type { DrizzleDB } from '../db/database.constants';
 import { auditLogs, users } from '../db/schema';
 import type { UserRole } from '../db/schema';
+import { normalizeTarget } from './audit-description';
+import type { AuditTarget } from './audit.decorator';
 import type { AuditLogListResponseDto, ListAuditLogsQueryDto } from './dto/audit-log.dto';
 
 export interface AuditEntry {
@@ -15,6 +17,9 @@ export interface AuditEntry {
   userEmail?: string;
   module: string;
   action: string;
+  /** The record the action was on; omitted when there is none (e.g. a login) */
+  target?: AuditTarget;
+  /** Readable text for the trail; names the record, never its id (that goes in `target`) */
   description: string;
 }
 
@@ -47,6 +52,7 @@ export class AuditService {
     const userRole = entry.userId
       ? sql<UserRole | null>`(select ${users.role} from ${users} where ${users.id} = ${entry.userId})`
       : null;
+    const target = normalizeTarget(entry.target);
     try {
       await this.db.insert(auditLogs).values({
         userId: entry.userId,
@@ -55,6 +61,8 @@ export class AuditService {
         userRole,
         module: entry.module.slice(0, 40),
         action: entry.action.slice(0, 40),
+        targetId: target.id,
+        targetName: target.name,
         description: entry.description,
       });
     } catch (error) {
@@ -69,7 +77,7 @@ export class AuditService {
 
   /** Newest first. Dates are days in the salon's time zone (APP_TIME_ZONE). */
   async findAll(query: ListAuditLogsQueryDto): Promise<AuditLogListResponseDto> {
-    const { userId, role, module, action, dateFrom, dateTo, page, limit } = query;
+    const { userId, role, module, action, targetId, dateFrom, dateTo, page, limit } = query;
     if (dateFrom && dateTo && dateFrom > dateTo) {
       throw new BadRequestException('dateFrom não pode ser depois de dateTo');
     }
@@ -81,6 +89,7 @@ export class AuditService {
       role ? eq(auditLogs.userRole, role) : undefined,
       module ? eq(auditLogs.module, module) : undefined,
       action ? eq(auditLogs.action, action) : undefined,
+      targetId ? eq(auditLogs.targetId, targetId) : undefined,
       dateFrom ? sql`${localDay} >= ${dateFrom}::date` : undefined,
       dateTo ? sql`${localDay} <= ${dateTo}::date` : undefined,
     );
@@ -101,6 +110,7 @@ export class AuditService {
         user: { id: row.userId, name: row.userName, email: row.userEmail, role: row.userRole },
         module: row.module,
         action: row.action,
+        target: row.targetId || row.targetName ? { id: row.targetId, name: row.targetName } : null,
         description: row.description,
         createdAt: row.createdAt,
       })),

@@ -77,7 +77,7 @@ describe('billing', () => {
         userId: ADMIN.sub,
         module: 'Faturamento',
         action: 'Gerar relatório',
-        description: 'Período 01 – 31 de maio de 2026 — 161 atendimentos concluídos, R$ 18.430,00',
+        description: 'Período 01 – 31 de maio de 2026; 161 atendimentos concluídos, R$ 18.430,00',
       });
     });
   });

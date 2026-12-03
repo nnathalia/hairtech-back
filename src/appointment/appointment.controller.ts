@@ -25,15 +25,16 @@ import {
 import { AppointmentListResponseDto, AppointmentResponseDto } from './dto/appointment-response.dto';
 import { ListAppointmentsQueryDto } from './dto/list-appointments-query.dto';
 import { AvailableSlotsQueryDto, AvailableSlotsResponseDto } from './dto/available-slots.dto';
-import { Audit, type AuditContext } from '../audit/audit.decorator';
+import { Audit, type AuditContext, type AuditTarget } from '../audit/audit.decorator';
 import type { AppointmentStatus } from '../db/schema';
+import { appointmentName } from './appointment-audit';
 import { STATUS_LABELS } from './appointment-status';
 
-/** "Mariana Costa — Coloração completa, 2026-11-20 14:00 (id)" */
-function appointmentTarget({ response }: AuditContext): string | undefined {
+/** The appointment's id, named "Mariana Costa, Coloração completa, 2026-11-20 14:00" */
+function appointmentTarget({ response }: AuditContext): AuditTarget | undefined {
   const a = response as AppointmentResponseDto | undefined;
   if (!a?.id) return undefined;
-  return `${a.customer.name} — ${a.service.name}, ${a.date} ${a.startTime} (${a.id})`;
+  return { id: a.id, name: appointmentName(a) };
 }
 
 /**

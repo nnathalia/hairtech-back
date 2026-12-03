@@ -10,7 +10,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Audit, type AuditContext } from '../audit/audit.decorator';
+import { Audit, type AuditContext, type AuditTarget } from '../audit/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { SessionUser } from '../auth/types/jwt-payload';
@@ -20,11 +20,15 @@ import { ProfessionalService } from './professional.service';
 import { ScheduleConflictResponseDto } from './dto/schedule-conflict.dto';
 
 /** "Segunda-feira: 08:00 às 12:00, 13:00 às 18:00" */
-function workDayTarget({ response }: AuditContext): string | undefined {
+function workDayTarget({ response }: AuditContext): AuditTarget | undefined {
   const day = response as WorkScheduleDayDto | undefined;
   if (!day?.dayName) return undefined;
   const hours = day.timeRanges.map((r) => `${r.startTime} às ${r.endTime}`).join(', ');
-  return `${day.dayName}: ${day.customHours ? hours : `turno padrão (${hours})`}`;
+  // A day of the logged-in professional's schedule: it has no id of its own
+  return {
+    id: null,
+    name: `${day.dayName}: ${day.customHours ? hours : `turno padrão (${hours})`}`,
+  };
 }
 
 /**

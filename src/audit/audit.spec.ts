@@ -9,7 +9,12 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import { defer, lastValueFrom, of, throwError } from 'rxjs';
 import type { DrizzleDB } from '../db/database.constants';
 import { afterCommit } from '../db/transaction';
-import { changedFields, defaultTarget, describe as describeAudit } from './audit-description';
+import {
+  changedFields,
+  defaultTarget,
+  describe as describeAudit,
+  normalizeTarget,
+} from './audit-description';
 import { addAuditNote } from './audit-notes';
 import { AUDIT_KEY, type AuditOptions } from './audit.decorator';
 import { AuditInterceptor } from './audit.interceptor';
@@ -17,18 +22,35 @@ import { AuditService } from './audit.service';
 import { ListAuditLogsQueryDto } from './dto/audit-log.dto';
 
 const MARIANA = { id: '2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74', name: 'Mariana Costa' };
+const KENJI_ID = '5f0c2a8e-3b1d-4c6f-9e7a-2d4b6c8e0f13';
+const ROUTE_ID = '9d3e5f7a-1b2c-4d6e-8f0a-3c5e7a9b1d24';
 const update: AuditOptions = { module: 'Clientes', action: 'Editar', kind: 'update' };
 
 describe('audit descriptions', () => {
-  it('names the record by name and id', () => {
-    expect(defaultTarget({ params: {}, response: MARIANA })).toBe(
-      'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74)',
-    );
+  it('takes the target from the saved record, and names it without the id', () => {
+    expect(defaultTarget({ params: {}, response: MARIANA })).toEqual(MARIANA);
+    expect(describeAudit(update, { params: {}, response: MARIANA }, {})).toEqual({
+      target: MARIANA,
+      description: 'Mariana Costa',
+    });
+  });
+
+  it('keeps only a UUID as the target id, so the INSERT never fails on it', () => {
+    expect(normalizeTarget({ id: 'abc', name: ' Turno padrão ' })).toEqual({
+      id: null,
+      name: 'Turno padrão',
+    });
+    expect(normalizeTarget({ id: MARIANA.id.toUpperCase(), name: '' })).toEqual({
+      id: MARIANA.id,
+      name: null,
+    });
+    expect(normalizeTarget(undefined)).toEqual({ id: null, name: null });
+    expect(normalizeTarget({ id: null, name: 'a'.repeat(400) }).name).toHaveLength(300);
   });
 
   it('uses the user inside a create-user response, never the first access token', () => {
     const response = {
-      user: { id: 'u1', name: 'Kenji Kishimoto' },
+      user: { id: KENJI_ID, name: 'Kenji Kishimoto' },
       firstAccessToken: 'segredo-do-token',
     };
     const text = describeAudit(
@@ -36,23 +58,27 @@ describe('audit descriptions', () => {
       { params: {}, response },
       { name: 'Kenji Kishimoto', password: 'nunca' },
     );
-    expect(text).toBe('Kenji Kishimoto (u1)');
-    expect(text).not.toContain('segredo-do-token');
+    expect(text).toEqual({
+      target: { id: KENJI_ID, name: 'Kenji Kishimoto' },
+      description: 'Kenji Kishimoto',
+    });
+    expect(JSON.stringify(text)).not.toContain('segredo-do-token');
   });
 
   it('falls back to the route id when there is no response (204 delete)', () => {
-    expect(defaultTarget({ params: { id: 'abc' }, response: undefined })).toBe('ID abc');
+    expect(defaultTarget({ params: { id: 'abc' }, response: undefined })).toEqual({
+      id: 'abc',
+      name: null,
+    });
   });
 
   it('lists the names of the changed fields, never their values', () => {
-    const text = describeAudit(
+    const { description: text } = describeAudit(
       update,
       { params: {}, response: MARIANA },
       { phone: '11999998888', notes: 'texto', password: 'Senha@123' },
     );
-    expect(text).toBe(
-      'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações, Senha',
-    );
+    expect(text).toBe('Mariana Costa; campos: Telefone, Observações, Senha');
     expect(text).not.toContain('11999998888');
     expect(text).not.toContain('Senha@123');
   });
@@ -66,7 +92,7 @@ describe('audit descriptions', () => {
   });
 
   it('shows the new status with its label', () => {
-    const text = describeAudit(
+    const { description: text } = describeAudit(
       {
         module: 'Agendamentos',
         action: 'Alterar status',
@@ -76,25 +102,23 @@ describe('audit descriptions', () => {
       { params: {}, response: { id: 'a1', name: 'Agendamento', status: 'CANCELED' } },
       { status: 'CANCELED' },
     );
-    expect(text).toBe('Agendamento (a1) — novo status: Cancelado');
+    expect(text).toBe('Agendamento; novo status: Cancelado');
   });
 
   it('appends the notes the route added, e.g. the previous and the new role', () => {
-    const text = describeAudit(
+    const { description: text } = describeAudit(
       { module: 'Usuários', action: 'Editar', kind: 'update' },
       { params: {}, response: { id: 'u2', name: 'Ana Souza' } },
       { role: 'PROFESSIONAL' },
       ['perfil: Recepcionista → Profissional'],
     );
-    expect(text).toBe('Ana Souza (u2) — campos: Perfil — perfil: Recepcionista → Profissional');
+    expect(text).toBe('Ana Souza; campos: Perfil; perfil: Recepcionista → Profissional');
   });
 
   it('cuts very long descriptions', () => {
-    const text = describeAudit(
-      update,
-      { params: {}, response: { id: 'x', name: 'a'.repeat(2000) } },
-      {},
-    );
+    const { description: text } = describeAudit(update, { params: {}, response: MARIANA }, {}, [
+      'a'.repeat(2000),
+    ]);
     expect(text).toHaveLength(1000);
   });
 });
@@ -121,8 +145,20 @@ describe('AuditService.record', () => {
   });
 
   it("keeps the user's name, e-mail and role at the time of the action, in the same INSERT", async () => {
-    await service.record({ userId: 'u1', module: 'Clientes', action: 'Criar', description: 'x' });
-    expect(inserted).toMatchObject({ userId: 'u1', module: 'Clientes', action: 'Criar' });
+    await service.record({
+      userId: 'u1',
+      module: 'Clientes',
+      action: 'Criar',
+      target: MARIANA,
+      description: 'x',
+    });
+    expect(inserted).toMatchObject({
+      userId: 'u1',
+      module: 'Clientes',
+      action: 'Criar',
+      targetId: MARIANA.id,
+      targetName: 'Mariana Costa',
+    });
     // Read from users inside the INSERT itself: no separate query before it
     const name = rendered(inserted?.userName);
     expect(name.sql).toBe('(select "users"."name" from "users" where "users"."id" = $1)');
@@ -150,6 +186,8 @@ describe('AuditService.record', () => {
       userName: null,
       userEmail: 'x@exemplo.com',
       userRole: null,
+      targetId: null,
+      targetName: null,
     });
   });
 
@@ -175,9 +213,12 @@ describe('AuditService.findAll', () => {
     userRole: 'RECEPTIONIST',
     module: 'Clientes',
     action: 'Editar',
+    targetId: MARIANA.id as string | null,
+    targetName: 'Mariana Costa' as string | null,
     description: 'x',
     createdAt: new Date('2026-11-14T15:42:10.123Z'),
   };
+  let rows = [row];
   const chain = {
     from: () => chain,
     where: (value: SQL | undefined) => {
@@ -186,7 +227,7 @@ describe('AuditService.findAll', () => {
     },
     orderBy: () => chain,
     limit: () => chain,
-    offset: () => Promise.resolve([row]),
+    offset: () => Promise.resolve(rows),
   };
   const db = { $count: () => Promise.resolve(1), select: () => chain } as unknown as DrizzleDB;
   const service = new AuditService(db, new ConfigService({ APP_TIME_ZONE: 'America/Sao_Paulo' }));
@@ -202,6 +243,21 @@ describe('AuditService.findAll', () => {
       email: 'ana.souza@exemplo.com',
       role: 'RECEPTIONIST',
     });
+  });
+
+  it('returns the target and filters by it', async () => {
+    const result = await service.findAll({ targetId: MARIANA.id, page: 1, limit: 20 });
+    const query = dialect.sqlToQuery(where as SQL);
+    expect(query.sql).toContain('"audit_logs"."target_id" = $1');
+    expect(query.params).toEqual([MARIANA.id]);
+    expect(result.data[0].target).toEqual(MARIANA);
+  });
+
+  it('returns a null target for actions without a record (e.g. login)', async () => {
+    rows = [{ ...row, targetId: null, targetName: null }];
+    const result = await service.findAll({ page: 1, limit: 20 });
+    rows = [row];
+    expect(result.data[0].target).toBeNull();
   });
 
   const roleErrors = (role: string) =>
@@ -235,7 +291,7 @@ describe('AuditInterceptor', () => {
     return {
       getHandler: () => handler,
       switchToHttp: () => ({
-        getRequest: () => ({ user: { sub: 'u1' }, params: { id: 'abc' }, body: { phone: '1' } }),
+        getRequest: () => ({ user: { sub: 'u1' }, params: { id: ROUTE_ID }, body: { phone: '1' } }),
       }),
     } as unknown as ExecutionContext;
   };
@@ -273,7 +329,8 @@ describe('AuditInterceptor', () => {
       userId: 'u1',
       module: 'Clientes',
       action: 'Editar',
-      description: 'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone',
+      target: MARIANA,
+      description: 'Mariana Costa; campos: Telefone',
     });
     expect(committed).toHaveBeenCalledTimes(1);
   });
@@ -306,9 +363,7 @@ describe('AuditInterceptor', () => {
     await lastValueFrom(interceptor.intercept(contextFor(update), next));
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
-        description:
-          'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone — ' +
-          'perfil: Recepcionista → Profissional',
+        description: 'Mariana Costa; campos: Telefone; perfil: Recepcionista → Profissional',
       }),
     );
   });
@@ -320,7 +375,9 @@ describe('AuditInterceptor', () => {
   it('records a 204 route (no response body) by the route id', async () => {
     const remove: AuditOptions = { module: 'Clientes', action: 'Excluir', kind: 'delete' };
     await lastValueFrom(interceptor.intercept(contextFor(remove), route(undefined)));
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({ description: 'ID abc' }));
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { id: ROUTE_ID, name: null }, description: 'registro' }),
+    );
   });
 
   it('falls back to the record id when the description fails, keeping the change', async () => {
@@ -334,7 +391,9 @@ describe('AuditInterceptor', () => {
     await expect(
       lastValueFrom(interceptor.intercept(contextFor(broken), route(MARIANA))),
     ).resolves.toBe(MARIANA);
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({ description: 'ID abc' }));
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { id: ROUTE_ID, name: null }, description: 'registro' }),
+    );
     expect(logError).toHaveBeenCalledTimes(1);
   });
 
