@@ -179,7 +179,6 @@ export class AppointmentService {
     }
 
     const changes: PgUpdateSetSource<typeof appointments> = {};
-    if (dto.customerId !== undefined) changes.customerId = dto.customerId;
     if (dto.serviceId !== undefined) changes.serviceId = dto.serviceId;
     if (dto.professionalId !== undefined) changes.professionalId = dto.professionalId;
     if (dto.date !== undefined) changes.date = dto.date;
@@ -190,7 +189,8 @@ export class AppointmentService {
     }
 
     const booking: Booking = {
-      customerId: dto.customerId ?? current.customerId,
+      // The customer isn't editable (RF21): an appointment for the wrong one is booked again
+      customerId: current.customerId,
       serviceId: dto.serviceId ?? current.serviceId,
       professionalId: dto.professionalId ?? current.professionalId,
       date: dto.date ?? current.date,
@@ -212,8 +212,6 @@ export class AppointmentService {
         changes.durationMinutes = fromService.durationMinutes;
         changes.price = fromService.price;
       }
-    } else if (dto.customerId !== undefined) {
-      await this.assertCustomerExists(dto.customerId);
     }
 
     const before = await this.findById(id);
@@ -566,15 +564,6 @@ export class AppointmentService {
       throw new BadRequestException('O profissional não tem a especialidade exigida pelo serviço');
     }
     return { durationMinutes: service[0].durationMinutes, price: service[0].price };
-  }
-
-  private async assertCustomerExists(customerId: string): Promise<void> {
-    const [customer] = await this.db
-      .select({ id: customers.id })
-      .from(customers)
-      .where(eq(customers.id, customerId))
-      .limit(1);
-    if (!customer) throw new BadRequestException('O cliente informado não existe');
   }
 
   /** The professional profile id of the logged-in user (null when they have none). */

@@ -3,6 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import {
   CreateAppointmentDto,
+  CUSTOMER_NOT_EDITABLE,
   UpdateAppointmentDto,
   UpdateAppointmentStatusDto,
 } from './appointment-input.dto';
@@ -75,6 +76,20 @@ describe('UpdateAppointmentDto', () => {
 
   it('does not change the status (it has its own route)', () => {
     expect(check(UpdateAppointmentDto, { status: 'CANCELED' }).dto).not.toHaveProperty('status');
+  });
+
+  it.each([VALID.customerId, 'qualquer-coisa'])(
+    'refuses a customer (RF21: rebook for the right one), even the current one: %s',
+    (customerId) => {
+      expect(check(UpdateAppointmentDto, { customerId, startTime: '15:00' }).messages).toEqual([
+        CUSTOMER_NOT_EDITABLE,
+      ]);
+    },
+  );
+
+  it('still accepts an edit without the customer', () => {
+    const { customerId: _customer, ...withoutCustomer } = VALID;
+    expect(check(UpdateAppointmentDto, withoutCustomer).messages).toEqual([]);
   });
 });
 
