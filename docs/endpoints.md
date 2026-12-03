@@ -859,7 +859,7 @@ O administrador pode alterar o perfil de acesso de outro usuário (RN31) enviand
 - **De `PROFESSIONAL` para outro perfil:** recusado com `409` enquanto houver agendamentos futuros, com a mesma regra da inativação (`SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou `IN_PROGRESS` que ainda não terminou). Cancele ou transfira esses agendamentos antes. O perfil profissional não é apagado: os agendamentos antigos continuam apontando para ele, e o histórico do cliente e o faturamento continuam mostrando o nome. Mas o ex-profissional deixa de aparecer em [`GET /professionals`](#get-professionals), não recebe novos agendamentos, não tem horários em [`GET /appointments/available-slots`](#get-appointmentsavailable-slots) (os dois respondem `400` com `"O usuário informado não tem mais o perfil Profissional"`) e não recebe mais as notificações de profissional. Na resposta, `professional` passa a ser `null`.
 - **`professional` com perfil final diferente de `PROFESSIONAL`** é recusado com `400`, inclusive junto com a troca.
 - **Sessões:** a troca encerra todas as sessões abertas do usuário. Os tokens emitidos antes passam a responder `401` com `"Sessão encerrada. Faça login novamente"`, e ele entra de novo já com o novo perfil. Veja [Sessões](autenticacao.md#sessões).
-- **Auditoria:** a entrada "Usuários / Editar" registra o perfil anterior e o novo, ex.: `"Ana Souza (7c9e6679-7425-40de-944b-e07fc1f90ae7) — campos: Perfil — perfil: Recepcionista → Profissional"`.
+- **Auditoria:** a entrada "Usuários / Editar" registra o perfil anterior e o novo, ex.: `"Ana Souza; campos: Perfil; perfil: Recepcionista → Profissional"`, com a Ana em `target` (`"id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"`).
 
 Mudar uma recepcionista que nunca foi profissional para profissional:
 
@@ -2863,12 +2863,14 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 | Faturamento    | `Gerar relatório` (período, atendimentos concluídos e total; a consulta em JSON não é registrada)                              |
 
 - Só alterações que **deram certo** são registradas: um pedido recusado (ex.: `409`) não muda nada e não entra na auditoria. Os acessos são registrados mesmo quando falham (ex.: senha incorreta).
-- A descrição traz o registro afetado (nome e id) e **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
-  - `"Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações"`
-  - `"Kenji Kishimoto (c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c) — campos: E-mail"`
-  - `"Mariana Costa — Coloração completa, 2026-11-20 14:00 (1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f) — novo status: Cancelado — status anterior: Confirmado"` (mudanças de status trazem o status novo e o anterior; no início automático, `"novo status: Em andamento (automático) — status anterior: Confirmado"`)
-  - `"Segunda-feira: 08:00 às 12:00, 13:00 às 18:00 — campos: Faixas de horário"` (ou `"Segunda-feira: turno padrão (08:00 às 18:00) — ..."` quando o dia volta ao turno)
-  - Exclusões trazem só o id: `"ID 2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74"`.
+- O registro afetado vem em `target`, com o `id` e o `name` (nome no momento da ação). O módulo diz o que é o `id` (cliente em `Clientes`, usuário em `Usuários`, agendamento em `Agendamentos`...), então o front pode usá-lo num link, por exemplo para o perfil do cliente. O registro pode já ter sido excluído depois, então o link precisa tratar o `404`. `target` é `null` nas ações que não são sobre um registro (acessos do módulo `Autenticação` e relatório do faturamento).
+- A descrição é um texto legível, com as partes separadas por `; `: começa pelo nome do registro (**nunca o id**, que fica em `target`) e traz **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
+  - `"Mariana Costa; campos: Telefone, Observações"`
+  - `"Kenji Kishimoto; campos: E-mail"`
+  - `"Mariana Costa, Coloração completa, 2026-11-20 14:00; novo status: Cancelado; status anterior: Confirmado"` (o `name` do agendamento é `"Mariana Costa, Coloração completa, 2026-11-20 14:00"`; mudanças de status trazem o status novo e o anterior; no início automático, `"novo status: Em andamento (automático); status anterior: Confirmado"`)
+  - `"Segunda-feira: 08:00 às 12:00, 13:00 às 18:00; campos: Faixas de horário"` (ou `"Segunda-feira: turno padrão (08:00 às 18:00); ..."` quando o dia volta ao turno). O dia e o turno padrão não têm id: `target.id` vem `null`.
+  - Exclusões não sabem o nome: `target` traz só o `id` (`name` `null`) e a descrição é `"registro"`.
+- Os registros gravados antes de `target` existir foram convertidos: o id que estava no texto passou para `target.id` e saiu da descrição (`"Mariana Costa (id) — ..."` virou `"Mariana Costa; ..."`, e `"ID id"` virou `"registro"`). Os travessões (—) que separavam as partes do texto viraram `; `, e os do nome dos agendamentos viraram vírgulas.
 - Num login com e-mail não cadastrado, não há usuário: `user.id` e `user.role` vêm `null` e `user.email` traz o e-mail digitado.
 - Cada registro guarda o nome, o e-mail e o perfil (`ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`) do usuário **no momento da ação**: mudar o perfil do usuário depois não altera os registros antigos. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
 - Registros gravados antes de o perfil passar a ser guardado receberam o perfil que o usuário tinha na atualização da API; os de usuários já excluídos ficaram com `user.role` `null`.
@@ -2890,6 +2892,7 @@ Lista os registros, dos mais novos para os mais antigos, com paginação e filtr
 | `role`     | string  | —      | Só as ações de quem tinha este perfil no momento da ação: `ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL` |
 | `module`   | string  | —      | Só deste módulo (nome exato, ex.: `Clientes`)                  |
 | `action`   | string  | —      | Só desta ação (nome exato, ex.: `Login falhou`)                |
+| `targetId` | UUID    | —      | Só as ações sobre este registro (ex.: o histórico de um cliente, inclusive a exclusão) |
 | `dateFrom` | string  | —      | A partir deste dia (`AAAA-MM-DD`, inclusive), no fuso do salão |
 | `dateTo`   | string  | —      | Até este dia (`AAAA-MM-DD`, inclusive), no fuso do salão       |
 | `page`     | inteiro | `1`    | Página, a partir de 1                                          |
@@ -2898,7 +2901,7 @@ Lista os registros, dos mais novos para os mais antigos, com paginação e filtr
 Os dias são interpretados no fuso do salão ([`APP_TIME_ZONE`](configuracao.md#variáveis-de-ambiente)).
 
 ```bash
-curl "http://localhost:3000/audit-logs?module=Clientes&role=ADMIN&dateFrom=2026-11-01&dateTo=2026-11-30" \
+curl "http://localhost:3000/audit-logs?module=Clientes&targetId=2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74" \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
@@ -2916,12 +2919,33 @@ curl "http://localhost:3000/audit-logs?module=Clientes&role=ADMIN&dateFrom=2026-
         "role": "ADMIN"
       },
       "module": "Clientes",
+      "action": "Excluir",
+      "target": {
+        "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+        "name": null
+      },
+      "description": "registro",
+      "createdAt": "2026-11-16T10:05:41.310Z"
+    },
+    {
+      "id": "6e2a4c8d-1f3b-4a5e-9c7d-0b2d4f6a8c1e",
+      "user": {
+        "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
+        "name": "Administrador",
+        "email": "admin@exemplo.com",
+        "role": "ADMIN"
+      },
+      "module": "Clientes",
       "action": "Editar",
-      "description": "Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações",
+      "target": {
+        "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+        "name": "Mariana Costa"
+      },
+      "description": "Mariana Costa; campos: Telefone, Observações",
       "createdAt": "2026-11-14T15:42:10.123Z"
     }
   ],
-  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+  "meta": { "page": 1, "limit": 20, "total": 2, "totalPages": 1 }
 }
 ```
 
@@ -2930,14 +2954,15 @@ curl "http://localhost:3000/audit-logs?module=Clientes&role=ADMIN&dateFrom=2026-
 | `user`        | `id`, `name`, `email` e `role` (perfil) de quem fez a ação, no momento da ação. `id` é `null` se o usuário foi excluído ou não existia; `role` é `null` quando não havia usuário |
 | `module`      | Módulo afetado                                                                                                        |
 | `action`      | O que foi feito                                                                                                       |
-| `description` | Registro afetado e campos alterados (sem valores)                                                                     |
+| `target`      | Registro afetado: `id` (o módulo diz de quê; pode já ter sido excluído; `null` quando o registro não tem id, como o turno padrão) e `name` no momento da ação (`null` nas exclusões). `target` é `null` quando a ação não é sobre um registro (ex.: login) |
+| `description` | Texto legível: nome do registro (sem o id) e campos alterados (sem valores)                                           |
 | `createdAt`   | Data e hora (ISO 8601, em UTC)                                                                                        |
 
 **Erros:**
 
 | Status | Quando                                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------ |
-| `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`, `"Perfil inválido"`), ou `dateFrom` depois de `dateTo` |
+| `400`  | Filtros inválidos (ex.: `"Data inválida. Use o formato AAAA-MM-DD"`, `"Perfil inválido"`, `"O registro deve ser um ID (UUID) válido"`), ou `dateFrom` depois de `dateTo` |
 | `403`  | Usuário sem permissão (`RECEPTIONIST` ou `PROFESSIONAL`)                                               |
 
 ---
@@ -3109,7 +3134,7 @@ Alguns erros trazem campos extras além desses três, sempre documentados na rot
 
 `GET /notifications` é paginado e filtra por lidas (`read`) e por tipo (`type`), das mais novas para as mais antigas. Veja [`GET /notifications`](#get-notifications).
 
-`GET /audit-logs` é paginado e filtra por usuário, perfil do usuário, módulo, ação e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
+`GET /audit-logs` é paginado e filtra por usuário, perfil do usuário, módulo, ação, registro afetado (`targetId`) e período, dos registros mais novos para os mais antigos. Veja [`GET /audit-logs`](#get-audit-logs).
 
 `GET /appointments` também é paginado, mas não tem busca por texto: filtra por dia (`date`), período (`dateFrom` e `dateTo`), profissional, cliente, serviço e status, e ordena por data e horário. Veja [`GET /appointments`](#get-appointments).
 
