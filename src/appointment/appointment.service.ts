@@ -32,6 +32,7 @@ import {
 import type { AppointmentStatus } from '../db/schema';
 import { addAuditNote } from '../audit/audit-notes';
 import { AuditService } from '../audit/audit.service';
+import { appointmentName } from './appointment-audit';
 import {
   ACTIVE_STATUSES,
   canChangeStatus,
@@ -348,10 +349,10 @@ export class AppointmentService {
           userId: null,
           module: 'Agendamentos',
           action: 'Alterar status',
+          target: { id: appointment.id, name: appointmentName(appointment) },
           description:
-            `${appointment.customer.name} — ${appointment.service.name}, ` +
-            `${appointment.date} ${appointment.startTime} (${appointment.id}) — ` +
-            `novo status: ${STATUS_LABELS.IN_PROGRESS} (automático) — ` +
+            `${appointmentName(appointment)}; ` +
+            `novo status: ${STATUS_LABELS.IN_PROGRESS} (automático); ` +
             `status anterior: ${STATUS_LABELS.CONFIRMED}`,
         });
       }

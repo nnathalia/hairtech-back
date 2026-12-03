@@ -12,14 +12,23 @@ export interface AuditContext {
   response: unknown;
 }
 
+/** The record an action was on: its id (a UUID) and its name at the time. */
+export interface AuditTarget {
+  id: string | null;
+  name: string | null;
+}
+
 export interface AuditOptions {
   /** Module name shown in the audit trail, e.g. "Clientes" (up to 40 characters) */
   module: string;
   /** Action name, e.g. "Criar" (up to 40 characters) */
   action: string;
   kind: AuditKind;
-  /** How to name the record; by default its "name" (or "user.name") and id */
-  target?: (context: AuditContext) => string | undefined;
+  /**
+   * Which record the action was on; by default the response's id and "name" (or the "user"
+   * inside it), or the route id. The name also starts the description.
+   */
+  target?: (context: AuditContext) => AuditTarget | undefined;
   /** kind "status": how to show the new status (e.g. CANCELED -> Cancelado) */
   statusLabel?: (status: string) => string;
 }

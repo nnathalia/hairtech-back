@@ -42,7 +42,12 @@ export class DefaultShiftController {
   }
 
   @Put()
-  @Audit({ module: 'Turno padrão', action: 'Editar', kind: 'update', target: () => 'Turno padrão' })
+  @Audit({
+    module: 'Turno padrão',
+    action: 'Editar',
+    kind: 'update',
+    target: () => ({ id: null, name: 'Turno padrão' }),
+  })
   @Roles('ADMIN')
   @ApiOperation({
     summary: 'Configurar turno padrão',

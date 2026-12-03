@@ -128,7 +128,7 @@ export class BillingService {
       module: 'Faturamento',
       action: 'Gerar relatório',
       description:
-        `Período ${formatPeriod(period)} — ${summary.summary.completed} atendimentos ` +
+        `Período ${formatPeriod(period)}; ${summary.summary.completed} atendimentos ` +
         `concluídos, ${formatMoney(summary.summary.total)}`,
     });
     // The query's figures untouched, plus who issued it and when

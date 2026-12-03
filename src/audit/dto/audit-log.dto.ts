@@ -37,6 +37,14 @@ export class ListAuditLogsQueryDto extends PaginationQueryDto {
   action?: string;
 
   @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Só as ações sobre este registro (ex.: o histórico de um cliente)',
+  })
+  @IsOptional()
+  @IsUUID('all', { message: 'O registro deve ser um ID (UUID) válido' })
+  targetId?: string;
+
+  @ApiPropertyOptional({
     example: '2026-11-01',
     description: 'A partir deste dia (inclusive), no fuso do salão',
   })
@@ -88,6 +96,26 @@ class AuditUserDto {
   role: UserRole | null;
 }
 
+class AuditTargetDto {
+  @ApiProperty({
+    example: '2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74',
+    nullable: true,
+    type: String,
+    description:
+      'ID do registro (cliente, usuário, agendamento...; o módulo diz qual). Pode já ter sido ' +
+      'excluído. null quando o registro não tem ID (ex.: turno padrão)',
+  })
+  id: string | null;
+
+  @ApiProperty({
+    example: 'Mariana Costa',
+    nullable: true,
+    type: String,
+    description: 'Nome no momento da ação; null quando não se sabe (ex.: exclusões)',
+  })
+  name: string | null;
+}
+
 export class AuditLogResponseDto {
   @ApiProperty({ example: '0a8c6e4b-2d1f-4e3a-9b5c-7d9f1a3c5e7b' })
   id: string;
@@ -102,7 +130,15 @@ export class AuditLogResponseDto {
   action: string;
 
   @ApiProperty({
-    example: 'Mariana Costa (2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74) — campos: Telefone, Observações',
+    type: AuditTargetDto,
+    nullable: true,
+    description: 'Registro afetado; null quando a ação não é sobre um registro (ex.: login)',
+  })
+  target: AuditTargetDto | null;
+
+  @ApiProperty({
+    example: 'Mariana Costa; campos: Telefone, Observações',
+    description: 'Texto legível; cita o registro pelo nome, sem o ID (que vem em target)',
   })
   description: string;
 
