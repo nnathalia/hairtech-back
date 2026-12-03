@@ -19,6 +19,11 @@ export const auditLogs = pgTable(
     userRole: userRoleEnum('user_role'),
     module: varchar('module', { length: 40 }).notNull(),
     action: varchar('action', { length: 40 }).notNull(),
+    // The record the action was on (customer, user, appointment...), which `module` tells. No
+    // foreign key: it points to different tables and stays when the record is deleted.
+    // target_name is its name at the time. Both null when the action has no record (e.g. login).
+    targetId: uuid('target_id'),
+    targetName: varchar('target_name', { length: 300 }),
     description: text('description').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -28,6 +33,7 @@ export const auditLogs = pgTable(
     index('audit_logs_user_id_idx').on(t.userId),
     index('audit_logs_user_role_idx').on(t.userRole),
     index('audit_logs_module_idx').on(t.module),
+    index('audit_logs_target_id_idx').on(t.targetId),
   ],
 );
 

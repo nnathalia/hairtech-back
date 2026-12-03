@@ -176,6 +176,13 @@
       "when": 1796321480608,
       "tag": "0024_customer_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796326912073,
+      "tag": "0025_audit_target",
+      "breakpoints": true
     }
   ]
 }
