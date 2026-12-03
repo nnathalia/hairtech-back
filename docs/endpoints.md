@@ -104,6 +104,7 @@ curl -X POST http://localhost:3000/auth/login \
     "email": "admin@exemplo.com",
     "role": "ADMIN",
     "active": true,
+    "firstAccessPending": false,
     "professional": null
   }
 }
@@ -156,6 +157,7 @@ curl http://localhost:3000/auth/me \
   "email": "admin@exemplo.com",
   "role": "ADMIN",
   "active": true,
+  "firstAccessPending": false,
   "professional": null
 }
 ```
@@ -370,6 +372,8 @@ curl -X POST http://localhost:3000/auth/reset-password \
 
 Todas as rotas de `/users` exigem autenticação com perfil **`ADMIN`**. Sem token, respondem `401`; com outro perfil, `403`.
 
+**Primeiro acesso pendente:** todas as respostas de usuário (inclusive no login e em `GET /auth/me`) trazem `firstAccessPending`. Ele é `true` enquanto o usuário ainda não definiu a própria senha: todo usuário recém-cadastrado começa assim. Vira `false` quando ele define a senha pelo link de [primeiro acesso](#post-authfirst-access) (ou de [recuperação](#post-authreset-password)) e não volta a ser `true`. Use o campo para mostrar quem ainda não acessou o sistema e para exibir a ação de [reenviar o link de primeiro acesso](#post-usersidfirst-access-link), que só funciona com `firstAccessPending: true`.
+
 **Profissionais:** um usuário com perfil `PROFESSIONAL` tem **uma ou mais especialidades** e uma **jornada de trabalho** com **um ou mais dias de atendimento**. Eles são enviados no campo `professional` do cadastro e voltam em todas as respostas de usuário (inclusive no login e em `GET /auth/me`):
 
 | Campo de `professional` | Tipo             | Descrição                                                                                 |
@@ -453,6 +457,7 @@ curl -X POST http://localhost:3000/users \
     "email": "ana.souza@exemplo.com",
     "role": "RECEPTIONIST",
     "active": true,
+    "firstAccessPending": true,
     "professional": null
   },
   "firstAccessToken": "4f8a1c2e9b7d3a6f0e5c8b1d2a9f7e3c6b0d4a8e1f5c9b2d7a3e6f0c8b4d1a2e"
@@ -480,6 +485,7 @@ curl -X POST http://localhost:3000/users \
     "email": "kenji.kishimoto@exemplo.com",
     "role": "PROFESSIONAL",
     "active": true,
+    "firstAccessPending": true,
     "professional": {
       "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
       "specialties": [
@@ -591,6 +597,7 @@ curl http://localhost:3000/users \
     "email": "admin@exemplo.com",
     "role": "ADMIN",
     "active": true,
+    "firstAccessPending": false,
     "professional": null
   },
   {
@@ -599,6 +606,7 @@ curl http://localhost:3000/users \
     "email": "ana.souza@exemplo.com",
     "role": "RECEPTIONIST",
     "active": true,
+    "firstAccessPending": false,
     "professional": null
   },
   {
@@ -607,6 +615,7 @@ curl http://localhost:3000/users \
     "email": "kenji.kishimoto@exemplo.com",
     "role": "PROFESSIONAL",
     "active": true,
+    "firstAccessPending": false,
     "professional": {
       "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
       "specialties": [
@@ -723,6 +732,7 @@ curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
   "email": "ana.lima@exemplo.com",
   "role": "RECEPTIONIST",
   "active": true,
+  "firstAccessPending": false,
   "professional": null
 }
 ```
@@ -752,6 +762,7 @@ Resposta `200 OK`, com as especialidades em ordem alfabética:
   "email": "kenji.kishimoto@exemplo.com",
   "role": "PROFESSIONAL",
   "active": true,
+  "firstAccessPending": false,
   "professional": {
     "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
     "specialties": [
@@ -868,6 +879,7 @@ curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
   "email": "ana.souza@exemplo.com",
   "role": "PROFESSIONAL",
   "active": true,
+  "firstAccessPending": false,
   "professional": {
     "id": "9cea9eb3-8a92-49fb-8dd3-c81de9071291",
     "specialties": [{ "id": "9b2d4f6a-1c3e-4a5b-8d7f-0e2a4c6b8d1f", "name": "Colorista" }],
@@ -916,6 +928,7 @@ curl -X PATCH http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
   "email": "ana.souza@exemplo.com",
   "role": "RECEPTIONIST",
   "active": true,
+  "firstAccessPending": false,
   "professional": null
 }
 ```
@@ -1040,7 +1053,7 @@ curl -X DELETE http://localhost:3000/users/7c9e6679-7425-40de-944b-e07fc1f90ae7 
 
 Reenvia o link de primeiro acesso: gera um novo token, válido por **24 horas**, e o envia para o e-mail do usuário. **O link anterior deixa de valer.** Use quando o usuário não recebeu o e-mail, o link expirou ou o envio no cadastro falhou (os administradores recebem uma [notificação](#notificações) nesse caso).
 
-Só vale para usuários **ativos** que **ainda não definiram a senha**. Quem já definiu a senha e a esqueceu usa [`POST /auth/forgot-password`](#post-authforgot-password).
+Só vale para usuários **ativos** que **ainda não definiram a senha**, ou seja, com `"active": true` e [`"firstAccessPending": true`](#usuários) nas respostas de usuário. Quem já definiu a senha e a esqueceu usa [`POST /auth/forgot-password`](#post-authforgot-password).
 
 Diferente do cadastro, esta rota **espera o envio**. Se o servidor de e-mail não responder ou recusar a mensagem, a resposta é `503` e nada muda: nenhum token novo é criado e o link anterior continua valendo.
 

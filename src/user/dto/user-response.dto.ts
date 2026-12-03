@@ -20,6 +20,14 @@ export class UserResponseDto {
   active: boolean;
 
   @ApiProperty({
+    example: false,
+    description:
+      'true enquanto o usuário não definiu a própria senha (primeiro acesso pendente). Só nesse ' +
+      'caso é possível reenviar o link de primeiro acesso (POST /users/:id/first-access-link).',
+  })
+  firstAccessPending: boolean;
+
+  @ApiProperty({
     type: ProfessionalResponseDto,
     nullable: true,
     // The example user is a receptionist (role example above), so the example here is null
@@ -53,6 +61,8 @@ export function toUserResponse(
     email: u.email,
     role: u.role,
     active: u.active,
+    // Derived: password_set_at stays null until the user sets their own password
+    firstAccessPending: u.passwordSetAt === null,
     professional: u.role === 'PROFESSIONAL' ? professional : null,
   };
 }
