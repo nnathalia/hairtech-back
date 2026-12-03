@@ -1,4 +1,4 @@
-import { date, pgTable, text, uuid, varchar } from 'drizzle-orm/pg-core';
+import { date, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 
 /**
  * Salon customers. Tables that will reference customers with history (appointments,
@@ -12,6 +12,9 @@ export const customers = pgTable('customers', {
   phone: varchar('phone', { length: 20 }).notNull().unique(),
   birthDate: date('birth_date', { mode: 'string' }),
   notes: text('notes'),
+  // "Cliente desde". Customers registered before this column existed got the date of their
+  // first appointment, when it's earlier than the migration (migration 0024)
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type Customer = typeof customers.$inferSelect;

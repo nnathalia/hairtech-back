@@ -1101,6 +1101,16 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 
 > Como o telefone é gravado só com os dígitos, `(11) 98765-4321` e `11987654321` são o mesmo telefone e não podem ser cadastrados duas vezes. Cabe ao front-end formatar o número na exibição.
 
+**Campos calculados pela API:** todas as respostas de cliente trazem também estes campos, que não são enviados no body:
+
+| Campo       | Tipo           | Descrição                                                                                                                                                                                                                       |
+| ----------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createdAt` | string         | Data e hora do cadastro (ISO 8601, UTC), para o "Cliente desde" (ex.: "Cliente desde fev 2026"). Clientes cadastrados antes deste campo existir trazem a data do primeiro agendamento ou, sem agendamentos, a data da atualização da API |
+| `visits`    | número         | Quantidade de visitas: agendamentos **concluídos** (`COMPLETED`), os mesmos do [histórico](#get-customersidhistory). Igual a `summary.total` do histórico                                                                     |
+| `lastVisit` | string ou null | Data (`AAAA-MM-DD`) da última visita concluída. `null` se o cliente nunca concluiu um atendimento                                                                                                                              |
+
+As visitas contam os atendimentos de **todos os profissionais**, também para `PROFESSIONAL`, como no histórico. Agendamentos futuros, cancelados ou em que o cliente não compareceu não contam.
+
 #### `POST /customers`
 
 Cadastra um cliente. Apenas `ADMIN` e `RECEPTIONIST`.
@@ -1114,7 +1124,7 @@ curl -X POST http://localhost:3000/customers \
   -d '{"name": "Mariana Costa", "phone": "(11) 98765-4321", "birthDate": "1990-05-17", "notes": "Prefere atendimento pela manhã."}'
 ```
 
-**Resposta `201 Created`:**
+**Resposta `201 Created`:** um cliente novo começa sem visitas.
 
 ```json
 {
@@ -1122,7 +1132,10 @@ curl -X POST http://localhost:3000/customers \
   "name": "Mariana Costa",
   "phone": "11987654321",
   "birthDate": "1990-05-17",
-  "notes": "Prefere atendimento pela manhã."
+  "notes": "Prefere atendimento pela manhã.",
+  "createdAt": "2026-02-10T13:25:00.000Z",
+  "visits": 0,
+  "lastVisit": null
 }
 ```
 
@@ -1138,18 +1151,19 @@ curl -X POST http://localhost:3000/customers \
 
 #### `GET /customers`
 
-Lista os clientes em ordem alfabética, com paginação e busca opcional. Qualquer usuário logado; `PROFESSIONAL` recebe só os clientes que têm pelo menos um agendamento com ele (de qualquer status), e `meta.total` conta só esses.
+Lista os clientes com paginação, busca opcional e ordem alfabética ou pela última visita. Cada cliente vem com os [campos calculados](#clientes) `createdAt`, `visits` e `lastVisit`. Qualquer usuário logado; `PROFESSIONAL` recebe só os clientes que têm pelo menos um agendamento com ele (de qualquer status), e `meta.total` conta só esses.
 
 **Parâmetros de query:**
 
 | Parâmetro | Tipo    | Padrão | Descrição                                                                                                                                                                     |
 | --------- | ------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `search`  | string  | —      | Parte do nome ou do telefone. No nome, ignora maiúsculas e acentos (`joao` encontra `João Conceição`). No telefone, ignora a formatação (`(11) 9876` encontra `11987654321`). |
+| `sort`    | string  | `name` | `name`: ordem alfabética. `lastVisit`: última visita, da mais recente para a mais antiga; quem nunca concluiu uma visita vem no fim, em ordem alfabética ("Ordenar: Última visita") |
 | `page`    | inteiro | `1`    | Página, a partir de 1                                                                                                                                                         |
 | `limit`   | inteiro | `20`   | Itens por página, de 1 a 100                                                                                                                                                  |
 
 ```bash
-curl "http://localhost:3000/customers?search=mari&page=1&limit=20" \
+curl "http://localhost:3000/customers?search=mari&sort=lastVisit&page=1&limit=20" \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
@@ -1163,7 +1177,10 @@ curl "http://localhost:3000/customers?search=mari&page=1&limit=20" \
       "name": "Mariana Costa",
       "phone": "11987654321",
       "birthDate": "1990-05-17",
-      "notes": "Prefere atendimento pela manhã."
+      "notes": "Prefere atendimento pela manhã.",
+      "createdAt": "2026-02-10T13:25:00.000Z",
+      "visits": 1,
+      "lastVisit": "2026-11-20"
     }
   ],
   "meta": {
@@ -1184,13 +1201,13 @@ curl "http://localhost:3000/customers?search=mari&page=1&limit=20" \
 
 | Status | Quando                                                          |
 | ------ | --------------------------------------------------------------- |
-| `400`  | Parâmetros inválidos (ex.: `"O limite deve ser no máximo 100"`) |
+| `400`  | Parâmetros inválidos (ex.: `"O limite deve ser no máximo 100"`, `"A ordenação deve ser uma destas: name, lastVisit"`) |
 
 ---
 
 #### `GET /customers/:id`
 
-Retorna os dados de um cliente. Qualquer usuário logado; `PROFESSIONAL` só vê os clientes que têm agendamento com ele.
+Retorna os dados de um cliente, com `createdAt`, `visits` e `lastVisit` para o perfil ("Cliente desde fev 2026"). Qualquer usuário logado; `PROFESSIONAL` só vê os clientes que têm agendamento com ele.
 
 **Parâmetros de rota:**
 
@@ -1203,7 +1220,20 @@ curl http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74 \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-**Resposta `200 OK`:** mesmo formato da resposta de `POST /customers`.
+**Resposta `200 OK`:**
+
+```json
+{
+  "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
+  "name": "Mariana Costa",
+  "phone": "11987654321",
+  "birthDate": "1990-05-17",
+  "notes": "Prefere atendimento pela manhã.",
+  "createdAt": "2026-02-10T13:25:00.000Z",
+  "visits": 1,
+  "lastVisit": "2026-11-20"
+}
+```
 
 **Erros:**
 
@@ -1305,7 +1335,10 @@ curl -X PATCH http://localhost:3000/customers/2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a
   "name": "Mariana Costa",
   "phone": "11912345678",
   "birthDate": "1990-05-17",
-  "notes": null
+  "notes": null,
+  "createdAt": "2026-02-10T13:25:00.000Z",
+  "visits": 1,
+  "lastVisit": "2026-11-20"
 }
 ```
 
@@ -3069,6 +3102,8 @@ Alguns erros trazem campos extras além desses três, sempre documentados na rot
 ## Paginação, filtros e rate limiting
 
 **Paginação e filtros:** `GET /customers`, `GET /categories`, `GET /specialties` e `GET /services` são paginados e aceitam busca. Os parâmetros são `search`, `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`), e a resposta traz os itens em `data` e a paginação em `meta` (`page`, `limit`, `total` e `totalPages`). Veja [`GET /customers`](#get-customers), [`GET /categories`](#get-categories), [`GET /specialties`](#get-specialties) e [`GET /services`](#get-services).
+
+`GET /customers` também aceita `sort`: `name` (padrão, ordem alfabética) ou `lastVisit` (última visita concluída, da mais recente para a mais antiga, com quem nunca concluiu uma visita no fim).
 
 `GET /services` também filtra por categoria (`categoryId`), especialidade (`specialtyId`) e status (`active=true` ou `active=false`). Os filtros podem ser combinados.
 

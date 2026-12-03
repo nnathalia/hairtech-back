@@ -30,7 +30,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Turno padrão único do estabelecimento, com uma ou mais faixas de horário (para representar o almoço): editar as faixas atualiza a jornada de todos os profissionais que seguem o turno
 - Opção "manter conectado" no login (token de 30 dias em vez de 24 horas)
 - Logout por dispositivo e encerramento de todas as sessões quando a senha muda, o usuário é inativado ou o perfil dele é trocado
-- Cadastro de clientes com busca por nome ou telefone e paginação
+- Cadastro de clientes com busca por nome ou telefone e paginação, data de cadastro ("Cliente desde"), quantidade de visitas e última visita, e ordenação pela última visita
 - Cadastro de categorias de serviços, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de especialidades dos profissionais, com nome único (sem diferenciar maiúsculas e acentos)
 - Cadastro de serviços com categoria, especialidade exigida, duração, preço e status, e listagem com filtros

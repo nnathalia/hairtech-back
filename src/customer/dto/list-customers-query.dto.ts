@@ -1,10 +1,26 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { trimString } from '../../common/transforms';
 
+export const CUSTOMER_SORTS = ['name', 'lastVisit'] as const;
+export type CustomerSort = (typeof CUSTOMER_SORTS)[number];
+
 export class ListCustomersQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({
+    enum: CUSTOMER_SORTS,
+    default: 'name',
+    description:
+      'Ordem da lista. name: alfabética. lastVisit: última visita, da mais recente para a ' +
+      'mais antiga; quem nunca concluiu uma visita vem no fim, em ordem alfabética.',
+  })
+  @IsOptional()
+  @IsIn(CUSTOMER_SORTS, {
+    message: `A ordenação deve ser uma destas: ${CUSTOMER_SORTS.join(', ')}`,
+  })
+  sort: CustomerSort = 'name';
+
   @ApiPropertyOptional({
     example: 'mariana',
     description:

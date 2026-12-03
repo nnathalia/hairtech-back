@@ -66,12 +66,15 @@ export class CustomerController {
   @ApiOperation({
     summary: 'Listar clientes',
     description:
-      'Lista os clientes em ordem alfabética, com paginação e busca opcional por nome ou ' +
-      'telefone. Qualquer usuário logado; profissionais veem só os clientes dos próprios ' +
-      'agendamentos.',
+      'Lista os clientes com paginação e busca opcional por nome ou telefone, em ordem ' +
+      'alfabética ou pela última visita (sort=lastVisit). Cada cliente traz a data de ' +
+      'cadastro (createdAt, o "Cliente desde"), a quantidade de visitas e a data da última ' +
+      'visita, contando só os atendimentos concluídos, como no histórico. Qualquer usuário ' +
+      'logado; profissionais veem só os clientes dos próprios agendamentos, mas as visitas ' +
+      'contam todos os profissionais.',
   })
   @ApiOkResponse({ type: CustomerListResponseDto })
-  @ApiBadRequestResponse({ description: 'Parâmetros de busca ou paginação inválidos' })
+  @ApiBadRequestResponse({ description: 'Parâmetros de busca, ordenação ou paginação inválidos' })
   findAll(
     @Query() query: ListCustomersQueryDto,
     @CurrentUser() user: SessionUser,
@@ -83,8 +86,10 @@ export class CustomerController {
   @ApiOperation({
     summary: 'Ver cliente',
     description:
-      'Retorna os dados de um cliente. Qualquer usuário logado; profissionais só veem os ' +
-      'clientes dos próprios agendamentos (os demais respondem 404).',
+      'Retorna os dados de um cliente, com a data de cadastro (createdAt), a quantidade de ' +
+      'visitas e a data da última visita (só atendimentos concluídos). Qualquer usuário ' +
+      'logado; profissionais só veem os clientes dos próprios agendamentos (os demais ' +
+      'respondem 404).',
   })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: CustomerResponseDto })
