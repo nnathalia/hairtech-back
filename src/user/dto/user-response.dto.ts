@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PaginationMetaDto } from '../../common/dto/pagination.dto';
 import { userRoleEnum } from '../../db/schema';
 import type { User, UserRole } from '../../db/schema';
 import { ProfessionalResponseDto } from '../../professional/dto/professional-response.dto';
@@ -37,6 +38,15 @@ export class UserResponseDto {
       '(formato completo em ProfessionalResponseDto).',
   })
   professional: ProfessionalResponseDto | null;
+}
+
+/** GET /users: one page of users and the pagination. */
+export class UserListResponseDto {
+  @ApiProperty({ type: [UserResponseDto] })
+  data: UserResponseDto[];
+
+  @ApiProperty({ type: PaginationMetaDto })
+  meta: PaginationMetaDto;
 }
 
 export class CreateUserResponseDto {

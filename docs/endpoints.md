@@ -113,7 +113,7 @@ curl -X POST http://localhost:3000/auth/login \
 | Campo       | Descrição                                                                                                                                            |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `expiresIn` | Validade do token em segundos: `86400` (24 horas) ou `2592000` (30 dias) com `rememberMe`                                                            |
-| `user`      | O usuário logado, no mesmo formato de [`GET /users`](#get-users). Para profissionais, `professional` traz as especialidades e os dias de atendimento |
+| `user`      | O usuário logado, no mesmo formato de cada item de [`GET /users`](#get-users). Para profissionais, `professional` traz as especialidades e os dias de atendimento |
 
 > Com "manter conectado", o front-end deve guardar o token de forma persistente (ex.: `localStorage`), para continuar logado depois de fechar o navegador. Sem ele, pode guardar só durante a sessão do navegador (ex.: `sessionStorage`).
 
@@ -578,117 +578,138 @@ curl -X POST http://localhost:3000/users \
 
 #### `GET /users`
 
-Lista todos os usuários, em ordem alfabética de nome. Os profissionais vêm com as especialidades e a jornada de trabalho.
+Lista os usuários em ordem alfabética de nome, com [paginação](#paginação-filtros-e-rate-limiting). Os profissionais vêm com as especialidades e a jornada de trabalho.
 
-**Parâmetros:** nenhum.
+**Parâmetros de query:**
+
+| Parâmetro | Tipo    | Padrão | Descrição                    |
+| --------- | ------- | ------ | ---------------------------- |
+| `page`    | inteiro | `1`    | Página, a partir de 1        |
+| `limit`   | inteiro | `20`   | Itens por página, de 1 a 100 |
 
 ```bash
-curl http://localhost:3000/users \
+curl "http://localhost:3000/users?page=1&limit=20" \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-**Resposta `200 OK`:**
+**Resposta `200 OK`:** os usuários da página em `data` e a paginação em `meta`. Uma página depois da última traz `data` vazio.
 
 ```json
-[
-  {
-    "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
-    "name": "Administrador",
-    "email": "admin@exemplo.com",
-    "role": "ADMIN",
-    "active": true,
-    "firstAccessPending": false,
-    "professional": null
-  },
-  {
-    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-    "name": "Ana Souza",
-    "email": "ana.souza@exemplo.com",
-    "role": "RECEPTIONIST",
-    "active": true,
-    "firstAccessPending": false,
-    "professional": null
-  },
-  {
-    "id": "c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c",
-    "name": "Kenji Kishimoto",
-    "email": "kenji.kishimoto@exemplo.com",
-    "role": "PROFESSIONAL",
-    "active": true,
-    "firstAccessPending": false,
-    "professional": {
-      "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
-      "specialties": [
-        { "id": "6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "name": "Corte Feminino" },
-        { "id": "8c2e4a6b-1d3f-4b5c-9e7a-2f4d6b8a0c1e", "name": "Tratamentos Capilares" }
-      ],
-      "workDays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"],
-      "workSchedule": [
-        {
-          "dayOfWeek": "MONDAY",
-          "dayName": "Segunda-feira",
-          "dayShortName": "Seg",
-          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "customHours": false,
-          "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
-        {
-          "dayOfWeek": "TUESDAY",
-          "dayName": "Terça-feira",
-          "dayShortName": "Ter",
-          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "customHours": false,
-          "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
-        {
-          "dayOfWeek": "WEDNESDAY",
-          "dayName": "Quarta-feira",
-          "dayShortName": "Qua",
-          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "customHours": false,
-          "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
-        {
-          "dayOfWeek": "THURSDAY",
-          "dayName": "Quinta-feira",
-          "dayShortName": "Qui",
-          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "customHours": false,
-          "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
-        {
-          "dayOfWeek": "FRIDAY",
-          "dayName": "Sexta-feira",
-          "dayShortName": "Sex",
-          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "customHours": false,
-          "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "startTime": "08:00",
-          "endTime": "18:00"
-        },
-        {
-          "dayOfWeek": "SATURDAY",
-          "dayName": "Sábado",
-          "dayShortName": "Sáb",
-          "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "customHours": false,
-          "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
-          "startTime": "08:00",
-          "endTime": "18:00"
-        }
-      ]
+{
+  "data": [
+    {
+      "id": "3f1b2c4d-8e9a-4b7c-9d6e-1a2b3c4d5e6f",
+      "name": "Administrador",
+      "email": "admin@exemplo.com",
+      "role": "ADMIN",
+      "active": true,
+      "firstAccessPending": false,
+      "professional": null
+    },
+    {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "name": "Ana Souza",
+      "email": "ana.souza@exemplo.com",
+      "role": "RECEPTIONIST",
+      "active": true,
+      "firstAccessPending": false,
+      "professional": null
+    },
+    {
+      "id": "c2a7e4b9-5d1f-4e3a-8b6c-9f0d2e4a6b8c",
+      "name": "Kenji Kishimoto",
+      "email": "kenji.kishimoto@exemplo.com",
+      "role": "PROFESSIONAL",
+      "active": true,
+      "firstAccessPending": false,
+      "professional": {
+        "id": "d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a",
+        "specialties": [
+          { "id": "6a3e1f8c-2b4d-4c7e-9a1f-3d5b7c9e2a4f", "name": "Corte Feminino" },
+          { "id": "8c2e4a6b-1d3f-4b5c-9e7a-2f4d6b8a0c1e", "name": "Tratamentos Capilares" }
+        ],
+        "workDays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"],
+        "workSchedule": [
+          {
+            "dayOfWeek": "MONDAY",
+            "dayName": "Segunda-feira",
+            "dayShortName": "Seg",
+            "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "customHours": false,
+            "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "startTime": "08:00",
+            "endTime": "18:00"
+          },
+          {
+            "dayOfWeek": "TUESDAY",
+            "dayName": "Terça-feira",
+            "dayShortName": "Ter",
+            "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "customHours": false,
+            "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "startTime": "08:00",
+            "endTime": "18:00"
+          },
+          {
+            "dayOfWeek": "WEDNESDAY",
+            "dayName": "Quarta-feira",
+            "dayShortName": "Qua",
+            "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "customHours": false,
+            "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "startTime": "08:00",
+            "endTime": "18:00"
+          },
+          {
+            "dayOfWeek": "THURSDAY",
+            "dayName": "Quinta-feira",
+            "dayShortName": "Qui",
+            "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "customHours": false,
+            "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "startTime": "08:00",
+            "endTime": "18:00"
+          },
+          {
+            "dayOfWeek": "FRIDAY",
+            "dayName": "Sexta-feira",
+            "dayShortName": "Sex",
+            "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "customHours": false,
+            "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "startTime": "08:00",
+            "endTime": "18:00"
+          },
+          {
+            "dayOfWeek": "SATURDAY",
+            "dayName": "Sábado",
+            "dayShortName": "Sáb",
+            "defaultTimeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "customHours": false,
+            "timeRanges": [{ "startTime": "08:00", "endTime": "18:00" }],
+            "startTime": "08:00",
+            "endTime": "18:00"
+          }
+        ]
+      }
     }
-  }
-]
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 3, "totalPages": 1 }
+}
 ```
+
+| Campo de `meta` | Descrição                          |
+| --------------- | ---------------------------------- |
+| `page`          | Página retornada                   |
+| `limit`         | Itens por página                   |
+| `total`         | Total de usuários                  |
+| `totalPages`    | Total de páginas com esse `limit`  |
+
+**Erros:**
+
+| Status | Quando                                                          |
+| ------ | --------------------------------------------------------------- |
+| `400`  | Paginação inválida (ex.: `"O limite deve ser no máximo 100"`)   |
 
 ---
 
@@ -3143,7 +3164,7 @@ Alguns erros trazem campos extras além desses três, sempre documentados na rot
 
 `GET /customers/:id/history` é paginado (`page` e `limit`, sem busca) e traz os atendimentos concluídos do mais recente para o mais antigo; o `summary` soma todo o histórico, independente da página. Veja [`GET /customers/:id/history`](#get-customersidhistory).
 
-`GET /users` não é paginado e retorna todos os usuários.
+`GET /users` é paginado (`page` e `limit`, sem busca nem filtros), em ordem alfabética de nome. Veja [`GET /users`](#get-users).
 
 `GET /professionals` também não é paginado: retorna todos os profissionais ativos e filtra por serviço (`serviceId`), especialidade (`specialtyId`) e nome (`search`), combináveis. Veja [`GET /professionals`](#get-professionals).
 
