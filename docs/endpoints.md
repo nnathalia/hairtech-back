@@ -125,6 +125,7 @@ curl -X POST http://localhost:3000/auth/login \
 | `401`  | E-mail ou senha incorretos, ou usuário inativo (`"E-mail ou senha inválidos"`)                             |
 | `429`  | Mais de 5 tentativas por minuto do mesmo IP                                                                |
 | `429`  | E-mail bloqueado após 5 falhas em 15 minutos (`"Muitas tentativas de login com este e-mail. Tente novamente em 15 minutos."`) |
+| `429`  | Servidor com 32 operações de senha em andamento (`"Muitas operações de senha em andamento. Tente novamente em alguns segundos."`). Não conta como falha para o bloqueio; veja [limite de operações de senha](autenticacao.md#limite-de-operações-de-senha) |
 
 **Bloqueio por e-mail:** após **5 tentativas malsucedidas** para o mesmo e-mail em **15 minutos**, novas tentativas com esse e-mail são recusadas com `429` por **15 minutos**, mesmo com a senha certa. A mensagem diz quantos minutos faltam, e o bloqueio termina sozinho. A 5ª falha ainda recebe `401`; o bloqueio vale a partir da tentativa seguinte.
 
@@ -3160,7 +3161,9 @@ Além do limite por IP, o login tem um **bloqueio por e-mail**: após 5 falhas p
 
 A recuperação de senha também tem um **limite por e-mail**: no máximo 1 link a cada 5 minutos para o mesmo e-mail, de qualquer IP. Esse limite não responde `429`: os pedidos feitos antes disso recebem a resposta de sempre, sem gerar token, para não revelar quais e-mails estão cadastrados. Veja [`POST /auth/forgot-password`](#post-authforgot-password).
 
-Ao passar do limite, a API responde `429` com o cabeçalho `Retry-After` (em segundos):
+Há ainda um **limite global de operações de senha**: com 32 conferências ou gravações de senha em andamento ao mesmo tempo (de todos os IPs somados), as próximas são recusadas na hora com `429` e a mensagem `"Muitas operações de senha em andamento. Tente novamente em alguns segundos."`, sem `Retry-After`. Vale para `POST /auth/login`, `POST /auth/change-password`, `POST /auth/first-access`, `POST /auth/reset-password` e `POST /users`. Veja [limite de operações de senha](autenticacao.md#limite-de-operações-de-senha).
+
+Ao passar do limite por IP, a API responde `429` com o cabeçalho `Retry-After` (em segundos):
 
 ```json
 {

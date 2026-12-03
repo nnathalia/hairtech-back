@@ -61,11 +61,11 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | Framework        | [NestJS](https://nestjs.com) 12 (Express)                 |
 | Banco de dados   | PostgreSQL 16                                             |
 | ORM e migrations | [Drizzle ORM](https://orm.drizzle.team) + drizzle-kit     |
-| Autenticação     | JWT (`@nestjs/jwt`) e bcrypt (`bcryptjs`)                 |
+| Autenticação     | JWT (`@nestjs/jwt`) e bcrypt (pacote nativo `bcrypt`)     |
 | Validação        | class-validator e class-transformer                       |
 | Segurança        | helmet e `@nestjs/throttler` (rate limiting)              |
 | Documentação     | `@nestjs/swagger` + Scalar                                |
-| Testes           | Jest e Supertest                                          |
+| Testes           | Jest e Supertest; k6 (via Docker) nos testes de carga     |
 | Qualidade        | oxlint e Prettier                                         |
 | CI               | GitHub Actions                                            |
 | Monitoramento    | NestJS Observe (`@nestjs/observe`)                        |
@@ -151,6 +151,7 @@ A API sobe em `http://localhost:3000`, e a documentação interativa fica em `ht
 | `npm run format`       | Formata o código com o Prettier           |
 | `npm run format:check` | Confere a formatação sem alterar arquivos |
 | `npm run ci`           | Roda localmente as verificações do CI     |
+| `npm run load:test -- <cenário>` | Roda um teste de carga com o k6 (veja [testes de carga](docs/desenvolvimento.md#testes-de-carga)) |
 
 ## Licença
 
