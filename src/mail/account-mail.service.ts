@@ -58,7 +58,8 @@ export class AccountMailService {
           userId: actorUserId,
           module: 'Usuários',
           action: 'Falha no envio de e-mail',
-          description: `Link de primeiro acesso não enviado para ${user.name} (${user.id})`,
+          target: { id: user.id, name: user.name },
+          description: `Não foi possível enviar o link de primeiro acesso para "${user.name}".`,
         });
         const event: FirstAccessMailFailedEvent = {
           user: { id: user.id, name: user.name, email: user.email },

@@ -31,6 +31,11 @@ export interface AuditOptions {
   target?: (context: AuditContext) => AuditTarget | undefined;
   /** kind "status": how to show the new status (e.g. CANCELED -> Cancelado) */
   statusLabel?: (status: string) => string;
+  /**
+   * The sentence to write in place of the one `kind` builds, for actions that aren't a plain
+   * create/update/delete (e.g. "Reenviou o link de primeiro acesso.")
+   */
+  summary?: string;
 }
 
 /**

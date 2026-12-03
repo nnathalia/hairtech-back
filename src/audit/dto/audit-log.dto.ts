@@ -137,8 +137,9 @@ export class AuditLogResponseDto {
   target: AuditTargetDto | null;
 
   @ApiProperty({
-    example: 'Mariana Costa; campos: Telefone, Observações',
-    description: 'Texto legível; cita o registro pelo nome, sem o ID (que vem em target)',
+    example: 'Alterou telefone e observações de "Mariana Costa".',
+    description:
+      'Frases prontas para exibir; citam o registro pelo nome, entre aspas, sem o ID (que vem em target)',
   })
   description: string;
 

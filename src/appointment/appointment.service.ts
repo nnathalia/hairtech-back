@@ -294,7 +294,7 @@ export class AppointmentService {
     }
     // The audit entry already shows the new status (from the response): add the one it had
     // before (RF23-NF05)
-    addAuditNote(`status anterior: ${STATUS_LABELS[current.status]}`);
+    addAuditNote(`Status anterior: ${STATUS_LABELS[current.status]}.`);
     const appointment = await this.findById(id);
     afterCommit(() =>
       this.events.emit(AppointmentEvents.STATUS_CHANGED, {
@@ -351,9 +351,8 @@ export class AppointmentService {
           action: 'Alterar status',
           target: { id: appointment.id, name: appointmentName(appointment) },
           description:
-            `${appointmentName(appointment)}; ` +
-            `novo status: ${STATUS_LABELS.IN_PROGRESS} (automático); ` +
-            `status anterior: ${STATUS_LABELS.CONFIRMED}`,
+            `Status de "${appointmentName(appointment)}" alterado automaticamente para ` +
+            `${STATUS_LABELS.IN_PROGRESS}. Status anterior: ${STATUS_LABELS.CONFIRMED}.`,
         });
       }
       return started.length;
