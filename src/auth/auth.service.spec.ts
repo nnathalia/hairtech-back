@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { compare, hashSync } from 'bcryptjs';
+import { compare, hashSync } from 'bcrypt';
 import type { AccessTokenService } from '../access-token/access-token.service';
 import type { DrizzleDB } from '../db/database.constants';
 import type { User } from '../db/schema';
@@ -15,6 +15,11 @@ import { toUserResponse } from '../user/dto/user-response.dto';
 import type { UserService } from '../user/user.service';
 import type { AuditService } from '../audit/audit.service';
 import { AuthService, lockedError } from './auth.service';
+import {
+  MAX_PENDING_PASSWORD_OPERATIONS,
+  PASSWORD_BUSY_MESSAGE,
+  limited,
+} from './password/password-hasher';
 import type { LoginAttemptService } from './login-attempt.service';
 import type { TokenRevocationService } from './token-revocation.service';
 import type { SessionUser } from './types/jwt-payload';
@@ -143,6 +148,25 @@ describe('AuthService', () => {
       await expect(
         service.login({ email: ANA.email, password: PASSWORD, rememberMe: true }),
       ).rejects.toThrow(new UnauthorizedException('E-mail ou senha inválidos'));
+    });
+
+    it('answers 429 when too many password checks are in line, without counting a failure', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const busy = Array.from({ length: MAX_PENDING_PASSWORD_OPERATIONS }, () =>
+        limited(() => gate),
+      );
+
+      await expect(service.login({ email: ANA.email, password: PASSWORD })).rejects.toMatchObject({
+        message: PASSWORD_BUSY_MESSAGE,
+        status: HttpStatus.TOO_MANY_REQUESTS,
+      });
+      // A busy server is not a wrong password: it must not move the e-mail toward the lock
+      expect(recordFailure).not.toHaveBeenCalled();
+      expect(clear).not.toHaveBeenCalled();
+
+      release();
+      await Promise.all(busy);
     });
   });
 

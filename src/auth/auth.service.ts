@@ -8,7 +8,6 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { compare, hash, hashSync } from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
 import type { TokenType, User } from '../db/schema';
@@ -22,7 +21,7 @@ import {
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreatePasswordDto } from './dto/create-password.dto';
 import { LoginDto } from './dto/login.dto';
-import { BCRYPT_ROUNDS } from './password/password-policy';
+import { hashPassword, hashPasswordSync, verifyPassword } from './password/password-hasher';
 import {
   LOGIN_BLOCK_MINUTES,
   LoginAttemptService,
@@ -52,7 +51,7 @@ export function lockedError(blockedUntil: Date, now = new Date()): HttpException
 @Injectable()
 export class AuthService {
   // Compared against when the e-mail doesn't exist, so the response time doesn't reveal it
-  private readonly dummyHash = hashSync('timing-attack-protection', BCRYPT_ROUNDS);
+  private readonly dummyHash = hashPasswordSync('timing-attack-protection');
 
   constructor(
     private readonly userService: UserService,
@@ -130,7 +129,11 @@ export class AuthService {
     // Unknown e-mail, wrong password and inactive user all get the same 401 and count toward
     // the lock, so neither the response nor the lock reveals whether the e-mail exists, whether
     // the password is right or whether the account is inactive. Only the audit log tells them apart
-    const passwordMatches = await compare(dto.password, user?.passwordHash ?? this.dummyHash);
+    // Native bcrypt, off the main thread; 429 at once when too many are in line (see password-hasher)
+    const passwordMatches = await verifyPassword(
+      dto.password,
+      user?.passwordHash ?? this.dummyHash,
+    );
     if (!user || !passwordMatches || !user.active) {
       const lockedNow = await this.loginAttempts.recordFailure(dto.email);
       if (lockedNow) {
@@ -191,7 +194,7 @@ export class AuthService {
 
   /** Sets the password using a FIRST_ACCESS or PASSWORD_RESET token. Password rules are checked in the DTO. */
   async setPassword(dto: CreatePasswordDto, type: TokenType): Promise<void> {
-    const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
+    const passwordHash = await hashPassword(dto.password);
     const userId = await this.savePassword(
       passwordHash,
       () => this.accessTokenService.consume(dto.token, type),
@@ -234,7 +237,7 @@ export class AuthService {
     if (!user || !user.active) {
       throw new UnauthorizedException('Usuário não encontrado ou inativo');
     }
-    if (!(await compare(dto.currentPassword, user.passwordHash))) {
+    if (!(await verifyPassword(dto.currentPassword, user.passwordHash))) {
       this.recordAccess({
         userId: user.id,
         action: 'Alterar senha falhou',
@@ -250,7 +253,7 @@ export class AuthService {
     // saved with a new session_version (every token issued before, this one too, stops
     // working...) and the change is audited. A failure in any step keeps the old password and
     // the pending links
-    const passwordHash = await hash(dto.newPassword, BCRYPT_ROUNDS);
+    const passwordHash = await hashPassword(dto.newPassword);
     await this.savePassword(
       passwordHash,
       async () => {
