@@ -2,6 +2,7 @@ import {
   BadRequestException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -30,7 +31,9 @@ import {
 import { TokenRevocationService } from './token-revocation.service';
 import type { JwtPayload, SessionUser } from './types/jwt-payload';
 import { AuditService, type AuditEntry } from '../audit/audit.service';
-import { outsideTransaction } from '../db/transaction';
+import { DRIZZLE } from '../db/database.constants';
+import type { DrizzleDB } from '../db/database.constants';
+import { outsideTransaction, runInTransaction } from '../db/transaction';
 import { AccountMailService } from '../mail/account-mail.service';
 
 /** RF04-NF05: at most one password-reset request per e-mail every this many minutes. */
@@ -60,18 +63,41 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly loginAttempts: LoginAttemptService,
     private readonly accountMail: AccountMailService,
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
   ) {}
 
   /**
    * Records an access event without waiting for it: the response time stays the same whether
    * or not the e-mail exists, and an audit failure never blocks signing in. It runs outside any
-   * open transaction, since nobody waits for it to finish.
+   * open transaction, since nobody waits for it to finish. Only for events that change no
+   * data of the user (sign-ins, refused attempts, logout): a new password is audited inside
+   * its own transaction (see savePassword).
    */
   private recordAccess(entry: Omit<AuditEntry, 'module'>): void {
     // record() logs its own failures; the catch only guards against an unhandled rejection
     outsideTransaction(() => this.audit.record({ module: 'Autenticação', ...entry })).catch(
       () => undefined,
     );
+  }
+
+  /**
+   * Saves a new password in one transaction with its audit entry (RF29-NF01): `prepare` runs
+   * first in the same transaction (consumes the link's token, or revokes the pending ones) and
+   * returns the user; then the password is saved and audited. If any step fails, nothing is
+   * saved: no password without its audit entry, and no token spent without a new password.
+   * The bcrypt hash is computed by the caller, so the transaction stays short.
+   */
+  private savePassword(
+    passwordHash: string,
+    prepare: () => Promise<string>,
+    audit: (userId: string) => Omit<AuditEntry, 'module' | 'userId'>,
+  ): Promise<string> {
+    return runInTransaction(this.db, async () => {
+      const userId = await prepare();
+      await this.userService.updatePassword(userId, passwordHash);
+      await this.audit.record({ module: 'Autenticação', userId, ...audit(userId) });
+      return userId;
+    });
   }
 
   /** Ends only the session of this token (this device); other devices stay signed in. */
@@ -165,21 +191,18 @@ export class AuthService {
 
   /** Sets the password using a FIRST_ACCESS or PASSWORD_RESET token. Password rules are checked in the DTO. */
   async setPassword(dto: CreatePasswordDto, type: TokenType): Promise<void> {
-    const userId = await this.accessTokenService.consume(dto.token, type);
     const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
-    await this.userService.updatePassword(userId, passwordHash);
+    const userId = await this.savePassword(
+      passwordHash,
+      () => this.accessTokenService.consume(dto.token, type),
+      () =>
+        type === 'FIRST_ACCESS'
+          ? { action: 'Primeiro acesso', description: 'Senha definida no primeiro acesso' }
+          : { action: 'Redefinir senha', description: 'Senha redefinida pelo link de recuperação' },
+    );
     // A new password set through the e-mail link also ends a login lock (RN43)
     const user = await this.userService.findById(userId);
     if (user) await this.loginAttempts.clear(user.email);
-    this.recordAccess(
-      type === 'FIRST_ACCESS'
-        ? { userId, action: 'Primeiro acesso', description: 'Senha definida no primeiro acesso' }
-        : {
-            userId,
-            action: 'Redefinir senha',
-            description: 'Senha redefinida pelo link de recuperação',
-          },
-    );
   }
 
   /** A login token for the user (with a unique id per device, so logout ends just this one). */
@@ -223,17 +246,19 @@ export class AuthService {
       throw new BadRequestException('A nova senha deve ser diferente da atual');
     }
 
-    // Pending first-access and reset tokens go first: if saving the password then fails, the
-    // worst case is harmless (tokens revoked, old password kept), never a new password with
-    // reset links still working
-    await this.accessTokenService.revokeAll(user.id);
-    // New session_version: every token issued before (this one too) stops working...
-    await this.userService.updatePassword(user.id, await hash(dto.newPassword, BCRYPT_ROUNDS));
-    this.recordAccess({
-      userId: user.id,
-      action: 'Alterar senha',
-      description: 'Senha alterada pelo próprio usuário',
-    });
+    // In one transaction: pending first-access and reset tokens are revoked, the password is
+    // saved with a new session_version (every token issued before, this one too, stops
+    // working...) and the change is audited. A failure in any step keeps the old password and
+    // the pending links
+    const passwordHash = await hash(dto.newPassword, BCRYPT_ROUNDS);
+    await this.savePassword(
+      passwordHash,
+      async () => {
+        await this.accessTokenService.revokeAll(user.id);
+        return user.id;
+      },
+      () => ({ action: 'Alterar senha', description: 'Senha alterada pelo próprio usuário' }),
+    );
 
     // ...so this device gets a new one, with the new session_version, expiring when the old
     // token would have
