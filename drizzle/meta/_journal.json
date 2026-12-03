@@ -169,6 +169,13 @@
       "when": 1796234925023,
       "tag": "0023_default_shift_parent",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796321480608,
+      "tag": "0024_customer_created_at",
+      "breakpoints": true
     }
   ]
 }
