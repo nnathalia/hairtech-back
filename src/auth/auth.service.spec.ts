@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { compare, hashSync } from 'bcryptjs';
 import type { AccessTokenService } from '../access-token/access-token.service';
+import type { DrizzleDB } from '../db/database.constants';
 import type { User } from '../db/schema';
 import type { AccountMailService } from '../mail/account-mail.service';
 import { toUserResponse } from '../user/dto/user-response.dto';
@@ -48,6 +49,9 @@ describe('AuthService', () => {
   const clear = jest.fn();
   let currentUser: User | null;
   let service: AuthService;
+  // The transaction: runs the work and fails as a whole when a step fails (no rollback to fake:
+  // the tests check that a failure propagates and nothing after it runs)
+  const transaction = jest.fn((work: (tx: unknown) => Promise<unknown>) => work({}));
 
   // Built once: the constructor hashes a dummy password with the real bcrypt cost, which is
   // slow; building it before every test made the suite time out under load
@@ -66,6 +70,7 @@ describe('AuthService', () => {
       { record } as unknown as AuditService,
       { blockedUntil, recordFailure, clear } as unknown as LoginAttemptService,
       { sendPasswordResetInBackground } as unknown as AccountMailService,
+      { transaction } as unknown as DrizzleDB,
     );
   });
 
@@ -82,6 +87,7 @@ describe('AuthService', () => {
     blockedUntil.mockReset().mockResolvedValue(null);
     recordFailure.mockReset().mockResolvedValue(null);
     clear.mockReset();
+    transaction.mockClear();
   });
 
   const audited = () => record.mock.calls.map(([entry]) => entry as Record<string, unknown>);
@@ -296,6 +302,30 @@ describe('AuthService', () => {
       expect(updatePassword).not.toHaveBeenCalled();
     });
 
+    it('revokes the tokens, saves the password and audits it in one transaction (RF29-NF01)', async () => {
+      await service.changePassword(session, {
+        currentPassword: PASSWORD,
+        newPassword: 'Tesoura2027',
+        confirmNewPassword: 'Tesoura2027',
+      });
+      expect(transaction).toHaveBeenCalledTimes(1);
+      // The audit entry is awaited, after the password (it no longer runs in the background)
+      expect(record.mock.invocationCallOrder[0]).toBeGreaterThan(
+        updatePassword.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('fails, with no new token, when the audit entry cannot be recorded', async () => {
+      record.mockRejectedValueOnce(new Error('banco fora do ar'));
+      await expect(
+        service.changePassword(session, {
+          currentPassword: PASSWORD,
+          newPassword: 'Tesoura2027',
+          confirmNewPassword: 'Tesoura2027',
+        }),
+      ).rejects.toThrow('banco fora do ar');
+    });
+
     it('never records the old or the new password (RN33)', async () => {
       await service.changePassword(session, {
         currentPassword: PASSWORD,
@@ -305,6 +335,52 @@ describe('AuthService', () => {
       const calls = JSON.stringify(record.mock.calls);
       expect(calls).not.toContain(PASSWORD);
       expect(calls).not.toContain('Tesoura2027');
+    });
+  });
+
+  describe('setPassword: first access and reset by e-mail link (RF03, RF04)', () => {
+    const dto = { token: 'a'.repeat(64), password: 'Tesoura2027', confirmPassword: 'Tesoura2027' };
+
+    it.each([
+      ['FIRST_ACCESS', 'Primeiro acesso', 'Senha definida no primeiro acesso'],
+      ['PASSWORD_RESET', 'Redefinir senha', 'Senha redefinida pelo link de recuperação'],
+    ] as const)(
+      '%s: consumes the token, saves the password and audits it in one transaction',
+      async (type, action, description) => {
+        await service.setPassword(dto, type);
+
+        expect(transaction).toHaveBeenCalledTimes(1);
+        expect(consume).toHaveBeenCalledWith(dto.token, type);
+        const [userId, savedHash] = updatePassword.mock.calls[0] as [string, string];
+        expect(userId).toBe(ANA.id);
+        expect(await compare('Tesoura2027', savedHash)).toBe(true);
+        expect(audited()).toEqual([
+          { module: 'Autenticação', userId: ANA.id, action, description },
+        ]);
+        // A new password also ends a login lock (RN43)
+        expect(clear).toHaveBeenCalledWith(ANA.email);
+      },
+    );
+
+    it('saves nothing when the token is invalid or expired', async () => {
+      consume.mockRejectedValue(new BadRequestException('Token inválido ou expirado'));
+      await expect(service.setPassword(dto, 'PASSWORD_RESET')).rejects.toThrow(
+        new BadRequestException('Token inválido ou expirado'),
+      );
+      expect(updatePassword).not.toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('fails as a whole when the audit entry cannot be recorded (RF29-NF01)', async () => {
+      record.mockRejectedValueOnce(new Error('banco fora do ar'));
+      await expect(service.setPassword(dto, 'FIRST_ACCESS')).rejects.toThrow('banco fora do ar');
+      // The transaction is rolled back: the lock isn't cleared either
+      expect(clear).not.toHaveBeenCalled();
+    });
+
+    it('never records the password (RN33)', async () => {
+      await service.setPassword(dto, 'PASSWORD_RESET');
+      expect(JSON.stringify(record.mock.calls)).not.toContain('Tesoura2027');
     });
   });
 
