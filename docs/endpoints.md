@@ -2567,6 +2567,7 @@ Edita um agendamento com status `SCHEDULED` ou `CONFIRMED`. Envie só os campos 
 - Ao mudar serviço, profissional, data ou horário, as [regras do agendamento](#agendamentos) são conferidas de novo.
 - Ao mudar o serviço, a duração e o valor passam a ser os do novo serviço.
 - `notes` aceita `null` para apagar.
+- O **cliente não pode ser trocado** (RF21): um agendamento feito para o cliente errado deve ser cancelado e criado de novo para o cliente certo, o que mantém o histórico de cada cliente correto. Enviar `customerId`, mesmo com o cliente atual, responde `400`.
 - O status muda pela rota [`PATCH /appointments/:id/status`](#patch-appointmentsidstatus).
 
 **Parâmetros de rota:**
@@ -2575,7 +2576,7 @@ Edita um agendamento com status `SCHEDULED` ou `CONFIRMED`. Envie só os campos 
 | --------- | ---- | ----------------- |
 | `id`      | UUID | ID do agendamento |
 
-**Body:** qualquer um dos campos de [`POST /appointments`](#post-appointments), todos opcionais.
+**Body:** qualquer um dos campos de [`POST /appointments`](#post-appointments), todos opcionais, **menos `customerId`**: `serviceId`, `professionalId`, `date`, `startTime` e `notes`.
 
 ```bash
 curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9b1d2f \
@@ -2591,6 +2592,7 @@ curl -X PATCH http://localhost:3000/appointments/1d9b3f7a-2c4e-4a6b-8d0f-3e5a7c9
 | Status | Quando                                                                                                                                                |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | ID ou campos inválidos, nenhum campo enviado, agendamento que não está `SCHEDULED` nem `CONFIRMED`, ou uma das [regras do agendamento](#agendamentos) |
+| `400`  | `customerId` enviado (`"O cliente de um agendamento não pode ser alterado. Cancele este agendamento e crie um novo para o cliente certo"`) |
 | `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                                                                |
 | `404`  | Agendamento não encontrado                                                                                                                            |
 | `409`  | O profissional já tem um agendamento nesse horário, ou o status mudou enquanto o agendamento era editado                                              |

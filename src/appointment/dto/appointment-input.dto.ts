@@ -1,6 +1,6 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsEmpty, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { trimString } from '../../common/transforms';
 import { IsCalendarDate, IsTimeOfDay } from '../../common/validators/date-time';
 import { appointmentStatusEnum } from '../../db/schema';
@@ -79,15 +79,25 @@ export class CreateAppointmentDto {
   notes?: string | null;
 }
 
+export const CUSTOMER_NOT_EDITABLE =
+  'O cliente de um agendamento não pode ser alterado. Cancele este agendamento e crie um novo ' +
+  'para o cliente certo';
+
 /**
  * Every field is optional, but at least one must be sent (checked in AppointmentService.update).
  * Changing the service copies the new service's duration and price. Notes accept null to clear.
+ * The customer can't be changed (RF21 only lets date, time, professional and service change):
+ * an appointment for the wrong customer is canceled and booked again, which keeps each
+ * customer's history right (RN08).
  */
 export class UpdateAppointmentDto {
-  @ApiPropertyOptional(DOC.customerId)
-  @IsOptional()
-  @IsCustomerId()
-  customerId?: string;
+  /**
+   * Not editable. Declared only so that sending it answers 400 with a clear message: the global
+   * ValidationPipe drops unknown fields silently, which would look like a successful change.
+   */
+  @ApiHideProperty()
+  @IsEmpty({ message: CUSTOMER_NOT_EDITABLE })
+  customerId?: never;
 
   @ApiPropertyOptional(DOC.serviceId)
   @IsOptional()
