@@ -1,3 +1,5 @@
+// First: sets the size of libuv's thread pool before anything uses it (see threadpool.ts)
+import './threadpool';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
