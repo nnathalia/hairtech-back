@@ -261,7 +261,7 @@ export class UserService {
       await this.accessTokenService.revokeAll(id);
     }
     if (roleChanged) {
-      addAuditNote(`perfil: ${ROLE_LABELS[user.role]} → ${ROLE_LABELS[finalRole]}`);
+      addAuditNote(`Perfil mudou de ${ROLE_LABELS[user.role]} para ${ROLE_LABELS[finalRole]}.`);
     }
     return this.toResponse(updated);
   }
