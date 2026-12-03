@@ -65,7 +65,8 @@ describe('AccountMailService', () => {
       userId: ADMIN_ID,
       module: 'Usuários',
       action: 'Falha no envio de e-mail',
-      description: `Link de primeiro acesso não enviado para Ana Souza (${ANA.id})`,
+      target: { id: ANA.id, name: 'Ana Souza' },
+      description: 'Não foi possível enviar o link de primeiro acesso para "Ana Souza".',
     });
     expect(emit).toHaveBeenCalledWith(AccountMailEvents.FIRST_ACCESS_FAILED, { user: ANA });
   });

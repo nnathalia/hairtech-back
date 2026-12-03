@@ -453,7 +453,7 @@ describe('UserService.update', () => {
       // session_version + 1: login tokens issued with the old role stop working
       expect(saved?.sessionVersion).toBeInstanceOf(SQL);
       expect(result).toMatchObject({ role: 'RECEPTIONIST', professional: null });
-      expect(notes).toEqual(['perfil: Administrador → Recepcionista']);
+      expect(notes).toEqual(['Perfil mudou de Administrador para Recepcionista.']);
       // Neither profile is a professional: nothing to check or create
       expect(hasProfile).not.toHaveBeenCalled();
       expect(upcomingAppointments).not.toHaveBeenCalled();
@@ -466,7 +466,7 @@ describe('UserService.update', () => {
       );
       expect(saved).toEqual({ role: 'ADMIN', sessionVersion: expect.any(SQL) });
       expect(result.role).toBe('ADMIN');
-      expect(notes).toEqual(['perfil: Recepcionista → Administrador']);
+      expect(notes).toEqual(['Perfil mudou de Recepcionista para Administrador.']);
     });
 
     it('treats the current role as no change (not even the session)', async () => {
@@ -521,7 +521,7 @@ describe('UserService.update', () => {
       expect(createProfessional).toHaveBeenCalledWith(expect.anything(), ANA.id, PROFESSIONAL_DATA);
       expect(updateProfessional).not.toHaveBeenCalled();
       expect(result).toMatchObject({ role: 'PROFESSIONAL', professional: KENJI_PROFILE });
-      expect(notes).toEqual(['perfil: Recepcionista → Profissional']);
+      expect(notes).toEqual(['Perfil mudou de Recepcionista para Profissional.']);
     });
 
     it('reuses the profile from before when the user was a professional already', async () => {
@@ -591,7 +591,7 @@ describe('UserService.update', () => {
       expect(updateProfessional).not.toHaveBeenCalled();
       expect(createProfessional).not.toHaveBeenCalled();
       expect(result).toMatchObject({ role: 'RECEPTIONIST', professional: null });
-      expect(notes).toEqual(['perfil: Profissional → Recepcionista']);
+      expect(notes).toEqual(['Perfil mudou de Profissional para Recepcionista.']);
     });
 
     it('rejects professional data when the final role is not PROFESSIONAL', async () => {

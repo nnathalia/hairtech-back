@@ -13,6 +13,7 @@ import {
   changedFields,
   defaultTarget,
   describe as describeAudit,
+  joinFields,
   normalizeTarget,
 } from './audit-description';
 import { addAuditNote } from './audit-notes';
@@ -31,8 +32,30 @@ describe('audit descriptions', () => {
     expect(defaultTarget({ params: {}, response: MARIANA })).toEqual(MARIANA);
     expect(describeAudit(update, { params: {}, response: MARIANA }, {})).toEqual({
       target: MARIANA,
-      description: 'Mariana Costa',
+      description: 'Editou "Mariana Costa".',
     });
+  });
+
+  it('writes one sentence per kind of action, naming the record in quotes', () => {
+    const ctx = { params: {}, response: MARIANA };
+    const as = (kind: AuditOptions['kind']) => ({ ...update, kind });
+    expect(describeAudit(as('create'), ctx, {}).description).toBe('Cadastrou "Mariana Costa".');
+    expect(describeAudit(as('delete'), ctx, {}).description).toBe('Excluiu "Mariana Costa".');
+    expect(describeAudit(as('delete'), { params: {}, response: undefined }, {}).description).toBe(
+      'Excluiu um registro.',
+    );
+    expect(
+      describeAudit({ ...update, summary: 'Reenviou o link de primeiro acesso.' }, ctx, {})
+        .description,
+    ).toBe('Reenviou o link de primeiro acesso.');
+  });
+
+  it('joins the field names like a sentence', () => {
+    expect(joinFields(['Telefone'])).toBe('telefone');
+    expect(joinFields(['Telefone', 'Observações'])).toBe('telefone e observações');
+    expect(joinFields(['Nome', 'E-mail', 'Data de nascimento'])).toBe(
+      'nome, e-mail e data de nascimento',
+    );
   });
 
   it('keeps only a UUID as the target id, so the INSERT never fails on it', () => {
@@ -60,7 +83,7 @@ describe('audit descriptions', () => {
     );
     expect(text).toEqual({
       target: { id: KENJI_ID, name: 'Kenji Kishimoto' },
-      description: 'Kenji Kishimoto',
+      description: 'Cadastrou "Kenji Kishimoto".',
     });
     expect(JSON.stringify(text)).not.toContain('segredo-do-token');
   });
@@ -78,7 +101,7 @@ describe('audit descriptions', () => {
       { params: {}, response: MARIANA },
       { phone: '11999998888', notes: 'texto', password: 'Senha@123' },
     );
-    expect(text).toBe('Mariana Costa; campos: Telefone, Observações, Senha');
+    expect(text).toBe('Alterou telefone, observações e senha de "Mariana Costa".');
     expect(text).not.toContain('11999998888');
     expect(text).not.toContain('Senha@123');
   });
@@ -102,7 +125,7 @@ describe('audit descriptions', () => {
       { params: {}, response: { id: 'a1', name: 'Agendamento', status: 'CANCELED' } },
       { status: 'CANCELED' },
     );
-    expect(text).toBe('Agendamento; novo status: Cancelado');
+    expect(text).toBe('Alterou o status de "Agendamento" para Cancelado.');
   });
 
   it('appends the notes the route added, e.g. the previous and the new role', () => {
@@ -110,9 +133,11 @@ describe('audit descriptions', () => {
       { module: 'Usuários', action: 'Editar', kind: 'update' },
       { params: {}, response: { id: 'u2', name: 'Ana Souza' } },
       { role: 'PROFESSIONAL' },
-      ['perfil: Recepcionista → Profissional'],
+      ['Perfil mudou de Recepcionista para Profissional.'],
     );
-    expect(text).toBe('Ana Souza; campos: Perfil; perfil: Recepcionista → Profissional');
+    expect(text).toBe(
+      'Alterou perfil de "Ana Souza". Perfil mudou de Recepcionista para Profissional.',
+    );
   });
 
   it('cuts very long descriptions', () => {
@@ -330,7 +355,7 @@ describe('AuditInterceptor', () => {
       module: 'Clientes',
       action: 'Editar',
       target: MARIANA,
-      description: 'Mariana Costa; campos: Telefone',
+      description: 'Alterou telefone de "Mariana Costa".',
     });
     expect(committed).toHaveBeenCalledTimes(1);
   });
@@ -356,14 +381,15 @@ describe('AuditInterceptor', () => {
     const next: CallHandler = {
       handle: () =>
         defer(() => {
-          addAuditNote('perfil: Recepcionista → Profissional');
+          addAuditNote('Perfil mudou de Recepcionista para Profissional.');
           return of(MARIANA);
         }),
     };
     await lastValueFrom(interceptor.intercept(contextFor(update), next));
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
-        description: 'Mariana Costa; campos: Telefone; perfil: Recepcionista → Profissional',
+        description:
+          'Alterou telefone de "Mariana Costa". Perfil mudou de Recepcionista para Profissional.',
       }),
     );
   });
@@ -376,7 +402,10 @@ describe('AuditInterceptor', () => {
     const remove: AuditOptions = { module: 'Clientes', action: 'Excluir', kind: 'delete' };
     await lastValueFrom(interceptor.intercept(contextFor(remove), route(undefined)));
     expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({ target: { id: ROUTE_ID, name: null }, description: 'registro' }),
+      expect.objectContaining({
+        target: { id: ROUTE_ID, name: null },
+        description: 'Excluiu um registro.',
+      }),
     );
   });
 
@@ -392,7 +421,7 @@ describe('AuditInterceptor', () => {
       lastValueFrom(interceptor.intercept(contextFor(broken), route(MARIANA))),
     ).resolves.toBe(MARIANA);
     expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({ target: { id: ROUTE_ID, name: null }, description: 'registro' }),
+      expect.objectContaining({ target: { id: ROUTE_ID, name: null }, description: 'Editar.' }),
     );
     expect(logError).toHaveBeenCalledTimes(1);
   });

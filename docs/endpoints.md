@@ -880,7 +880,7 @@ O administrador pode alterar o perfil de acesso de outro usuário (RN31) enviand
 - **De `PROFESSIONAL` para outro perfil:** recusado com `409` enquanto houver agendamentos futuros, com a mesma regra da inativação (`SCHEDULED` ou `CONFIRMED` ainda por acontecer, ou `IN_PROGRESS` que ainda não terminou). Cancele ou transfira esses agendamentos antes. O perfil profissional não é apagado: os agendamentos antigos continuam apontando para ele, e o histórico do cliente e o faturamento continuam mostrando o nome. Mas o ex-profissional deixa de aparecer em [`GET /professionals`](#get-professionals), não recebe novos agendamentos, não tem horários em [`GET /appointments/available-slots`](#get-appointmentsavailable-slots) (os dois respondem `400` com `"O usuário informado não tem mais o perfil Profissional"`) e não recebe mais as notificações de profissional. Na resposta, `professional` passa a ser `null`.
 - **`professional` com perfil final diferente de `PROFESSIONAL`** é recusado com `400`, inclusive junto com a troca.
 - **Sessões:** a troca encerra todas as sessões abertas do usuário. Os tokens emitidos antes passam a responder `401` com `"Sessão encerrada. Faça login novamente"`, e ele entra de novo já com o novo perfil. Veja [Sessões](autenticacao.md#sessões).
-- **Auditoria:** a entrada "Usuários / Editar" registra o perfil anterior e o novo, ex.: `"Ana Souza; campos: Perfil; perfil: Recepcionista → Profissional"`, com a Ana em `target` (`"id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"`).
+- **Auditoria:** a entrada "Usuários / Editar" registra o perfil anterior e o novo, ex.: `Alterou perfil de "Ana Souza". Perfil mudou de Recepcionista para Profissional.`, com a Ana em `target` (`"id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"`).
 
 Mudar uma recepcionista que nunca foi profissional para profissional:
 
@@ -2874,7 +2874,7 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 | Módulo         | Ações                                                                                                                          |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Autenticação   | `Login`, `Login falhou`, `Login recusado` (usuário inativo), `Login bloqueado` (bloqueio por e-mail), `Logout`, `Alterar senha`, `Alterar senha falhou`, `Primeiro acesso`, `Redefinir senha`, `Recuperar senha` |
-| Usuários       | `Criar`, `Editar`, `Excluir`                                                                                                   |
+| Usuários       | `Criar`, `Editar`, `Excluir`, `Reenviar primeiro acesso`, `Falha no envio de e-mail` (o link de primeiro acesso não foi enviado) |
 | Clientes       | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Categorias     | `Criar`, `Editar`, `Excluir`                                                                                                   |
 | Especialidades | `Criar`, `Editar`, `Excluir`                                                                                                   |
@@ -2885,13 +2885,16 @@ Registro de quem fez o quê e quando, gravado **pela própria API**. Só `ADMIN`
 
 - Só alterações que **deram certo** são registradas: um pedido recusado (ex.: `409`) não muda nada e não entra na auditoria. Os acessos são registrados mesmo quando falham (ex.: senha incorreta).
 - O registro afetado vem em `target`, com o `id` e o `name` (nome no momento da ação). O módulo diz o que é o `id` (cliente em `Clientes`, usuário em `Usuários`, agendamento em `Agendamentos`...), então o front pode usá-lo num link, por exemplo para o perfil do cliente. O registro pode já ter sido excluído depois, então o link precisa tratar o `404`. `target` é `null` nas ações que não são sobre um registro (acessos do módulo `Autenticação` e relatório do faturamento).
-- A descrição é um texto legível, com as partes separadas por `; `: começa pelo nome do registro (**nunca o id**, que fica em `target`) e traz **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
-  - `"Mariana Costa; campos: Telefone, Observações"`
-  - `"Kenji Kishimoto; campos: E-mail"`
-  - `"Mariana Costa, Coloração completa, 2026-11-20 14:00; novo status: Cancelado; status anterior: Confirmado"` (o `name` do agendamento é `"Mariana Costa, Coloração completa, 2026-11-20 14:00"`; mudanças de status trazem o status novo e o anterior; no início automático, `"novo status: Em andamento (automático); status anterior: Confirmado"`)
-  - `"Segunda-feira: 08:00 às 12:00, 13:00 às 18:00; campos: Faixas de horário"` (ou `"Segunda-feira: turno padrão (08:00 às 18:00); ..."` quando o dia volta ao turno). O dia e o turno padrão não têm id: `target.id` vem `null`.
-  - Exclusões não sabem o nome: `target` traz só o `id` (`name` `null`) e a descrição é `"registro"`.
-- Os registros gravados antes de `target` existir foram convertidos: o id que estava no texto passou para `target.id` e saiu da descrição (`"Mariana Costa (id) — ..."` virou `"Mariana Costa; ..."`, e `"ID id"` virou `"registro"`). Os travessões (—) que separavam as partes do texto viraram `; `, e os do nome dos agendamentos viraram vírgulas.
+- A descrição é escrita em frases, prontas para exibir: diz o que foi feito e cita o registro pelo nome, **entre aspas** (**nunca pelo id**, que fica em `target`). Nas edições traz **só os nomes** dos campos alterados, nunca os valores. Senhas, tokens e o conteúdo das requisições nunca são gravados. Exemplos:
+  - Criar: `Cadastrou "Mariana Costa".`
+  - Editar: `Alterou telefone e observações de "Mariana Costa".` (vários campos: `Alterou nome, e-mail e data de nascimento de "Kenji Kishimoto".`; sem campos reconhecidos: `Editou "Mariana Costa".`)
+  - Troca de perfil: `Alterou perfil de "Ana Souza". Perfil mudou de Recepcionista para Profissional.`
+  - Alterar status: `Alterou o status de "Mariana Costa, Coloração completa, 20/11/2026 às 14:00" para Cancelado. Status anterior: Confirmado.` (o `name` do agendamento é `Mariana Costa, Coloração completa, 20/11/2026 às 14:00`). No início automático: `Status de "..." alterado automaticamente para Em andamento. Status anterior: Confirmado.`
+  - Jornada: `Alterou faixas de horário de "Segunda-feira: 08:00 às 12:00, 13:00 às 18:00".` (ou `Segunda-feira: turno padrão (08:00 às 18:00)` quando o dia volta ao turno). O dia e o turno padrão não têm id: `target.id` vem `null`.
+  - Reenviar primeiro acesso: `Reenviou o link de primeiro acesso.` (o usuário vem em `target.id`).
+  - Falha no envio de e-mail: `Não foi possível enviar o link de primeiro acesso para "Ana Souza".` (o usuário que não recebeu o link vem em `target`; quem registra a ação é o administrador que o cadastrou).
+  - Excluir: as exclusões não sabem o nome, então `target` traz só o `id` (`name` `null`) e a descrição é `Excluiu um registro.`.
+- Os registros gravados antes de `target` existir foram convertidos: o id que estava no texto passou para `target.id` e saiu da descrição. Depois, as descrições antigas, com as partes separadas por `; ` (ex.: `Mariana Costa; campos: Telefone, Observações`), foram reescritas nas mesmas frases dos registros novos, e os agendamentos passaram a ter a data no formato `20/11/2026 às 14:00` também em `target.name`. Nos registros do turno padrão e da jornada, que não tinham `target`, o nome do dia ou do turno foi para `target.name`. As falhas no envio do link de primeiro acesso também ganharam a frase nova, com o usuário em `target`. As entradas de `Autenticação` e `Faturamento` não mudaram.
 - Num login com e-mail não cadastrado, não há usuário: `user.id` e `user.role` vêm `null` e `user.email` traz o e-mail digitado.
 - Cada registro guarda o nome, o e-mail e o perfil (`ADMIN`, `RECEPTIONIST` ou `PROFESSIONAL`) do usuário **no momento da ação**: mudar o perfil do usuário depois não altera os registros antigos. Excluir o usuário depois não apaga a auditoria: os registros continuam, com `user.id` `null`.
 - Registros gravados antes de o perfil passar a ser guardado receberam o perfil que o usuário tinha na atualização da API; os de usuários já excluídos ficaram com `user.role` `null`.
@@ -2945,7 +2948,7 @@ curl "http://localhost:3000/audit-logs?module=Clientes&targetId=2b7e4f1a-9c3d-4e
         "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
         "name": null
       },
-      "description": "registro",
+      "description": "Excluiu um registro.",
       "createdAt": "2026-11-16T10:05:41.310Z"
     },
     {
@@ -2962,7 +2965,7 @@ curl "http://localhost:3000/audit-logs?module=Clientes&targetId=2b7e4f1a-9c3d-4e
         "id": "2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b9e8a74",
         "name": "Mariana Costa"
       },
-      "description": "Mariana Costa; campos: Telefone, Observações",
+      "description": "Alterou telefone e observações de \"Mariana Costa\".",
       "createdAt": "2026-11-14T15:42:10.123Z"
     }
   ],

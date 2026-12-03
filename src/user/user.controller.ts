@@ -80,7 +80,12 @@ export class UserController {
 
   @Post(':id/first-access-link')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @Audit({ module: 'Usuários', action: 'Reenviar primeiro acesso', kind: 'update' })
+  @Audit({
+    module: 'Usuários',
+    action: 'Reenviar primeiro acesso',
+    kind: 'update',
+    summary: 'Reenviou o link de primeiro acesso.',
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Reenviar link de primeiro acesso',
