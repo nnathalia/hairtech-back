@@ -65,6 +65,72 @@ describe('toUserResponse', () => {
   });
 });
 
+describe('UserService.findAll', () => {
+  // Every builder call of the list query (orderBy, limit, offset...), with its arguments
+  let calls: { key: string; args: unknown[] }[];
+  let rows: User[];
+  let total: number;
+  const findByUserIds = jest.fn();
+  let service: UserService;
+
+  beforeEach(() => {
+    calls = [];
+    findByUserIds
+      .mockReset()
+      .mockImplementation((ids: string[]) =>
+        Promise.resolve(new Map(ids.map((userId) => [userId, KENJI_PROFILE]))),
+      );
+    const query: Record<string, unknown> = {};
+    for (const key of ['from', 'orderBy', 'limit', 'offset']) {
+      query[key] = (...args: unknown[]) => {
+        calls.push({ key, args });
+        return key === 'offset' ? Promise.resolve(rows) : query;
+      };
+    }
+    const db = { select: () => query, $count: () => Promise.resolve(total) };
+    service = new UserService(
+      db as unknown as DrizzleDB,
+      {} as AccessTokenService,
+      new ConfigService({}),
+      { findByUserIds } as unknown as ProfessionalService,
+      {} as AccountMailService,
+    );
+  });
+
+  it('returns the page with the total of users in meta', async () => {
+    rows = [ANA, KENJI];
+    total = 45;
+
+    const result = await service.findAll({ page: 3, limit: 20 });
+
+    expect(calls).toContainEqual({ key: 'limit', args: [20] });
+    expect(calls).toContainEqual({ key: 'offset', args: [40] });
+    expect(result.meta).toEqual({ page: 3, limit: 20, total: 45, totalPages: 3 });
+    expect(result.data.map((u) => u.name)).toEqual(['Ana Souza', 'Kenji Kishimoto']);
+  });
+
+  it("loads the professional profile only for the page's professionals", async () => {
+    rows = [ANA, KENJI];
+    total = 2;
+
+    const result = await service.findAll({ page: 1, limit: 20 });
+
+    expect(findByUserIds).toHaveBeenCalledWith([KENJI.id]);
+    expect(result.data[0].professional).toBeNull();
+    expect(result.data[1].professional).toEqual(KENJI_PROFILE);
+  });
+
+  it('returns an empty page past the last one', async () => {
+    rows = [];
+    total = 2;
+
+    await expect(service.findAll({ page: 2, limit: 20 })).resolves.toEqual({
+      data: [],
+      meta: { page: 2, limit: 20, total: 2, totalPages: 1 },
+    });
+  });
+});
+
 describe('UserService.update', () => {
   let service: UserService;
   let saved: Record<string, unknown> | undefined;
