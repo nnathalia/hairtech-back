@@ -17,6 +17,7 @@ import type { SessionUser } from '../auth/types/jwt-payload';
 import { WorkScheduleDayDto } from './dto/professional-response.dto';
 import { SetWorkTimeRangesDto, WorkDayParamDto } from './dto/work-time-ranges.dto';
 import { ProfessionalService } from './professional.service';
+import { ScheduleConflictResponseDto } from './dto/schedule-conflict.dto';
 
 /** "Segunda-feira: 08:00 às 12:00, 13:00 às 18:00" */
 function workDayTarget({ response }: AuditContext): string | undefined {
@@ -77,7 +78,10 @@ export class WorkScheduleController {
   })
   @ApiNotFoundResponse({ description: 'Perfil profissional não encontrado' })
   @ApiConflictResponse({
-    description: 'Algum agendamento futuro ficaria fora das novas faixas de horário',
+    type: ScheduleConflictResponseDto,
+    description:
+      'Algum agendamento futuro ficaria fora das novas faixas de horário. O corpo traz em ' +
+      '"appointments" todos esses agendamentos',
   })
   setDay(
     @Param() { dayOfWeek }: WorkDayParamDto,

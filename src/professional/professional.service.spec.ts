@@ -344,15 +344,45 @@ describe('ProfessionalService', () => {
       selects = [
         [{ id: KENJI_PRO }],
         CURRENT,
-        [{ date: '2026-12-05', startTime: '16:00:00', total: 2 }],
+        [
+          {
+            id: 'ag-1',
+            date: '2026-12-05',
+            startTime: '16:00:00',
+            status: 'CONFIRMED',
+            customer: { name: 'Mariana Costa' },
+            service: { name: 'Coloração completa' },
+            professional: { name: 'Kenji Kishimoto' },
+          },
+          {
+            id: 'ag-2',
+            date: '2026-12-12',
+            startTime: '09:30:00',
+            status: 'CONFIRMED',
+            customer: { name: 'Ana Souza' },
+            service: { name: 'Coloração completa' },
+            professional: { name: 'Kenji Kishimoto' },
+          },
+        ],
       ];
 
-      await expect(service.update(db, KENJI_USER, { workDays: ['MONDAY'] })).rejects.toThrow(
+      const error = await service
+        .update(db, KENJI_USER, { workDays: ['MONDAY'] })
+        .catch((e: unknown) => e);
+      expect(error).toEqual(
         new ConflictException(
           'Existem 2 agendamentos futuros que ficariam fora da jornada do profissional ' +
             '(o primeiro em 05/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada.',
         ),
       );
+      // RF16-NF03: the body lists every appointment affected, in HH:MM, for the screen to show
+      const body = (error as ConflictException).getResponse() as {
+        appointments: { id: string; startTime: string; customer: { name: string } }[];
+      };
+      expect(body.appointments.map((a) => [a.id, a.startTime, a.customer.name])).toEqual([
+        ['ag-1', '16:00', 'Mariana Costa'],
+        ['ag-2', '09:30', 'Ana Souza'],
+      ]);
       expect(writes).toEqual([]);
     });
 
@@ -494,7 +524,17 @@ describe('ProfessionalService', () => {
         MONDAY,
         NO_RANGES,
         DEFAULT_SHIFT,
-        [{ date: '2026-12-07', startTime: '12:30:00', total: 1 }],
+        [
+          {
+            id: 'ag-1',
+            date: '2026-12-07',
+            startTime: '12:30:00',
+            status: 'CONFIRMED',
+            customer: { name: 'Mariana Costa' },
+            service: { name: 'Coloração completa' },
+            professional: { name: 'Kenji Kishimoto' },
+          },
+        ],
       ];
       await expect(
         service.setDayTimeRanges(KENJI, 'MONDAY', {
