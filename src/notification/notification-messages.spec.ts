@@ -37,7 +37,7 @@ describe('notification messages', () => {
         professionalId: KENJI,
         type: 'INFO',
         title: 'Novo agendamento',
-        message: 'Mariana Costa — Coloração completa, 20/11/2026 às 14:00.',
+        message: 'Coloração completa de Mariana Costa, 20/11/2026 às 14:00.',
       },
     ]);
   });
@@ -129,7 +129,7 @@ describe('notification messages', () => {
         {
           type: 'SUCCESS',
           title: 'Atendimento concluído',
-          message: 'Mariana Costa — Coloração completa, 20/11/2026 às 14:00, com Kenji Kishimoto.',
+          message: 'Coloração completa de Mariana Costa, 20/11/2026 às 14:00, com Kenji Kishimoto.',
         },
       ]);
     });

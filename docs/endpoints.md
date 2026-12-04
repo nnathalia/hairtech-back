@@ -2733,7 +2733,7 @@ Os exemplos usam o profissional **Kenji Kishimoto** e a notificação de id `6e2
 | O profissional concluiu o atendimento               | `SUCCESS` | Atendimento concluído  |
 | O profissional marcou que o cliente não compareceu  | `WARNING` | Cliente não compareceu |
 
-A mensagem inclui o profissional, ex.: `"Mariana Costa — Coloração completa, 20/11/2026 às 14:00, com Kenji Kishimoto."`. Essas mesmas mudanças feitas por administradores ou recepcionistas não notificam a equipe.
+A mensagem inclui o profissional, ex.: `"Coloração completa de Mariana Costa, 20/11/2026 às 14:00, com Kenji Kishimoto."`. Essas mesmas mudanças feitas por administradores ou recepcionistas não notificam a equipe.
 
 **Para administradores** (todos os ativos, inclusive quem fez o cadastro):
 
@@ -2745,7 +2745,7 @@ A mensagem diz para quem o link não foi enviado, ex.: `"Não foi possível envi
 
 - Quem fez a mudança não é notificado sobre a própria ação (ex.: o profissional que marca "não compareceu").
 - Mudar só as observações ou o início automático do atendimento não geram notificação. Concluir o atendimento só notifica a equipe, e só quando é o profissional quem conclui.
-- A mensagem traz o cliente, o serviço, a data e o horário, ex.: `"Mariana Costa — Coloração completa, 20/11/2026 às 14:00."`. Na remarcação, inclui também o que era antes.
+- A mensagem traz o cliente, o serviço, a data e o horário, ex.: `"Coloração completa de Mariana Costa, 20/11/2026 às 14:00."`. Na remarcação, inclui também o que era antes.
 - Se a criação de uma notificação falhar, o agendamento não é afetado: a falha só fica registrada no log.
 - As notificações de um usuário são apagadas junto com ele.
 
@@ -2789,7 +2789,7 @@ curl "http://localhost:3000/notifications?read=false" \
       "id": "6e2c8a4f-1b3d-4f5a-9c7e-2d4f6a8b0c1e",
       "type": "INFO",
       "title": "Novo agendamento",
-      "message": "Mariana Costa — Coloração completa, 20/11/2026 às 14:00.",
+      "message": "Coloração completa de Mariana Costa, 20/11/2026 às 14:00.",
       "read": false,
       "createdAt": "2026-11-14T15:42:10.123Z"
     }

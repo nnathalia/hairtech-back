@@ -36,7 +36,7 @@ export class NotificationResponseDto {
   @ApiProperty({ example: 'Novo agendamento' })
   title: string;
 
-  @ApiProperty({ example: 'Mariana Costa — Coloração completa, 20/11/2026 às 14:00.' })
+  @ApiProperty({ example: 'Coloração completa de Mariana Costa, 20/11/2026 às 14:00.' })
   message: string;
 
   @ApiProperty({ example: false })
