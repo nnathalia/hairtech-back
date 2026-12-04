@@ -24,9 +24,9 @@ export type StaffNotificationDraft = Omit<NotificationDraft, 'professionalId'>;
 /** "2026-11-20" -> "20/11/2026" */
 const formatDate = (date: string) => date.split('-').reverse().join('/');
 
-/** "Mariana Costa — Coloração completa, 20/11/2026 às 14:00" */
+/** "Coloração completa de Mariana Costa, 20/11/2026 às 14:00" */
 const describe = (a: AppointmentResponseDto) =>
-  `${a.customer.name} — ${a.service.name}, ${formatDate(a.date)} às ${a.startTime}`;
+  `${a.service.name} de ${a.customer.name}, ${formatDate(a.date)} às ${a.startTime}`;
 
 /** Cuts text to the column size, ending with "…" when it doesn't fit. */
 export const fit = (text: string, max: number) =>
