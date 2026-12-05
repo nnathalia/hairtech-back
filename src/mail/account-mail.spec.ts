@@ -10,13 +10,18 @@ describe('account e-mails', () => {
     );
   });
 
-  it('first access: greets the user, links the page and says it lasts 24 hours', () => {
+  it('first access: greets by first name, links the page and says it lasts 24 hours', () => {
     const mail = firstAccessMail(ANA, LINK);
     expect(mail.subject).toBe('Defina sua senha de acesso ao HairTech');
     const body = String(mail.html);
-    expect(body).toContain('Olá, Ana Souza!');
+    expect(body).toContain('Olá, Ana!');
     expect(body).toContain(`href="${LINK}"`);
     expect(body).toContain('<strong>24 horas</strong>');
+  });
+
+  it('first access: tells which e-mail the user will sign in with', () => {
+    const body = String(firstAccessMail(ANA, LINK).html);
+    expect(body).toContain('<strong>ana.souza@exemplo.com</strong>');
   });
 
   it('password reset: links the page and says it lasts 30 minutes', () => {
