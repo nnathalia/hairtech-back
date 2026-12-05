@@ -1,7 +1,7 @@
 import { firstAccessMail, passwordResetMail, tokenLink } from './account-mail';
 
 const ANA = { name: 'Ana Souza', email: 'ana.souza@exemplo.com' };
-const LINK = 'http://localhost:5173/primeiro-acesso?token=abc123';
+const LINK = 'http://localhost:5173/definir-senha?token=abc123';
 
 describe('account e-mails', () => {
   it('builds the link with the token in the query string', () => {

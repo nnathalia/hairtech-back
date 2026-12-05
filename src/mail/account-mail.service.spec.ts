@@ -46,7 +46,7 @@ describe('AccountMailService', () => {
       }),
     );
     const [{ html }] = send.mock.calls[0] as [{ html: unknown }];
-    expect(String(html)).toContain('http://localhost:5173/primeiro-acesso?token=abc123');
+    expect(String(html)).toContain('http://localhost:5173/definir-senha?token=abc123');
   });
 
   it('first access in the background: nothing is recorded when the e-mail goes out', async () => {

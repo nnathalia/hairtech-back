@@ -87,7 +87,7 @@ function validateMail(
 
   return {
     MAIL_PORT: port,
-    // Without the trailing slash, so links are built as `${FRONTEND_URL}/primeiro-acesso`
+    // Without the trailing slash, so links are built as `${FRONTEND_URL}/definir-senha`
     ...(typeof frontendUrl === 'string' && { FRONTEND_URL: frontendUrl.replace(/\/+$/, '') }),
   };
 }

@@ -1,7 +1,7 @@
 import { html, type MailContent, type SafeHtml } from '@nestjs/mail';
 
 /** Paths of the front-end pages that read ?token= and call the API (POST /auth/...). */
-export const FIRST_ACCESS_PATH = '/primeiro-acesso';
+export const FIRST_ACCESS_PATH = '/definir-senha';
 export const RESET_PASSWORD_PATH = '/redefinir-senha';
 
 /** Who gets the mail: only the name and e-mail are used. */
