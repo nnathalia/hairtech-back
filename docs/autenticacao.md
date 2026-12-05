@@ -89,7 +89,7 @@ O [faturamento](endpoints.md#faturamento) (consulta e relatório em PDF) é só 
 Um usuário novo não recebe senha. O fluxo é:
 
 1. O administrador cadastra o usuário em `POST /users`. A API envia para o e-mail dele um **link de primeiro acesso**, válido por **24 horas**.
-2. O usuário abre o link, que leva à página `/primeiro-acesso?token=...` do front-end, e define a própria senha, digitando-a duas vezes. O front-end envia o token e a senha para `POST /auth/first-access` (`password` e `confirmPassword`).
+2. O usuário abre o link, que leva à página `/definir-senha?token=...` do front-end, e define a própria senha, digitando-a duas vezes. O front-end envia o token e a senha para `POST /auth/first-access` (`password` e `confirmPassword`).
 3. Se o e-mail não chegar ou o link expirar, o administrador reenvia em [`POST /users/:id/first-access-link`](endpoints.md#post-usersidfirst-access-link). Isso só vale enquanto o usuário não definiu a senha, e o link anterior deixa de valer.
 4. Se esquecer a senha, o usuário pede um **link de recuperação** em `POST /auth/forgot-password`, válido por **30 minutos**. O link leva à página `/redefinir-senha?token=...`, e o front-end envia o token e a nova senha, também digitada duas vezes, para `POST /auth/reset-password` (`password` e `confirmPassword`).
 

@@ -260,7 +260,7 @@ curl -X POST http://localhost:3000/auth/change-password \
 
 Define a senha no primeiro acesso, usando o token do link enviado por e-mail no cadastro (ou no [reenvio](#post-usersidfirst-access-link)). A senha é enviada **duas vezes** (`password` e `confirmPassword`, que precisam ser iguais). Rota pública.
 
-O link do e-mail abre a página `/primeiro-acesso?token=...` do front-end (endereço em [`FRONTEND_URL`](configuracao.md#variáveis-de-ambiente)), que lê o `token` da URL e chama esta rota com a senha escolhida.
+O link do e-mail abre a página `/definir-senha?token=...` do front-end (endereço em [`FRONTEND_URL`](configuracao.md#variáveis-de-ambiente)), que lê o `token` da URL e chama esta rota com a senha escolhida.
 
 **Body:**
 
