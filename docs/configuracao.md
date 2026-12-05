@@ -32,6 +32,8 @@ A API valida o `.env` ao iniciar e não sobe se alguma variável obrigatória es
 | `ADMIN_NAME`              | Nome do administrador criado pelo seed                                                                                   | Não (padrão `Administrador`)     | `Ana Souza`                                            |
 | `ADMIN_EMAIL`             | E-mail do administrador criado pelo seed                                                                                 | Sim, para o seed                 | `admin@exemplo.com`                                    |
 | `ADMIN_PASSWORD`          | Senha do administrador criado pelo seed. Precisa seguir as [regras de senha](autenticacao.md#regras-de-senha).           | Sim, para o seed                 | `Cabelo@2026`                                          |
+| `RECEPTIONIST_EMAIL` e `RECEPTIONIST_PASSWORD` | Login da recepcionista de demonstração do banco de desenvolvimento. A API não lê essas variáveis. | Não | `juliana.ferreira@hairtech.com` |
+| `PROFESSIONAL_1_EMAIL`, `PROFESSIONAL_1_PASSWORD`, `PROFESSIONAL_2_EMAIL` e `PROFESSIONAL_2_PASSWORD` | Logins de dois profissionais de demonstração do banco de desenvolvimento. A API não lê essas variáveis. | Não | `camila.rocha@hairtech.com` |
 | `OBSERVE_APP_KEY`         | Chave do NestJS Observe (veja [Monitoramento](#monitoramento-nestjs-observe))                                            | Não                              | Gerada por `npx @nestjs/observe link`                  |
 | `OBSERVE_APP_SECRET`      | Segredo do NestJS Observe. Nunca faça commit nem compartilhe.                                                            | Não                              | Gerado por `npx @nestjs/observe link`                  |
 
