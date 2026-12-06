@@ -3194,8 +3194,7 @@ Ao passar do limite por IP, a API responde `429` com o cabeçalho `Retry-After` 
 ```json
 {
   "statusCode": 429,
-  "message": "Muitas requisições em pouco tempo. Aguarde um instante e tente novamente.",
-  "error": "Too Many Requests"
+  "message": "Muitas requisições em pouco tempo. Aguarde um instante e tente novamente."
 }
 ```
 
