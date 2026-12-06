@@ -101,7 +101,15 @@ export function setupDocs(app: INestApplication, config: ConfigService, port: nu
       res.status(404).end();
       return;
     }
-    res.type('image/svg+xml').send(readFileSync(join(process.cwd(), 'docs', 'assets', file)));
+    // Sem o arquivo (ex.: imagem gerada sem docs/assets), 404 em vez de erro 500
+    let svg: Buffer;
+    try {
+      svg = readFileSync(join(process.cwd(), 'docs', 'assets', file));
+    } catch {
+      res.status(404).end();
+      return;
+    }
+    res.type('image/svg+xml').send(svg);
   });
 
   // JSON do OpenAPI (útil para importar no Insomnia, Postman, front etc.)

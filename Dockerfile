@@ -23,6 +23,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 # Migrações aplicadas pelo serviço "migrate" (dist/db/migrate.js)
 COPY drizzle ./drizzle
+# Logos da documentação da API (/docs/assets), quando DOCS_USER e DOCS_PASSWORD estão preenchidos
+COPY docs/assets ./docs/assets
 
 USER node
 EXPOSE 3000
