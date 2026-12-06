@@ -52,7 +52,7 @@ function IsWorkDays(): PropertyDecorator {
     ArrayUnique({ message: 'Há dias de atendimento repetidos' })(target, key);
     IsIn(WEEK_DAYS, {
       each: true,
-      message: `Cada dia de atendimento deve ser um destes: ${WEEK_DAYS.join(', ')}`,
+      message: 'Dia de atendimento inválido',
     })(target, key);
   };
 }

@@ -10,7 +10,7 @@ export class AvailableSlotsQueryDto {
     example: '5f2a9c1e-7b3d-4e6a-8c0f-1d2e3f4a5b6c',
     description:
       'ID do perfil profissional (professional.id). Obrigatório: sem ele a resposta é 400 ' +
-      '"Informe o profissional (professionalId)".',
+      '"Informe o profissional".',
   })
   @IsOptional()
   @IsProfessionalId()

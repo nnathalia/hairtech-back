@@ -45,7 +45,7 @@ export function IsPrice(): PropertyDecorator {
       { message: 'O preço deve ser um número com até 2 casas decimais' },
     )(target, key);
     Min(0, { message: 'O preço não pode ser negativo' })(target, key);
-    Max(SERVICE_MAX_PRICE, { message: 'O preço deve ser no máximo 99999999.99' })(target, key);
+    Max(SERVICE_MAX_PRICE, { message: 'O preço deve ser no máximo R$ 99.999.999,99' })(target, key);
   };
 }
 
@@ -90,6 +90,6 @@ export class CreateServiceDto {
 
   @ApiPropertyOptional({ example: true, default: true })
   @IsOptional()
-  @IsBoolean({ message: 'O status deve ser true ou false' })
+  @IsBoolean({ message: 'Status inválido' })
   active?: boolean;
 }

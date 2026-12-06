@@ -120,7 +120,7 @@ export class AppointmentService {
   ): Promise<AppointmentListResponseDto> {
     const { date, dateFrom, dateTo, customerId, serviceId, status, page, limit } = query;
     if (dateFrom && dateTo && dateFrom > dateTo) {
-      throw new BadRequestException('dateFrom não pode ser depois de dateTo');
+      throw new BadRequestException('A data inicial não pode ser depois da data final');
     }
 
     let professionalId = query.professionalId;
@@ -369,7 +369,7 @@ export class AppointmentService {
    */
   async availableSlots(query: AvailableSlotsQueryDto): Promise<AvailableSlotsResponseDto> {
     const { professionalId } = query;
-    if (!professionalId) throw new BadRequestException('Informe o profissional (professionalId)');
+    if (!professionalId) throw new BadRequestException('Informe o profissional');
 
     const { durationMinutes } = await this.checkProfessionalAndService(
       professionalId,
@@ -538,7 +538,7 @@ export class AppointmentService {
         .limit(1);
       throw new BadRequestException(
         isUserId
-          ? 'O ID informado é do usuário, não do perfil profissional. Use professional.id'
+          ? 'O ID informado é de um usuário, e não de um profissional'
           : 'O profissional informado não existe',
       );
     }

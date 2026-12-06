@@ -25,7 +25,7 @@ describe('ListNotificationsQueryDto', () => {
   });
 
   it.each(['sim', '0', 'FALSE'])('rejects read=%s', (read) => {
-    expect(check({ read }).messages).toContain('O filtro read deve ser true ou false');
+    expect(check({ read }).messages).toContain('Filtro de lidas inválido');
   });
 
   it('accepts the four types and rejects others', () => {

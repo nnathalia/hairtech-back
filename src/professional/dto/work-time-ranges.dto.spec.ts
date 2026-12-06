@@ -26,7 +26,7 @@ describe('SetWorkTimeRangesDto', () => {
   });
 
   it('requires the list', () => {
-    expect(check(SetWorkTimeRangesDto, {})).toContain('Informe as faixas de horário (timeRanges)');
+    expect(check(SetWorkTimeRangesDto, {})).toContain('Informe as faixas de horário');
   });
 
   it('checks the time format of each range', () => {
@@ -40,7 +40,7 @@ describe('SetWorkTimeRangesDto', () => {
 
   it('refuses items that are not ranges', () => {
     expect(check(SetWorkTimeRangesDto, { timeRanges: ['08:00-12:00'] })).toContain(
-      'Cada faixa de horário deve ter startTime e endTime',
+      'Cada faixa de horário deve ter um horário de início e um de fim',
     );
   });
 

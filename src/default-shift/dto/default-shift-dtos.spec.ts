@@ -24,7 +24,7 @@ describe('SetDefaultShiftDto', () => {
   });
 
   it('requires at least one range', () => {
-    expect(check({})).toContain('Informe as faixas de horário (timeRanges)');
+    expect(check({})).toContain('Informe as faixas de horário');
     expect(check({ timeRanges: [] })).toContain('Informe ao menos uma faixa de horário');
   });
 

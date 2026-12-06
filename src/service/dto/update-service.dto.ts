@@ -50,6 +50,6 @@ export class UpdateServiceDto {
     description: 'false inativa o serviço sem excluí-lo',
   })
   @IsOptional()
-  @IsBoolean({ message: 'O status deve ser true ou false' })
+  @IsBoolean({ message: 'Status inválido' })
   active?: boolean;
 }

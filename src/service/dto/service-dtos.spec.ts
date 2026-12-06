@@ -71,7 +71,7 @@ describe('CreateServiceDto', () => {
   it.each([
     [-1, 'O preço não pode ser negativo'],
     [10.999, 'O preço deve ser um número com até 2 casas decimais'],
-    [100_000_000, 'O preço deve ser no máximo 99999999.99'],
+    [100_000_000, 'O preço deve ser no máximo R$ 99.999.999,99'],
     ['250', 'O preço deve ser um número com até 2 casas decimais'],
   ])('rejects the price %p', (price, message) => {
     expect(check(CreateServiceDto, { ...VALID, price }).messages).toContain(message);
@@ -106,7 +106,7 @@ describe('ListServicesQueryDto', () => {
     const { messages } = check(ListServicesQueryDto, { active: 'sim', specialtyId: '123' });
     expect(messages).toEqual(
       expect.arrayContaining([
-        'O filtro active deve ser true ou false',
+        'Filtro de status inválido',
         'A especialidade deve ser um ID (UUID) válido',
       ]),
     );

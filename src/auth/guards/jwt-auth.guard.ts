@@ -27,7 +27,7 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const [scheme, token] = request.headers.authorization?.split(' ') ?? [];
     if (scheme !== 'Bearer' || !token) {
-      throw new UnauthorizedException('Token ausente');
+      throw new UnauthorizedException('Faça login para continuar');
     }
 
     request.user = await this.authenticate(token);

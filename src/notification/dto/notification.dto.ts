@@ -13,7 +13,7 @@ export class ListNotificationsQueryDto extends PaginationQueryDto {
   })
   @IsOptional()
   @Transform(queryBoolean)
-  @IsBoolean({ message: 'O filtro read deve ser true ou false' })
+  @IsBoolean({ message: 'Filtro de lidas inválido' })
   read?: boolean;
 
   @ApiPropertyOptional({ enum: notificationTypeEnum.enumValues, description: 'Só deste tipo' })

@@ -79,8 +79,6 @@ describe('UpdateUserDto', () => {
       (error.children ?? []).flatMap((child) => Object.values(child.constraints ?? {})),
     );
     expect(nested).toContain('Selecione ao menos uma especialidade');
-    expect(nested).toEqual(
-      expect.arrayContaining([expect.stringContaining('Cada dia de atendimento deve ser')]),
-    );
+    expect(nested).toContain('Dia de atendimento inválido');
   });
 });

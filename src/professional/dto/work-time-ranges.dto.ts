@@ -38,12 +38,15 @@ export class SetWorkTimeRangesDto {
       'começar exatamente quando a anterior termina. Substituem as faixas atuais. Envie uma lista ' +
       'vazia para o dia voltar a seguir o turno padrão.',
   })
-  @IsDefined({ message: 'Informe as faixas de horário (timeRanges)' })
+  @IsDefined({ message: 'Informe as faixas de horário' })
   @IsArray({ message: 'As faixas de horário devem ser uma lista' })
   @ArrayMaxSize(MAX_TIME_RANGES, {
     message: `Informe no máximo ${MAX_TIME_RANGES} faixas de horário por dia`,
   })
-  @IsObject({ each: true, message: 'Cada faixa de horário deve ter startTime e endTime' })
+  @IsObject({
+    each: true,
+    message: 'Cada faixa de horário deve ter um horário de início e um de fim',
+  })
   @ValidateNested({ each: true })
   @Type(() => WorkTimeRangeInputDto)
   timeRanges: WorkTimeRangeInputDto[];
@@ -52,6 +55,6 @@ export class SetWorkTimeRangesDto {
 /** The :dayOfWeek route param (MONDAY ... SUNDAY). */
 export class WorkDayParamDto {
   @ApiProperty({ enum: WEEK_DAYS, example: 'MONDAY' })
-  @IsIn(WEEK_DAYS, { message: `O dia deve ser um destes: ${WEEK_DAYS.join(', ')}` })
+  @IsIn(WEEK_DAYS, { message: `Dia inválido` })
   dayOfWeek: WeekDay;
 }

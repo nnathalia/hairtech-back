@@ -40,10 +40,7 @@ export class CreateUserDto {
       'Não pode ser enviado nos outros perfis.',
   })
   @ValidateIf((dto: CreateUserDto) => dto.role === 'PROFESSIONAL')
-  @IsDefined({
-    message:
-      'O perfil Profissional exige especialidades e dias de atendimento (campo professional)',
-  })
+  @IsDefined({ message: 'O perfil Profissional exige especialidades e dias de atendimento' })
   @ValidateNested()
   @Type(() => CreateProfessionalDto)
   professional?: CreateProfessionalDto;

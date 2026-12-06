@@ -96,7 +96,7 @@ describe('ListCustomersQueryDto', () => {
 
   it('rejects an unknown sort', () => {
     expect(check(ListCustomersQueryDto, { sort: 'visits' }).messages).toContain(
-      'A ordenação deve ser uma destas: name, lastVisit',
+      'Ordenação inválida',
     );
   });
 

@@ -32,7 +32,7 @@ describe('CreateUserDto with a professional', () => {
 
   it('requires the professional data for the PROFESSIONAL role', () => {
     expect(check(CreateUserDto, { ...KENJI, professional: undefined })).toContain(
-      'O perfil Profissional exige especialidades e dias de atendimento (campo professional)',
+      'O perfil Profissional exige especialidades e dias de atendimento',
     );
   });
 
@@ -76,9 +76,7 @@ describe('CreateUserDto with a professional', () => {
         ...KENJI,
         professional: { specialtyIds: [COLORISTA], workDays },
       }),
-    ).toContain(
-      'Cada dia de atendimento deve ser um destes: MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY',
-    );
+    ).toContain('Dia de atendimento inválido');
   });
 
   it('rejects repeated work days', () => {

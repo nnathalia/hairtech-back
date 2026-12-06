@@ -7,8 +7,8 @@ import { defaultShiftRanges } from '../db/schema';
 type Reader = Pick<DrizzleDB, 'select'>;
 
 export const DEFAULT_SHIFT_NOT_SET =
-  'O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de ' +
-  'definir os dias de atendimento dos profissionais';
+  'O turno padrão do salão ainda não foi configurado. Um administrador precisa configurá-lo ' +
+  'antes de definir os dias de atendimento dos profissionais';
 
 /** The ranges of the salon's default shift, by start: empty while the admin hasn't set it. */
 export function loadDefaultShiftRanges(db: Reader): Promise<TimeRange[]> {
