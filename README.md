@@ -43,6 +43,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Auditoria de acessos e de todas as alterações (quem fez o quê, com qual perfil e quando), consultada e filtrada pelo administrador
 - Verificação de saúde da API e do banco de dados
 - Documentação interativa (Scalar/OpenAPI) em ambiente de desenvolvimento
+- Deploy em produção com Docker, com as migrações aplicadas antes da API subir
 
 ## Documentação
 
@@ -52,6 +53,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | [Autenticação e permissões](docs/autenticacao.md) | Login com JWT, sessões, perfis de acesso, fluxo e regras de senha                                                                                        |
 | [Configuração e ambiente](docs/configuracao.md)   | Variáveis de ambiente, e-mail (SMTP), monitoramento (NestJS Observe) e Docker                                                                            |
 | [Desenvolvimento](docs/desenvolvimento.md)        | Testes, integração contínua (CI) e estrutura de pastas                                                                                                   |
+| [Deploy em produção](docs/deploy.md)              | Imagem Docker, preparação do servidor, `.env` de produção, deploy e operação                                                                             |
 
 ## Tecnologias
 
@@ -68,6 +70,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 | Testes           | Jest e Supertest; k6 (via Docker) nos testes de carga     |
 | Qualidade        | oxlint e Prettier                                         |
 | CI               | GitHub Actions                                            |
+| Deploy           | Docker e Docker Compose                                   |
 | Monitoramento    | NestJS Observe (`@nestjs/observe`)                        |
 | Eventos internos | `@nestjs/event-emitter` (agendamentos geram notificações) |
 | Jobs agendados   | `@nestjs/schedule` (início automático dos agendamentos)   |
@@ -80,7 +83,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 - Para rodar os testes (Jest), Node.js 24.9 ou superior. Só a partir dessa versão o Jest carrega os pacotes ESM do NestJS 12. O CI usa o Node 24.
 - npm (vem com o Node.js)
 - [Docker](https://www.docker.com) com Docker Compose, para subir o PostgreSQL e o Mailpit (e-mails de desenvolvimento)
-- Em produção, uma conta num provedor de e-mail com SMTP, como Brevo ou Resend (veja [E-mail](docs/configuracao.md#e-mail))
+- Em produção, uma conta num provedor de e-mail com SMTP, como Brevo ou Resend (veja [E-mail](docs/configuracao.md#e-mail)), e um servidor com Docker (veja [Deploy em produção](docs/deploy.md))
 - Git
 
 ## Instalação e execução local

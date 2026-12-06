@@ -12,7 +12,8 @@ A API valida o `.env` ao iniciar e não sobe se alguma variável obrigatória es
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------- | ------------------------------------------------------ |
 | `NODE_ENV`                | Ambiente: `development`, `test` ou `production`. Se ausente, vale `production`.                                          | Não                              | `development`                                          |
 | `PORT`                    | Porta HTTP da API                                                                                                        | Não (padrão `3000`)              | `3000`                                                 |
-| `DATABASE_URL`            | URL de conexão com o PostgreSQL                                                                                          | Sim                              | `postgresql://hairtech:senha@localhost:5432/meu_banco` |
+| `API_PORT`                | Porta do servidor, em `127.0.0.1`, onde o `docker-compose.prod.yml` expõe a API. Só em produção (veja [Deploy](deploy.md#o-env-do-servidor)). | Não (padrão `3001`)              | `3001`                                                 |
+| `DATABASE_URL`            | URL de conexão com o PostgreSQL. Em produção, o host é `postgres`.                                                       | Sim                              | `postgresql://hairtech:senha@localhost:5432/meu_banco` |
 | `POSTGRES_USER`           | Usuário do PostgreSQL criado pelo Docker Compose                                                                         | Sim, para o Docker               | `hairtech`                                             |
 | `POSTGRES_PASSWORD`       | Senha desse usuário                                                                                                      | Sim, para o Docker               | `senha`                                                |
 | `POSTGRES_DB`             | Nome do banco criado pelo Docker Compose                                                                                 | Sim, para o Docker               | `meu_banco`                                            |
@@ -67,7 +68,7 @@ A API envia traces, erros, consultas ao banco e métricas de execução para o [
 
 ## Execução com Docker
 
-O `docker-compose.yml` sobe o **PostgreSQL 16** e o **Mailpit**, que captura os e-mails enviados em desenvolvimento. A API roda localmente com Node.js.
+O `docker-compose.yml` é só para desenvolvimento: sobe o **PostgreSQL 16** e o **Mailpit**, que captura os e-mails enviados. A API roda localmente com Node.js. Em produção, a API roda em container, com o `docker-compose.prod.yml` (veja [Deploy em produção](deploy.md)).
 
 ```bash
 docker compose up -d     # sobe o banco e o Mailpit em segundo plano
@@ -78,5 +79,3 @@ docker compose down      # para os containers (os dados do banco ficam no volume
 - O banco escuta só em `127.0.0.1:5432`, então não fica acessível pela rede.
 - O container recebe apenas `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB`, lidos do `.env`.
 - O Mailpit recebe os e-mails em `localhost:1025` (SMTP) e mostra a caixa de entrada em `http://localhost:8025`. Nada chega a caixas reais. As duas portas escutam só em `127.0.0.1`.
-
-> 🚧 **Em desenvolvimento:** a API ainda não tem imagem Docker própria. Ela será criada junto com o deploy em produção.
