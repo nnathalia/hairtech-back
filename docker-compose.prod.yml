@@ -1,0 +1,64 @@
+# Produção: PostgreSQL, migrações e API no servidor.
+# Deploy manual, no servidor (veja docs/deploy.md):
+#   docker build -t hairtech-back:$TAG .
+#   IMAGE_TAG=$TAG docker compose -f docker-compose.prod.yml up -d --pull never --wait api
+# As variáveis vêm do .env da mesma pasta.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+x-api: &api
+  # Imagem gerada no próprio servidor com docker build (não vem de registry)
+  image: hairtech-back:${IMAGE_TAG:-latest}
+  env_file: .env
+  environment:
+    # Fixos: com "development" a API devolveria tokens de senha nas respostas
+    NODE_ENV: production
+    PORT: 3000
+  depends_on:
+    postgres:
+      condition: service_healthy
+  logging: *logging
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
+    # Sem "ports": o banco só é acessível pela rede interna do compose
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  # Aplica as migrações pendentes e termina. A API só sobe se ele terminar sem erro.
+  migrate:
+    <<: *api
+    command: ['node', 'dist/db/migrate.js']
+    restart: 'no'
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Só no localhost do servidor: o acesso externo passa pelo proxy reverso (HTTPS)
+    ports:
+      - '127.0.0.1:${API_PORT:-3001}:3000'
+
+volumes:
+  pgdata:

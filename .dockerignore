@@ -1,0 +1,20 @@
+# Só o necessário para o build entra na imagem. Nunca envie o .env: as variáveis
+# chegam ao container pelo env_file do docker-compose.prod.yml.
+.env
+.env.*
+!.env.example
+
+.git
+.github
+.claude
+.vscode
+.idea
+node_modules
+dist
+coverage
+test
+scripts
+docs
+*.md
+*.puml
+*.log
