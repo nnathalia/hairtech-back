@@ -42,7 +42,7 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   // E-mail (RN03, RN04): tests use an in-memory mailbox, so only they may leave it empty
   const mail = validateMail(env, nodeEnv === 'test', errors);
 
-  validateDocs(env, nodeEnv === 'development', errors);
+  validateDocs(env, errors);
 
   if (errors.length) {
     throw new Error(`Configuração inválida no .env:\n- ${errors.join('\n- ')}`);
@@ -94,28 +94,26 @@ function validateMail(
   };
 }
 
-/** Minimum length of DOCS_PASSWORD outside development: the Basic login has no attempt limit. */
-export const DOCS_PASSWORD_MIN_LENGTH = 16;
+/** DOCS_ENABLED turns the API docs (/docs) on outside development. Empty means off. */
+function validateDocs(env: Record<string, unknown>, errors: string[]): void {
+  const enabled = env.DOCS_ENABLED;
+  if (enabled !== undefined && enabled !== '' && enabled !== 'true' && enabled !== 'false') {
+    errors.push('DOCS_ENABLED deve ser true ou false');
+  }
+}
 
 /**
- * Login of the API docs (/docs) outside development. Both empty keeps the docs off;
- * filled, they turn the docs on behind that login.
+ * Variables that are no longer read. A leftover value doesn't stop the boot (an old .env on
+ * the server would take the API down), but it gets a warning in the log.
  */
-function validateDocs(env: Record<string, unknown>, development: boolean, errors: string[]): void {
-  const filled = (name: string) => typeof env[name] === 'string' && env[name] !== '';
-  if (filled('DOCS_USER') !== filled('DOCS_PASSWORD')) {
-    errors.push('DOCS_USER e DOCS_PASSWORD devem ser preenchidos juntos (ou ambos vazios)');
-    return;
-  }
-  const password = env.DOCS_PASSWORD;
-  if (
-    !development &&
-    typeof password === 'string' &&
-    password !== '' &&
-    password.length < DOCS_PASSWORD_MIN_LENGTH
-  ) {
-    errors.push(`DOCS_PASSWORD deve ter pelo menos ${DOCS_PASSWORD_MIN_LENGTH} caracteres`);
-  }
+export function obsoleteEnvWarnings(env: Record<string, unknown>): string[] {
+  return ['DOCS_USER', 'DOCS_PASSWORD']
+    .filter((name) => typeof env[name] === 'string' && env[name] !== '')
+    .map(
+      (name) =>
+        `${name} não é mais usada: a documentação (/docs) usa o login de administrador. ` +
+        'Apague a variável do .env e use DOCS_ENABLED=true para ligar a documentação',
+    );
 }
 
 function isHttpUrl(value: string): boolean {

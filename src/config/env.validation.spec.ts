@@ -1,4 +1,4 @@
-import { validateEnv } from './env.validation';
+import { obsoleteEnvWarnings, validateEnv } from './env.validation';
 
 const BASE = {
   DATABASE_URL: 'postgresql://usuario:senha@localhost:5432/meu_banco',
@@ -77,27 +77,23 @@ describe('validateEnv', () => {
     );
   });
 
-  it('requires DOCS_USER and DOCS_PASSWORD together', () => {
-    expect(() => validateEnv({ ...BASE, DOCS_USER: 'docs' })).toThrow(
-      'DOCS_USER e DOCS_PASSWORD devem ser preenchidos juntos',
+  it('accepts DOCS_ENABLED as true, false or empty, and nothing else', () => {
+    for (const value of ['true', 'false', '']) {
+      expect(() => validateEnv({ ...BASE, DOCS_ENABLED: value })).not.toThrow();
+    }
+    expect(() => validateEnv({ ...BASE, DOCS_ENABLED: 'sim' })).toThrow(
+      'DOCS_ENABLED deve ser true ou false',
     );
-    expect(() => validateEnv(BASE)).not.toThrow();
   });
 
-  it('requires a long DOCS_PASSWORD outside development', () => {
-    const docs = { DOCS_USER: 'docs', DOCS_PASSWORD: 'curta' };
-    expect(() => validateEnv({ ...BASE, ...docs, NODE_ENV: 'production' })).toThrow(
-      'DOCS_PASSWORD deve ter pelo menos 16 caracteres',
-    );
-    expect(() => validateEnv({ ...BASE, ...docs })).not.toThrow();
-    expect(() =>
-      validateEnv({
-        ...BASE,
-        NODE_ENV: 'production',
-        DOCS_USER: 'docs',
-        DOCS_PASSWORD: 'uma-senha-bem-longa-para-docs',
-      }),
-    ).not.toThrow();
+  it('only warns about the old DOCS_USER and DOCS_PASSWORD, without stopping the boot', () => {
+    const old = { ...BASE, NODE_ENV: 'production', DOCS_USER: 'docs', DOCS_PASSWORD: 'senha' };
+    expect(() => validateEnv(old)).not.toThrow();
+    expect(obsoleteEnvWarnings(old)).toEqual([
+      expect.stringContaining('DOCS_USER não é mais usada'),
+      expect.stringContaining('DOCS_PASSWORD não é mais usada'),
+    ]);
+    expect(obsoleteEnvWarnings({ ...BASE, DOCS_USER: '' })).toEqual([]);
   });
 
   it('rejects an invalid time zone', () => {

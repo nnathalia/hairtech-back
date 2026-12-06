@@ -5,6 +5,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MailModule } from '@nestjs/mail';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ApiDocsModule } from './api-docs/api-docs.module';
 import { AccessTokenModule } from './access-token/access-token.module';
 import { AppointmentModule } from './appointment/appointment.module';
 import { AuditModule } from './audit/audit.module';
@@ -52,6 +53,8 @@ import { UserModule } from './user/user.module';
     AppointmentModule,
     NotificationModule,
     BillingModule,
+    // Login da documentação interativa (/docs/login)
+    ApiDocsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
