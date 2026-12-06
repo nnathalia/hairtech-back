@@ -56,7 +56,10 @@ describe('docsBasicAuth', () => {
     ['with a wrong password', basic(credentials.user, 'senha-errada')],
     ['with a wrong user', basic('outro', credentials.password)],
     ['with a Bearer token', 'Bearer abc.def.ghi'],
-    ['with malformed Basic credentials', `Basic ${Buffer.from('sem-separador').toString('base64')}`],
+    [
+      'with malformed Basic credentials',
+      `Basic ${Buffer.from('sem-separador').toString('base64')}`,
+    ],
   ])('asks for login %s', (_case, authorization) => {
     const { res, next } = call(authorization);
     expect(next).not.toHaveBeenCalled();
@@ -69,7 +72,9 @@ describe('docsBasicAuth', () => {
 
   it('accepts a password that contains ":"', () => {
     const withColon = { user: 'docs', password: 'senha:com:dois-pontos-123' };
-    const req = { headers: { authorization: basic(withColon.user, withColon.password) } } as Request;
+    const req = {
+      headers: { authorization: basic(withColon.user, withColon.password) },
+    } as Request;
     const next = jest.fn();
     docsBasicAuth(withColon)(req, {} as Response, next);
     expect(next).toHaveBeenCalled();
