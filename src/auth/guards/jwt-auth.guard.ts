@@ -30,6 +30,15 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token ausente');
     }
 
+    request.user = await this.authenticate(token);
+    return true;
+  }
+
+  /**
+   * Checks a login token the same way for every caller (the guard and the API docs login):
+   * signature, expiration, logout on this device, password change and deactivated user.
+   */
+  async authenticate(token: string): Promise<SessionUser> {
     let payload: SessionUser;
     try {
       payload = await this.jwtService.verifyAsync<SessionUser>(token);
@@ -54,7 +63,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException(SESSION_ENDED);
     }
 
-    request.user = {
+    return {
       sub: user.id,
       email: user.email,
       role: user.role,
@@ -62,6 +71,5 @@ export class JwtAuthGuard implements CanActivate {
       jti: payload.jti,
       exp: payload.exp,
     };
-    return true;
   }
 }

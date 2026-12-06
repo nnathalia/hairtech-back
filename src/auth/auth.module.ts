@@ -32,9 +32,12 @@ import { TokenRevocationService } from './token-revocation.service';
     AuthService,
     TokenRevocationService,
     LoginAttemptService,
+    // Also a provider of its own, so the API docs login checks tokens with the same rules
+    JwtAuthGuard,
     // Order matters: validate the token first, then the role
-    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useExisting: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
+  exports: [AuthService, JwtAuthGuard],
 })
 export class AuthModule {}
