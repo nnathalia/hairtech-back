@@ -1,11 +1,12 @@
 // First: sets the size of libuv's thread pool before anything uses it (see threadpool.ts)
 import './threadpool';
 import { NestFactory } from '@nestjs/core';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { AppValidationPipe } from './common/pipes/app-validation.pipe';
 import { NoEmojiPipe } from './common/pipes/no-emoji.pipe';
 import { DOCS_PATH } from './api-docs/api-docs.constants';
 import { docsEnabled, setupDocs } from './api-docs/api-docs.setup';
@@ -17,7 +18,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { instrument: ObserveInstrument });
 
   // NoEmojiPipe runs first: no field in any request may contain emojis
-  app.useGlobalPipes(new NoEmojiPipe(), new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalPipes(new NoEmojiPipe(), new AppValidationPipe());
   app.enableShutdownHooks();
 
   const config = app.get(ConfigService);

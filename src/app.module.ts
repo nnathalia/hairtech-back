@@ -11,7 +11,7 @@ import { AppointmentModule } from './appointment/appointment.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
-import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
+import { SafeExceptionFilter, TOO_MANY_REQUESTS } from './common/filters/safe-exception.filter';
 import { validateEnv } from './config/env.validation';
 import { ObserveModule, observeOptions } from './config/observe';
 import { CategoryModule } from './category/category.module';
@@ -31,7 +31,10 @@ import { UserModule } from './user/user.module';
     ObserveModule.forRootAsync({ inject: [ConfigService], useFactory: observeOptions }),
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     // Default limit for every route: 100 requests per minute per IP
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 100 }],
+      errorMessage: TOO_MANY_REQUESTS,
+    }),
     // Events inside the app (e.g. appointment changes that create notifications)
     EventEmitterModule.forRoot(),
     // Scheduled jobs (e.g. the automatic start of confirmed appointments, RN40)
