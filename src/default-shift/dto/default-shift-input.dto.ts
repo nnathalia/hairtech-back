@@ -29,13 +29,16 @@ export class SetDefaultShiftDto {
       'pode começar exatamente quando a anterior termina. Use mais de uma faixa para representar ' +
       'o almoço. Substituem as faixas atuais.',
   })
-  @IsDefined({ message: 'Informe as faixas de horário (timeRanges)' })
+  @IsDefined({ message: 'Informe as faixas de horário' })
   @IsArray({ message: 'As faixas de horário devem ser uma lista' })
   @ArrayMinSize(1, { message: 'Informe ao menos uma faixa de horário' })
   @ArrayMaxSize(MAX_TIME_RANGES, {
     message: `Informe no máximo ${MAX_TIME_RANGES} faixas de horário`,
   })
-  @IsObject({ each: true, message: 'Cada faixa de horário deve ter startTime e endTime' })
+  @IsObject({
+    each: true,
+    message: 'Cada faixa de horário deve ter um horário de início e um de fim',
+  })
   @ValidateNested({ each: true })
   @Type(() => WorkTimeRangeInputDto)
   timeRanges: WorkTimeRangeInputDto[];

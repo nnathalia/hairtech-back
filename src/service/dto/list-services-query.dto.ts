@@ -33,6 +33,6 @@ export class ListServicesQueryDto extends PaginationQueryDto {
   })
   @IsOptional()
   @Transform(queryBoolean)
-  @IsBoolean({ message: 'O filtro active deve ser true ou false' })
+  @IsBoolean({ message: 'Filtro de status inválido' })
   active?: boolean;
 }

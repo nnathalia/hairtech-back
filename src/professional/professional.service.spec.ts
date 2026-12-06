@@ -25,8 +25,8 @@ const DEFAULT_RANGES = [
   { startTime: '13:00', endTime: '18:00' },
 ];
 const DEFAULT_SHIFT_NOT_SET =
-  'O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de ' +
-  'definir os dias de atendimento dos profissionais';
+  'O turno padrão do salão ainda não foi configurado. Um administrador precisa configurá-lo ' +
+  'antes de definir os dias de atendimento dos profissionais';
 const KENJI = { sub: KENJI_USER, role: 'PROFESSIONAL' } as SessionUser;
 
 const dialect = new PgDialect();

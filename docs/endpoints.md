@@ -567,13 +567,13 @@ curl -X POST http://localhost:3000/users \
 | Status | Quando                                                                                                                                                                           |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | Campos inválidos (ex.: `"Nome com caracteres inválidos"`, `"E-mail inválido"`, `"Perfil inválido"`)                                                                              |
-| `400`  | Perfil `PROFESSIONAL` sem `professional` (`"O perfil Profissional exige especialidades e dias de atendimento (campo professional)"`)                                             |
+| `400`  | Perfil `PROFESSIONAL` sem `professional` (`"O perfil Profissional exige especialidades e dias de atendimento"`)                                             |
 | `400`  | `professional` em outro perfil (`"Especialidades e dias de atendimento são só para usuários com perfil Profissional"`)                                                           |
-| `400`  | Listas inválidas. As mensagens vêm com o prefixo `professional.` (ex.: `"professional.Selecione ao menos uma especialidade"`, `"professional.Há dias de atendimento repetidos"`) |
-| `400`  | Dia da semana inválido (`"professional.Cada dia de atendimento deve ser um destes: MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY"`) |
+| `400`  | Listas inválidas (ex.: `"Selecione ao menos uma especialidade"`, `"Há dias de atendimento repetidos"`) |
+| `400`  | Dia da semana inválido (`"Dia de atendimento inválido"`). Os valores aceitos são `MONDAY`, `TUESDAY`, `WEDNESDAY`, `THURSDAY`, `FRIDAY`, `SATURDAY` e `SUNDAY` |
 | `400`  | Especialidade inexistente (`"Uma ou mais especialidades informadas não existem"`) |
 | `409`  | E-mail já cadastrado                                                                                                                                                             |
-| `409`  | Profissional cadastrado antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de definir os dias de atendimento dos profissionais"`) |
+| `409`  | Profissional cadastrado antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão do salão ainda não foi configurado. Um administrador precisa configurá-lo antes de definir os dias de atendimento dos profissionais"`) |
 
 ---
 
@@ -982,10 +982,10 @@ Com um agendamento futuro, a mesma troca responde **`409 Conflict`**, com a rela
 | `400`  | ID ou campos inválidos (ex.: `"Status inválido"`, `"Perfil inválido"`), nenhum campo enviado (`"Informe ao menos um campo para atualizar"`), ou tentativa de inativar a própria conta |
 | `400`  | Tentativa de alterar o próprio perfil (`"Você não pode alterar o seu próprio perfil de acesso"`) |
 | `400`  | `professional` quando o perfil final não é `PROFESSIONAL` (`"Especialidades e dias de atendimento são só para usuários com perfil Profissional"`) ou especialidade inexistente (mesmas mensagens de `POST /users`) |
-| `400`  | Mudança para `PROFESSIONAL` de quem nunca foi profissional sem `specialtyIds` e `workDays` (`"Para mudar o perfil para Profissional, informe as especialidades e os dias de atendimento (campo professional, com specialtyIds e workDays)"`) |
+| `400`  | Mudança para `PROFESSIONAL` de quem nunca foi profissional sem `specialtyIds` e `workDays` (`"Para mudar o perfil para Profissional, informe as especialidades e os dias de atendimento"`) |
 | `404`  | Usuário não encontrado                                                                                                                                           |
 | `409`  | O e-mail já pertence a outro usuário                                                                                                                             |
-| `409`  | Dias novos antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão ainda não foi configurado. Configure-o em PUT /default-shift antes de definir os dias de atendimento dos profissionais"`) |
+| `409`  | Dias novos antes de configurar o [turno padrão](#turno-padrão) (`"O turno padrão do salão ainda não foi configurado. Um administrador precisa configurá-lo antes de definir os dias de atendimento dos profissionais"`) |
 | `409`  | Dia retirado com agendamentos futuros, ex.: `"Existe 1 agendamento futuro que ficaria fora da jornada do profissional (o primeiro em 07/12/2026 às 16:00). Remarque ou cancele antes de alterar a jornada."` (com a relação dos agendamentos em `appointments`, veja [Resposta 409 quando a jornada deixaria agendamentos de fora](#resposta-409-quando-a-jornada-deixaria-agendamentos-de-fora)) |
 | `409`  | Profissional com agendamentos futuros sendo inativado, ex.: `"Este profissional tem 2 agendamentos futuros (Agendado, Confirmado ou Em andamento) e não pode ser inativado. Cancele ou transfira esses agendamentos antes."`, com a relação dos agendamentos em `appointments` (veja abaixo) |
 | `409`  | Profissional com agendamentos futuros mudando de perfil, ex.: `"Este profissional tem 1 agendamento futuro (Agendado, Confirmado ou Em andamento) e não pode deixar o perfil Profissional. Cancele ou transfira esses agendamentos antes."`, também com `appointments` |
@@ -1223,7 +1223,7 @@ curl "http://localhost:3000/customers?search=mari&sort=lastVisit&page=1&limit=20
 
 | Status | Quando                                                          |
 | ------ | --------------------------------------------------------------- |
-| `400`  | Parâmetros inválidos (ex.: `"O limite deve ser no máximo 100"`, `"A ordenação deve ser uma destas: name, lastVisit"`) |
+| `400`  | Parâmetros inválidos (ex.: `"O limite deve ser no máximo 100"`, `"Ordenação inválida"`; os valores aceitos são `name` e `lastVisit`) |
 
 ---
 
@@ -2217,7 +2217,7 @@ curl "http://localhost:3000/services?search=coloracao&categoryId=4e1a7c2b-8d3f-4
 
 | Status | Quando                                                                                                               |
 | ------ | -------------------------------------------------------------------------------------------------------------------- |
-| `400`  | Parâmetros inválidos (ex.: `"O filtro active deve ser true ou false"`, `"A categoria deve ser um ID (UUID) válido"`) |
+| `400`  | Parâmetros inválidos (ex.: `"Filtro de status inválido"`, `"A categoria deve ser um ID (UUID) válido"`) |
 
 ---
 
@@ -2348,7 +2348,7 @@ Os exemplos usam a cliente **Mariana Costa** (id `2b7e4f1a-9c3d-4e8b-a6f2-5d1c0b
 | Regra                                                                                                        | Erro                                                                  |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | Cliente, serviço e profissional existem                                                                      | `400` (`"O cliente informado não existe"` etc.)                       |
-| `professionalId` é o id do perfil profissional, não o do usuário                                             | `400` `"O ID informado é do usuário, não do perfil profissional. Use professional.id"` |
+| `professionalId` é o id do perfil profissional, não o do usuário                                             | `400` `"O ID informado é de um usuário, e não de um profissional"` |
 | O serviço está ativo (ao escolher o serviço)                                                                 | `400` `"O serviço informado está inativo"`                            |
 | O usuário do profissional ainda tem o perfil `PROFESSIONAL` (veja [Troca de perfil](#troca-de-perfil))       | `400` `"O usuário informado não tem mais o perfil Profissional"`      |
 | O usuário do profissional está ativo                                                                         | `400` `"O profissional informado está inativo"`                       |
@@ -2418,7 +2418,7 @@ Cria um agendamento com status `SCHEDULED`. Apenas `ADMIN` e `RECEPTIONIST`.
 
 Duração, valor e status não são aceitos no body.
 
-> **Atenção ao `professionalId`:** ele é o `id` do **perfil profissional**, que vem em `professional.id` no usuário (ex.: em [`GET /users`](#get-users)), e não o `id` do usuário. Para o Kenji Kishimoto, use `d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a` (o `professional.id`), não o `id` do usuário dele. Enviar o id do usuário responde `400` com `"O ID informado é do usuário, não do perfil profissional. Use professional.id"`. O mesmo vale para o filtro `professionalId` de [`GET /appointments`](#get-appointments) e para a transferência em [`PATCH /appointments/{id}`](#patch-appointmentsid).
+> **Atenção ao `professionalId`:** ele é o `id` do **perfil profissional**, que vem em `professional.id` no usuário (ex.: em [`GET /users`](#get-users)), e não o `id` do usuário. Para o Kenji Kishimoto, use `d5a1c9e2-7b3f-4c8d-9e6a-2f4b8c1d3e5a` (o `professional.id`), não o `id` do usuário dele. Enviar o id do usuário responde `400` com `"O ID informado é de um usuário, e não de um profissional"`. O mesmo vale para o filtro `professionalId` de [`GET /appointments`](#get-appointments) e para a transferência em [`PATCH /appointments/{id}`](#patch-appointmentsid).
 
 ```bash
 curl -X POST http://localhost:3000/appointments \
@@ -2587,7 +2587,7 @@ curl "http://localhost:3000/appointments/available-slots?professionalId=d5a1c9e2
 
 | Status | Quando                                                                                                                                                                                                   |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | Parâmetros inválidos, `professionalId` não enviado (`"Informe o profissional (professionalId)"`), serviço ou profissional inexistente ou inativo, ou profissional sem a especialidade do serviço |
+| `400`  | Parâmetros inválidos, `professionalId` não enviado (`"Informe o profissional"`), serviço ou profissional inexistente ou inativo, ou profissional sem a especialidade do serviço |
 | `403`  | Usuário sem permissão (`PROFESSIONAL`)                                                                                                                                                                 |
 
 **Resposta `403 Forbidden`** (token de um usuário `PROFESSIONAL`):
@@ -2802,7 +2802,7 @@ curl "http://localhost:3000/notifications?read=false" \
 
 | Status | Quando                                                                               |
 | ------ | ------------------------------------------------------------------------------------ |
-| `400`  | Filtros inválidos (ex.: `"O filtro read deve ser true ou false"`, `"Tipo inválido"`) |
+| `400`  | Filtros inválidos (ex.: `"Filtro de lidas inválido"`, `"Tipo inválido"`) |
 
 ---
 
@@ -3147,7 +3147,9 @@ Alguns erros trazem campos extras além desses três, sempre documentados na rot
   - **Nome de pessoa** ([usuários](#post-users) e [clientes](#post-customers)): só letras (com ou sem acento), espaços, hífen, apóstrofo e ponto. **Números são recusados** (`"Ana 2"` → `"Nome com caracteres inválidos"`).
   - **Nome de item do catálogo** ([categorias](#post-categories), [especialidades](#post-specialties), [serviços](#post-services)): letras, **números**, espaços e `& / - + . , ( )`, com ao menos uma letra, para aceitar nomes como `"Luzes 3D"` ou `"Unhas & Pés"`.
 - Campos que não existem no DTO são descartados.
-- Erros internos (`500`) nunca expõem detalhes técnicos na resposta.
+- Erros internos (`500`) nunca expõem detalhes técnicos na resposta: `message` é sempre `"Ocorreu um erro inesperado. Tente novamente em instantes."`.
+- O texto de `message` pode ir direto para a tela: as mensagens são em português, sem nome de campo, rota ou termo técnico. Erros de campos aninhados (ex.: `professional.specialtyIds`, `timeRanges[0].startTime`) vêm só com a mensagem, sem o caminho do campo, e uma mensagem repetida por vários itens de uma lista aparece uma vez só.
+- Os erros gerados pelo próprio framework também vêm em português: rota inexistente (`404` `"Recurso não encontrado"`), JSON malformado (`400` `"Os dados enviados são inválidos"`), corpo grande demais (`413` `"Os dados enviados são grandes demais"`) e limite de requisições (`429`, veja [rate limiting](#paginação-filtros-e-rate-limiting)).
 
 ## Paginação, filtros e rate limiting
 
@@ -3192,7 +3194,7 @@ Ao passar do limite por IP, a API responde `429` com o cabeçalho `Retry-After` 
 ```json
 {
   "statusCode": 429,
-  "message": "ThrottlerException: Too Many Requests"
+  "message": "Muitas requisições em pouco tempo. Aguarde um instante e tente novamente."
 }
 ```
 

@@ -49,8 +49,7 @@ const ONLY_PROFESSIONALS =
   'Especialidades e dias de atendimento são só para usuários com perfil Profissional';
 
 const PROFESSIONAL_DATA_REQUIRED =
-  'Para mudar o perfil para Profissional, informe as especialidades e os dias de atendimento ' +
-  '(campo professional, com specialtyIds e workDays)';
+  'Para mudar o perfil para Profissional, informe as especialidades e os dias de atendimento';
 
 /** Names of the roles shown to the user (audit trail). */
 const ROLE_LABELS: Record<UserRole, string> = {

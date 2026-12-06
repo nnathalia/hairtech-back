@@ -156,7 +156,7 @@ describe('AppointmentService.availableSlots (RN37)', () => {
 
   it('requires the professional', async () => {
     await expect(service.availableSlots({ serviceId: SERVICE, date: DATE })).rejects.toThrow(
-      new BadRequestException('Informe o profissional (professionalId)'),
+      new BadRequestException('Informe o profissional'),
     );
   });
 

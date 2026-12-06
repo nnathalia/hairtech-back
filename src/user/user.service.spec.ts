@@ -496,7 +496,7 @@ describe('UserService.update', () => {
       await expect(service.update(ANA.id, { role: 'PROFESSIONAL' }, ADMIN_ID)).rejects.toThrow(
         new BadRequestException(
           'Para mudar o perfil para Profissional, informe as especialidades e os dias de ' +
-            'atendimento (campo professional, com specialtyIds e workDays)',
+            'atendimento',
         ),
       );
       await expect(

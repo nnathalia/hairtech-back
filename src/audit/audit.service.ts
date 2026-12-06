@@ -79,7 +79,7 @@ export class AuditService {
   async findAll(query: ListAuditLogsQueryDto): Promise<AuditLogListResponseDto> {
     const { userId, role, module, action, targetId, dateFrom, dateTo, page, limit } = query;
     if (dateFrom && dateTo && dateFrom > dateTo) {
-      throw new BadRequestException('dateFrom não pode ser depois de dateTo');
+      throw new BadRequestException('A data inicial não pode ser depois da data final');
     }
     const timeZone = this.config.getOrThrow<string>('APP_TIME_ZONE');
     const localDay = sql`(${auditLogs.createdAt} at time zone ${timeZone})::date`;

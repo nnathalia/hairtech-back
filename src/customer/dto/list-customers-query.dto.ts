@@ -17,7 +17,7 @@ export class ListCustomersQueryDto extends PaginationQueryDto {
   })
   @IsOptional()
   @IsIn(CUSTOMER_SORTS, {
-    message: `A ordenação deve ser uma destas: ${CUSTOMER_SORTS.join(', ')}`,
+    message: `Ordenação inválida`,
   })
   sort: CustomerSort = 'name';
 
