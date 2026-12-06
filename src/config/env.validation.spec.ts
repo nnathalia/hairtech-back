@@ -77,6 +77,29 @@ describe('validateEnv', () => {
     );
   });
 
+  it('requires DOCS_USER and DOCS_PASSWORD together', () => {
+    expect(() => validateEnv({ ...BASE, DOCS_USER: 'docs' })).toThrow(
+      'DOCS_USER e DOCS_PASSWORD devem ser preenchidos juntos',
+    );
+    expect(() => validateEnv(BASE)).not.toThrow();
+  });
+
+  it('requires a long DOCS_PASSWORD outside development', () => {
+    const docs = { DOCS_USER: 'docs', DOCS_PASSWORD: 'curta' };
+    expect(() => validateEnv({ ...BASE, ...docs, NODE_ENV: 'production' })).toThrow(
+      'DOCS_PASSWORD deve ter pelo menos 16 caracteres',
+    );
+    expect(() => validateEnv({ ...BASE, ...docs })).not.toThrow();
+    expect(() =>
+      validateEnv({
+        ...BASE,
+        NODE_ENV: 'production',
+        DOCS_USER: 'docs',
+        DOCS_PASSWORD: 'uma-senha-bem-longa-para-docs',
+      }),
+    ).not.toThrow();
+  });
+
   it('rejects an invalid time zone', () => {
     expect(() => validateEnv({ ...BASE, APP_TIME_ZONE: 'Brasil/Hora_Certa' })).toThrow(
       'APP_TIME_ZONE deve ser um fuso horário válido',

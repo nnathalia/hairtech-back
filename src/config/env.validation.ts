@@ -42,6 +42,8 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   // E-mail (RN03, RN04): tests use an in-memory mailbox, so only they may leave it empty
   const mail = validateMail(env, nodeEnv === 'test', errors);
 
+  validateDocs(env, nodeEnv === 'development', errors);
+
   if (errors.length) {
     throw new Error(`Configuração inválida no .env:\n- ${errors.join('\n- ')}`);
   }
@@ -90,6 +92,30 @@ function validateMail(
     // Without the trailing slash, so links are built as `${FRONTEND_URL}/definir-senha`
     ...(typeof frontendUrl === 'string' && { FRONTEND_URL: frontendUrl.replace(/\/+$/, '') }),
   };
+}
+
+/** Minimum length of DOCS_PASSWORD outside development: the Basic login has no attempt limit. */
+export const DOCS_PASSWORD_MIN_LENGTH = 16;
+
+/**
+ * Login of the API docs (/docs) outside development. Both empty keeps the docs off;
+ * filled, they turn the docs on behind that login.
+ */
+function validateDocs(env: Record<string, unknown>, development: boolean, errors: string[]): void {
+  const filled = (name: string) => typeof env[name] === 'string' && env[name] !== '';
+  if (filled('DOCS_USER') !== filled('DOCS_PASSWORD')) {
+    errors.push('DOCS_USER e DOCS_PASSWORD devem ser preenchidos juntos (ou ambos vazios)');
+    return;
+  }
+  const password = env.DOCS_PASSWORD;
+  if (
+    !development &&
+    typeof password === 'string' &&
+    password !== '' &&
+    password.length < DOCS_PASSWORD_MIN_LENGTH
+  ) {
+    errors.push(`DOCS_PASSWORD deve ter pelo menos ${DOCS_PASSWORD_MIN_LENGTH} caracteres`);
+  }
 }
 
 function isHttpUrl(value: string): boolean {
