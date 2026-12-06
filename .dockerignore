@@ -15,6 +15,8 @@ coverage
 test
 scripts
 docs
+# Exceto os logos da documentação (/docs/assets), servidos pela API
+!docs/assets
 *.md
 *.puml
 *.log
