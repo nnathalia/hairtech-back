@@ -64,7 +64,7 @@ Use como modelo o [`.env.production.example`](../.env.production.example), e nã
 | `PORT`                                              | Ignorado: dentro do container a API usa sempre a `3000`. A porta do servidor é a `API_PORT`.                                                                  |
 | `API_PORT`                                          | Porta do servidor onde a API fica exposta, em `127.0.0.1`. Opcional (padrão `3001`). Não use a porta do front-end.                                            |
 | `UV_THREADPOOL_SIZE`                                | Deixe vazio: a API usa 16 threads (veja [limite de operações de senha](autenticacao.md#limite-de-operações-de-senha)). Só preencha para mudar esse número, por exemplo `8` num servidor com 1 ou 2 núcleos. |
-| `DOCS_USER`, `DOCS_PASSWORD`                        | Opcionais. Preenchidas, ligam a [documentação da API](#documentação-da-api) em `/docs`, atrás desse login. Senha com pelo menos 16 caracteres.                  |
+| `DOCS_ENABLED`                                      | Opcional. `true` liga a [documentação da API](#documentação-da-api) em `/docs`, com login de administrador. Vazio ou `false`, ela fica desligada.          |
 | `RECEPTIONIST_*`, `PROFESSIONAL_*`                  | Não use: são logins de demonstração do banco de desenvolvimento                                                                                                |
 
 Valores com `$`, `#` ou espaços devem ficar entre aspas simples (`ADMIN_PASSWORD='Cabelo#2026'`). Sem elas, o Docker Compose interpreta esses caracteres e o valor lido fica diferente do digitado.
@@ -127,16 +127,19 @@ A API escuta só em `127.0.0.1` no servidor e não fica acessível direto pela i
 
 ### Documentação da API
 
-Em produção, a documentação interativa (Scalar) fica em **`/docs`** no endereço público da API (por exemplo, `https://api.seudominio.com.br/docs`), e o JSON do OpenAPI em `/docs/json`. Ela vem desligada: a rota responde `404` até `DOCS_USER` e `DOCS_PASSWORD` serem preenchidos no `.env`.
+Em produção, a documentação interativa (Scalar) fica em **`/docs`** no endereço público da API (por exemplo, `https://api.seudominio.com.br/docs`), e o JSON do OpenAPI em `/docs/json`. Ela vem desligada: as rotas respondem `404` até `DOCS_ENABLED=true` ser definido no `.env`.
 
-Com as duas variáveis, o navegador pede usuário e senha (login HTTP Basic) antes de abrir a página, o JSON e as imagens. Sem eles, ou com valores errados, a resposta é `401`. Esse login é só da documentação: não é uma conta do sistema e não dá acesso às rotas da API. Para testar uma rota pela página, faça o login em `POST /auth/login` e use o token no botão de autenticação do Scalar, como no front-end.
+Ligada, ela pede login: quem abre `/docs` sem sessão vai para **`/docs/login`**, uma página com o mesmo visual da documentação (temas claro e escuro). Só **administradores** entram, com o e-mail e a senha que usam no sistema.
 
-- Use uma senha longa e aleatória (`openssl rand -base64 24`): a API exige pelo menos 16 caracteres fora do desenvolvimento, porque esse login não tem [bloqueio por tentativas](autenticacao.md#bloqueio-de-login).
-- Publique a documentação só com [HTTPS](#acesso-externo-e-https): no login HTTP Basic, usuário e senha vão em todas as requisições.
-- Para desligar de novo, apague os dois valores do `.env` e refaça o deploy.
+- O login é o mesmo de `POST /auth/login`: vale o [bloqueio por tentativas](autenticacao.md#bloqueio-de-login), o limite de 5 tentativas por minuto do mesmo IP e o registro na [auditoria](endpoints.md#auditoria). Recepcionistas e profissionais recebem `403` ("A documentação da API é só para administradores"), e a sessão aberta pela tentativa é encerrada na hora.
+- A sessão fica num cookie `HttpOnly`, `SameSite=Strict` e `Secure`, que só vale nas rotas de `/docs` e dura o mesmo que um login comum (`JWT_EXPIRES_IN`). Logout no sistema, troca de senha ou inativação do usuário encerram a sessão da documentação também. Para sair antes, envie `POST /docs/logout`.
+- Publique a documentação só com [HTTPS](#acesso-externo-e-https): o cookie `Secure` não é enviado em `http`, e o login não funciona sem ele.
+- Para testar uma rota pela página, faça o login em `POST /auth/login` e use o token no botão de autenticação do Scalar, como no front-end. A sessão da documentação não é enviada para as rotas da API.
 - Nas rotas de `/docs`, a API desliga o cabeçalho `Content-Security-Policy`, porque a página do Scalar carrega scripts externos. As demais rotas continuam com ele.
 
-Para importar no Postman ou no Insomnia, use `/docs/json` com autenticação **Basic Auth** e o mesmo usuário e senha.
+Para importar no Postman ou no Insomnia, use `/docs/json` com o token de um administrador (`POST /auth/login`) em **Bearer Token**.
+
+As variáveis `DOCS_USER` e `DOCS_PASSWORD`, de uma versão anterior, não são mais lidas: se ainda estiverem no `.env`, a API sobe normalmente e só avisa no log. Apague as duas.
 
 ## Operação
 
