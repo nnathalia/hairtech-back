@@ -98,6 +98,10 @@ Mudanças em `package.json`, `package-lock.json`, `jest.config.ts`, `tsconfig*.j
 - O job tem limite de 10 minutos.
 - O resumo de cada execução mostra o que foi verificado.
 
+**Deploy**
+
+O CI não faz deploy. A API é atualizada à mão no servidor, depois do merge na `main`. Veja [Deploy em produção](deploy.md).
+
 **Rodando localmente**
 
 `npm run ci` faz as mesmas verificações, exceto e2e e banco, comparando com a `origin/main` e incluindo arquivos ainda não commitados. Para ver só o plano, rode `node scripts/ci/run.mjs plan`.
@@ -125,7 +129,7 @@ hairtech-back/
 │   │   ├── pipes/               # Bloqueio de emojis em todos os campos
 │   │   └── validators/          # Nomes, e-mail, telefone, datas e horários, bytes, emojis e confirmação de campos
 │   ├── config/                  # Validação das variáveis de ambiente e configuração do NestJS Observe
-│   ├── db/                      # Conexão, schema, seed, tratamento de erros do Postgres e transação da requisição (transaction.ts)
+│   ├── db/                      # Conexão, schema, seed, migrações em produção (migrate.ts), tratamento de erros do Postgres e transação da requisição (transaction.ts)
 │   │   └── schema/              # Tabelas users, access_tokens, revoked_tokens, customers, categories, specialties, services, default_shifts, default_shift_ranges, professionals, professional_specialties, work_schedules, work_time_ranges, appointments, notifications, audit_logs e login_attempts
 │   ├── appointment/             # Agendamentos: regras, conflito de horários, horários disponíveis e fluxo de status
 │   ├── audit/                   # Auditoria: decorator @Audit, interceptor global (alteração e registro na mesma transação) e consulta
@@ -147,6 +151,9 @@ hairtech-back/
 ├── test/                        # Testes e2e
 │   └── load/                    # Cenários do k6 (smoke, load, stress, login, login-mix e login-burst)
 ├── docker-compose.yml           # PostgreSQL e Mailpit (e-mails de desenvolvimento)
+├── docker-compose.prod.yml      # Produção: PostgreSQL, migrações e API (veja deploy.md)
+├── Dockerfile                   # Imagem de produção da API
 ├── drizzle.config.ts
-└── .env.example
+├── .env.example                 # Modelo do .env de desenvolvimento
+└── .env.production.example      # Modelo do .env do servidor de produção (veja deploy.md)
 ```
