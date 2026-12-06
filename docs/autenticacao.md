@@ -82,6 +82,8 @@ O perfil de acesso de cada usuário é definido pelo administrador no cadastro e
 
 A [auditoria](endpoints.md#auditoria) registra os acessos (login, logout, senha) e todas as alterações feitas nos módulos, com quem fez e quando. Só o administrador consulta.
 
+A documentação interativa (`/docs` e `/docs/json`) não usa os perfis acima. Em desenvolvimento, ela é pública. Em produção, só existe com `DOCS_USER` e `DOCS_PASSWORD` configurados, e pede esse usuário e senha próprios, que não são uma conta do sistema (veja [Documentação da API](deploy.md#documentação-da-api)).
+
 O [faturamento](endpoints.md#faturamento) (consulta e relatório em PDF) é só do administrador. Cada relatório gerado fica registrado na auditoria, com quem emitiu e o período.
 
 ### Fluxo de senha

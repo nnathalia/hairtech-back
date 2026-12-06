@@ -133,7 +133,7 @@ API back-end do sistema HairTech, voltado a salões de beleza. Ela cuida da aute
 
 A API sobe em `http://localhost:3000`, e a documentação interativa fica em `http://localhost:3000/docs`. O JSON do OpenAPI fica em `http://localhost:3000/docs/json`, útil para importar no Postman ou no Insomnia.
 
-> A documentação (`/docs`) só existe com `NODE_ENV=development`.
+> Em desenvolvimento, a documentação (`/docs`) é livre. Em produção, ela só existe com `DOCS_USER` e `DOCS_PASSWORD` preenchidos e pede esse usuário e senha (veja [Documentação da API](docs/deploy.md#documentação-da-api)).
 
 ### Scripts disponíveis
 
